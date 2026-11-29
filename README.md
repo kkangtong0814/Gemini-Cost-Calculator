@@ -1,10 +1,13 @@
-# Gemini Cost Calculator (v2.4.1)
+# Gemini Cost Calculator (v2.4.2)
 
 SillyTavern에서 Gemini API 사용 비용을 원화(KRW)와 달러(USD)로 간편하게 확인하고 관리할 수 있는 서드파티 확장입니다.
 
 토큰이나 프롬프트 캐싱을 잘 모르는 일반 사용자도 별도 설정 없이 바로 정확한 비용을 확인할 수 있도록 설계했습니다.
 
 ## 업데이트 로그
+
+### v2.4.2
+- **외부 확장 호출 라벨 오인 핫픽스:** `blue-lemonade`의 네트워크 감시 래퍼(`src/chat-sync.js`, `src/main-chat-rules.js`)와 `AutoPic`·`prompt-remote` 투명 래퍼를 제외 목록(`WRAPPER_EXTENSION_FRAMES`)에 추가하여, `st-community` 등 다른 확장의 API 호출이 래퍼 확장 사용량으로 잘못 집계되던 현상을 수정했습니다.
 
 ### v2.4.1
 - **과금·지갑 차감 정확도 대폭 개선:** OpenAI 호환 포맷(`completion_tokens` + `reasoning_tokens`)에서 생각 토큰이 2배로 중복 과금되던 문제와 `800ms` 타임아웃 시 같은 턴이 2중 차감될 수 있던 레이스 컨디션을 원천 차단했습니다. 스트림 내부 `429`·연결 실패로 `usage`도 출력도 없는 완전 빈 에러 응답은 0원으로 처리하며(검열 차단 시 서버가 `usage`를 내려준 경우는 입력만 정상 과금), API 실측 턴에서 `약` 표기를 제거하고 `Vertex AI 비글로벌 (+10%)` 체크 시 탭 1 금액을 즉시 재계산합니다.

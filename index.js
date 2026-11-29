@@ -3,7 +3,7 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "2.4.1";
+const EXT_VERSION = "2.4.2";
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
 const STATS_STORAGE_KEY = "gemini_cost_daily_stats_v2";
 const RECENT_LOGS_KEY = "gemini_cost_recent_logs_v2";
@@ -104,6 +104,8 @@ const CATEGORY_LABELS = {
 const WRAPPER_EXTENSION_FRAMES = [
     { ext: "gemini-cost-calculator" },
     { ext: "blue-lemonade", sub: "/src/addons/perf/" },
+    { ext: "blue-lemonade", sub: "/src/chat-sync.js" },
+    { ext: "blue-lemonade", sub: "/src/main-chat-rules.js" },
     { ext: "ST-QuickActions", sub: "vertex-profile-fix.js" },
     { ext: "ST-QuickActions", sub: "qr-input.js" },
     { ext: "ST-QuickActions", sub: "error-log.js" },
@@ -112,6 +114,8 @@ const WRAPPER_EXTENSION_FRAMES = [
     { ext: "breeze" },
     { ext: "SillyTavern_ChatLobby" },
     { ext: "ST-Ko-Localizer" },
+    { ext: "AutoPic" },
+    { ext: "prompt-remote" },
     { ext: "perf-assist" },
     { ext: "request-log" },
 ];
