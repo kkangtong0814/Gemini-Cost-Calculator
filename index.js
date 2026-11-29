@@ -3,7 +3,7 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "2.4.2";
+const EXT_VERSION = "2.4.3";
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
 const STATS_STORAGE_KEY = "gemini_cost_daily_stats_v2";
 const RECENT_LOGS_KEY = "gemini_cost_recent_logs_v2";
@@ -4756,6 +4756,12 @@ jQuery(async () => {
             eventSource.makeLast(event_types.CHAT_COMPLETION_PROMPT_READY, onPromptReadyLast);
         }
         eventSource.on(event_types.MESSAGE_RECEIVED, onMessageReceived);
+        if (event_types.CHARACTER_MESSAGE_RENDERED) {
+            eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, () => renderAllBadges());
+        }
+        if (event_types.MORE_MESSAGES_LOADED) {
+            eventSource.on(event_types.MORE_MESSAGES_LOADED, () => renderAllBadges());
+        }
         eventSource.on(event_types.CHAT_CHANGED, () => {
             // 이전 채팅방의 대형 프롬프트 참조 즉시 해제 (메모리 누수 방지)
             lastPendingPromptMessages = null;
