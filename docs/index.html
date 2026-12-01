@@ -633,6 +633,24 @@
     th { background: var(--surface-2); color: var(--ink-3); font-size: 11.5px; font-weight: 700; }
     th:first-child, td:first-child { text-align: left; white-space: normal; color: var(--ink); }
     tr:last-child td { border-bottom: none; }
+    .tbl-box.tbl-text table { table-layout: fixed; min-width: 560px; font-size: 12.2px; }
+    .tbl-box.tbl-text th,
+    .tbl-box.tbl-text td {
+      text-align: left;
+      white-space: normal;
+      word-break: keep-all;
+      vertical-align: top;
+      padding: 10px 12px;
+      line-height: 1.55;
+    }
+    .tbl-box.tbl-text th:nth-child(1),
+    .tbl-box.tbl-text td:nth-child(1) { width: 20%; white-space: nowrap; }
+    .tbl-box.tbl-text th:nth-child(2),
+    .tbl-box.tbl-text td:nth-child(2) { width: 36%; }
+    .tbl-box.tbl-text th:nth-child(3),
+    .tbl-box.tbl-text td:nth-child(3) { width: 18%; }
+    .tbl-box.tbl-text th:nth-child(4),
+    .tbl-box.tbl-text td:nth-child(4) { width: 26%; }
 
     /* 06. 꼼꼼한 FAQ 아코디언 */
     .acc-list {
@@ -1165,8 +1183,8 @@
             </ul>
             <div style="margin-top:14px;">
               <div style="font-size:12px;font-weight:700;color:var(--ink);margin-bottom:6px;">API 호출 자동 분류 구조 (v2.5.1 기준)</div>
-              <div class="tbl-box" style="margin-top:0;">
-                <table style="font-size:12px;">
+              <div class="tbl-box tbl-text" style="margin-top:0;">
+                <table>
                   <thead>
                     <tr>
                       <th>순서</th>
