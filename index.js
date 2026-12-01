@@ -3,7 +3,7 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "2.5.0";
+const EXT_VERSION = "2.5.1";
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
 const STATS_STORAGE_KEY = "gemini_cost_daily_stats_v2";
 const RECENT_LOGS_KEY = "gemini_cost_recent_logs_v2";
@@ -117,6 +117,7 @@ const WRAPPER_EXTENSION_FRAMES = [
 let lastPromptTokens = 0;
 let lastPendingPromptMessages = null;
 let lastMainPromptAt = 0;
+let lastMainGenStartedAt = 0;
 let lastQrTriggerAt = 0;
 let lastPromptTriggeredByQr = false;
 let pendingGenerationType = "normal";
@@ -209,6 +210,75 @@ function saveRecentLogs(logs) {
     try {
         localStorage.setItem(RECENT_LOGS_KEY, JSON.stringify(logs.slice(0, 100)));
     } catch { /* ignore storage quota error */ }
+}
+
+function migrateMisclassifiedExtCategories() {
+    const MIGRATION_KEY = "gemini_cost_migrated_ext_cat_v251";
+    try {
+        if (localStorage.getItem(MIGRATION_KEY) === "1") return;
+
+        const GENERIC_NAMES = new Set([
+            "main", "qr", "unknown", "external", "translate", "summary", "aux", "ext",
+            "메인 채팅", "번역", "요약", "부가기능", "외부 api", "확장 · 부가기능",
+        ]);
+        const shouldMoveToExt = (category, callerName) => {
+            if (category !== "translate" && category !== "summary") return false;
+            const c = String(callerName || "").trim();
+            const cLower = c.toLowerCase();
+            if (!c || GENERIC_NAMES.has(cLower)) return false;
+            if (category === "translate" && (cLower.includes("translat") || cLower.includes("deepl") || cLower.includes("papago"))) {
+                return false;
+            }
+            if (category === "summary" && (cLower.includes("summar") || cLower.includes("memory"))) {
+                return false;
+            }
+            return true;
+        };
+
+        const stats = loadDailyStats();
+        let statsChanged = false;
+        for (const day of Object.values(stats)) {
+            if (!day || !day.byCaller) continue;
+            for (const [cKey, cVal] of Object.entries(day.byCaller)) {
+                if (!cVal || !shouldMoveToExt(cVal.category, cKey)) continue;
+                const oldCat = cVal.category;
+                const moveUsd = Number(cVal.usd) || 0;
+                const moveKrw = Number(cVal.krw) || 0;
+                const moveCalls = Number(cVal.calls) || 0;
+                cVal.category = "ext";
+
+                if (!day.byCategory) day.byCategory = {};
+                if (day.byCategory[oldCat]) {
+                    day.byCategory[oldCat].usd = Math.max(0, (day.byCategory[oldCat].usd || 0) - moveUsd);
+                    day.byCategory[oldCat].krw = Math.max(0, (day.byCategory[oldCat].krw || 0) - moveKrw);
+                    day.byCategory[oldCat].calls = Math.max(0, (day.byCategory[oldCat].calls || 0) - moveCalls);
+                    if (day.byCategory[oldCat].calls <= 0 && day.byCategory[oldCat].usd <= 1e-9) {
+                        delete day.byCategory[oldCat];
+                    }
+                }
+                if (!day.byCategory.ext) day.byCategory.ext = { usd: 0, krw: 0, calls: 0 };
+                day.byCategory.ext.usd += moveUsd;
+                day.byCategory.ext.krw += moveKrw;
+                day.byCategory.ext.calls += moveCalls;
+                statsChanged = true;
+            }
+        }
+        if (statsChanged) saveDailyStats(stats);
+
+        const logs = loadRecentLogs();
+        let logsChanged = false;
+        for (const log of logs) {
+            if (!log) continue;
+            const cname = log.caller || log.callerLabel || "";
+            if (shouldMoveToExt(log.category, cname)) {
+                log.category = "ext";
+                logsChanged = true;
+            }
+        }
+        if (logsChanged) saveRecentLogs(logs);
+
+        localStorage.setItem(MIGRATION_KEY, "1");
+    } catch { /* ignore migration error */ }
 }
 
 function loadSysPromptSnapshot() {
@@ -941,6 +1011,7 @@ function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, c
     const cKey = callerLabel || (category === "main" ? "메인 채팅" : (caller || CATEGORY_LABELS[category] || "부가기능"));
     if (!day.byCaller) day.byCaller = {};
     if (!day.byCaller[cKey]) day.byCaller[cKey] = { usd: 0, krw: 0, calls: 0, category };
+    else day.byCaller[cKey].category = category;
     day.byCaller[cKey].usd += costUsd;
     day.byCaller[cKey].krw += costKrw;
     day.byCaller[cKey].calls += 1;
@@ -1427,19 +1498,26 @@ function classifyCall(url, reqBody, caller, isQrMain = false) {
         if (u.includes("translate")) {
             return { category: "translate", caller: "main", callerLabel: "번역" };
         }
+        // 확장이 ctx.generateRaw() 등으로 채팅 없이 독립 호출한 경우 (GENERATION_STARTED 신호 없음 또는 quiet)
+        const hasMainGenSignal = (Date.now() - lastMainGenStartedAt) < 30000;
+        if (pendingGenerationType === "quiet" || !hasMainGenSignal) {
+            return { category: "aux", caller: "external", callerLabel: "확장 · 부가기능" };
+        }
+        lastMainGenStartedAt = 0;
         if (isQrMain) {
             return { category: "main", caller: "qr", callerLabel: "QR" };
         }
         return { category: "main", caller: "main", callerLabel: "메인 채팅" };
     }
 
-    // 방금 메인 채팅 전송(CHAT_COMPLETION_PROMPT_READY)이 발생한 직후의 ST 백엔드 생성 요청은
+    // 방금 메인 채팅 전송(GENERATION_STARTED + CHAT_COMPLETION_PROMPT_READY)이 발생한 직후의 ST 백엔드 생성 요청은
     // QR/단축키/편의 확장을 거쳐 트리거되었더라도 본 채팅 요청이므로 메인으로 정확히 분류 (중복 집계 방지)
-    // 1회 매칭 후 lastMainPromptAt을 소비(0)하여 직후 1~2초 내 실행되는 자동 번역·요약 확장 오분류를 차단
-    const isRecentMain = (Date.now() - lastMainPromptAt) < 4000;
+    // 1회 매칭 후 신호를 소비(0)하여 직후 1~2초 내 실행되는 자동 번역·요약 확장 및 generateRaw() 오분류를 차단
+    const isRecentMain = (Date.now() - lastMainGenStartedAt) < 30000 && (Date.now() - lastMainPromptAt) < 4000 && pendingGenerationType !== "quiet";
     const isStBackend = u.includes("/api/backends/");
     if (isRecentMain && isStBackend && !u.includes("translate")) {
         lastMainPromptAt = 0;
+        lastMainGenStartedAt = 0;
         const triggeredByQr = isQrMain || cLower === "quick-reply";
         if (triggeredByQr) {
             return { category: "main", caller: "qr", callerLabel: "QR" };
@@ -1459,11 +1537,12 @@ function classifyCall(url, reqBody, caller, isQrMain = false) {
     }
 
     // 특정 서드파티/내장 확장이 독립 호출한 경우 (본 채팅과 무관하므로 main으로 오분류하지 않음)
+    // 확장명이 이미 특정된 상태에서는 프롬프트 본문 키워드(예: 충돌 리포트·CSS 내 translate/요약 단어)로 오분류하지 않고 URL·확장명 기준으로만 판별
     if (isExternalExt) {
-        if (u.includes("translate") || cLower.includes("translat") || sampleText.includes("translate") || sampleText.includes("번역")) {
+        if (u.includes("translate") || cLower.includes("translat") || cLower.includes("deepl") || cLower.includes("papago")) {
             return { category: "translate", caller, callerLabel: caller };
         }
-        if (cLower.includes("summar") || sampleText.includes("summarize") || sampleText.includes("summary") || sampleText.includes("요약")) {
+        if (cLower.includes("summar") || cLower.includes("memory")) {
             return { category: "summary", caller, callerLabel: caller };
         }
         return { category: "ext", caller, callerLabel: caller };
@@ -1578,8 +1657,8 @@ function installFetchInterceptor() {
         const rawStack = new Error().stack || "";
         const detectedCaller = detectCallerFromStack();
         const isQrMain = lastPromptTriggeredByQr
-            || /\/quick-reply\/|qr-input\.js/i.test(rawStack)
-            || (Date.now() - lastQrTriggerAt) < 4000;
+            || /\/quick-reply\//i.test(rawStack)
+            || (Date.now() - lastQrTriggerAt) < 60000;
 
         let reqBody = null;
         try {
@@ -1827,7 +1906,7 @@ function onPromptReady(eventData) {
     // [최적화] 전송 직전에는 시각과 메시지 참조만 기록하고 즉시 반환
     // API 실측(usage)이 오면 대형 토크나이저 호출을 아예 생략하고, 폴백 추정 시에만 지연 계산
     lastMainPromptAt = Date.now();
-    lastPromptTriggeredByQr = (Date.now() - lastQrTriggerAt) < 4000;
+    lastPromptTriggeredByQr = (Date.now() - lastQrTriggerAt) < 60000;
     lastPromptTokens = 0;
     lastPendingPromptMessages = Array.isArray(eventData?.chat) ? eventData.chat.slice() : null;
 }
@@ -4875,6 +4954,7 @@ function bindSettingsUI() {
 
 jQuery(async () => {
     try {
+        migrateMisclassifiedExtCategories();
         applyThemeClass(getSettings());
         installFetchInterceptor();
 
@@ -4933,6 +5013,9 @@ jQuery(async () => {
         if (event_types.GENERATION_STARTED) {
             eventSource.on(event_types.GENERATION_STARTED, (type, _opts, dryRun) => {
                 pendingGenerationType = dryRun ? null : (type || "normal");
+                if (!dryRun && type !== "quiet") {
+                    lastMainGenStartedAt = Date.now();
+                }
             });
         }
         // 일반 Send와 Quick Reply(QR) 생성을 구분하기 위한 경량 클릭/키 입력 감시
@@ -4942,6 +5025,8 @@ jQuery(async () => {
                 const target = e.target;
                 if (!target || typeof target.closest !== "function") return;
                 if (target.closest(".qr--button, .quickReply, #qr--bar .menu_button, #qr--popout .qr--button")) {
+                    lastQrTriggerAt = Date.now();
+                } else if (target.closest(".popup-button-ok") && lastQrTriggerAt > 0 && (Date.now() - lastQrTriggerAt) < 300000) {
                     lastQrTriggerAt = Date.now();
                 } else if (target.closest("#send_but")) {
                     lastQrTriggerAt = 0;

@@ -762,7 +762,7 @@
         <div class="side-title">Gemini Cost Calculator</div>
         <div class="side-meta mono">
           <span class="side-dot"></span>
-          <span>SillyTavern Extension · v2.5.0</span>
+          <span>SillyTavern Extension · v2.5.1</span>
         </div>
       </div>
 
@@ -1155,8 +1155,19 @@
         <div class="log-timeline">
           <div class="log-card latest">
             <div class="log-head">
-              <div><span class="tag tag-dark mono">v2.5.0</span><strong>정가 일원화 · 진입 메뉴 선택 · QR 구분 · ? 단가표 팝오버</strong></div>
+              <div><span class="tag tag-dark mono">v2.5.1</span><strong>QR 태그 오탐 · 확장 독립 호출 · 확장/번역 오분류 핫픽스</strong></div>
               <span class="tag mono" style="margin:0;">최신</span>
+            </div>
+            <ul>
+              <li>특정 편의 확장의 전역 네트워크 래퍼 때문에 일반 전송이나 타 확장 호출에도 QR 태그가 잘못 붙던 현상을 수정하고, QR 입력 팝업 응답 인식 구간을 보강했습니다.</li>
+              <li>메인 채팅 생성 없이 <code>generateRaw()</code>를 직접 호출하는 외부 확장의 AI 요청이 메인이 아닌 확장 · 부가기능으로 정확히 분류되도록 수정했습니다.</li>
+              <li>확장 이름이 특정된 호출은 프롬프트 본문 키워드로 번역·요약에 오분류되지 않고 <strong>확장</strong>으로 정확히 집계되도록 개선했으며, 기존 오분류 기록도 1회 자동 보정합니다.</li>
+            </ul>
+          </div>
+
+          <div class="log-card">
+            <div class="log-head">
+              <div><span class="tag mono">v2.5.0</span><strong>정가 일원화 · 진입 메뉴 선택 · QR 구분 · ? 단가표 팝오버</strong></div>
             </div>
             <ul>
               <li>12/1 Carbon · Argon 프로모션 종료 정식 반영 및 기존 11월 기록 보존</li>
