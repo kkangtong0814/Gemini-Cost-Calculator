@@ -3,7 +3,7 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "2.4.3";
+const EXT_VERSION = "2.5.0";
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
 const STATS_STORAGE_KEY = "gemini_cost_daily_stats_v2";
 const RECENT_LOGS_KEY = "gemini_cost_recent_logs_v2";
@@ -13,16 +13,9 @@ const SYS_SNAP_STORAGE_KEY = "gemini_cost_sys_snap_v3";
 
 // 2026 최신 Gemini 모델별 단가 프리셋 (1M 토큰당 USD)
 const PRESETS = {
-    "gemini-4-carbon-promo": {
-        label: "Gemini 4 Carbon / Argon (~11/30)",
-        shortLabel: "Carbon (프로모션)",
-        tierThreshold: 200000,
-        inBase: 2.00, cacheBase: 0.10, outBase: 10.00,
-        inHigh: 2.00, cacheHigh: 0.10, outHigh: 10.00,
-    },
     "gemini-4-carbon-std": {
-        label: "Gemini 4 Carbon / Argon (12/1~)",
-        shortLabel: "Carbon (정상가)",
+        label: "Gemini 4 Carbon / Argon",
+        shortLabel: "Carbon",
         tierThreshold: 200000,
         inBase: 4.00, cacheBase: 0.20, outBase: 20.00,
         inHigh: 4.00, cacheHigh: 0.20, outHigh: 20.00,
@@ -67,21 +60,22 @@ const PRESETS = {
 const DEFAULT_SETTINGS = {
     enabled: true,
     showBadges: true,
+    menuLocation: "wand",
     theme: "light",
     notifyCacheMiss: false,
     vertexRegionalMarkup: false,
     interceptFetch: true,
     autoModelPricing: true,
-    preset: "gemini-4-carbon-promo",
+    preset: "gemini-4-carbon-std",
     customName: "직접 입력",
     customPresets: [],
     tierThreshold: 200000,
-    inBase: 2.00,
-    cacheBase: 0.10,
-    outBase: 10.00,
-    inHigh: 2.00,
-    cacheHigh: 0.10,
-    outHigh: 10.00,
+    inBase: 4.00,
+    cacheBase: 0.20,
+    outBase: 20.00,
+    inHigh: 4.00,
+    cacheHigh: 0.20,
+    outHigh: 20.00,
     autoCache: true,
     autoCacheRate: true,
     cacheRate: 80,
@@ -123,6 +117,8 @@ const WRAPPER_EXTENSION_FRAMES = [
 let lastPromptTokens = 0;
 let lastPendingPromptMessages = null;
 let lastMainPromptAt = 0;
+let lastQrTriggerAt = 0;
+let lastPromptTriggeredByQr = false;
 let pendingGenerationType = "normal";
 const promptMsgTagMap = new WeakMap();
 let lastCapturedMainRecord = null;
@@ -683,9 +679,24 @@ async function copyTextToClipboard(text) {
     }
 }
 
+// Google Cloud Billing 기준 PST 2026-12-01 00:00 (= KST 2026-12-01 17:00) 정각 프로모션 종료
+const CARBON_PROMO_END_TS = Date.parse("2026-12-01T00:00:00-08:00");
+
+function getEffectivePresetPricing(key, basePricing) {
+    if (key === "gemini-4-carbon-std" && Date.now() < CARBON_PROMO_END_TS) {
+        return {
+            ...basePricing,
+            shortLabel: "Carbon (프로모션)",
+            inBase: 2.00, cacheBase: 0.10, outBase: 10.00,
+            inHigh: 2.00, cacheHigh: 0.10, outHigh: 10.00,
+        };
+    }
+    return basePricing;
+}
+
 function findPresetByKey(key, settings) {
     if (!key) return null;
-    if (PRESETS[key]) return PRESETS[key];
+    if (PRESETS[key]) return getEffectivePresetPricing(key, PRESETS[key]);
     const customs = Array.isArray(settings?.customPresets) ? settings.customPresets : [];
     const found = customs.find(c => c.id === key);
     if (found) {
@@ -706,7 +717,7 @@ function findPresetByKey(key, settings) {
 }
 
 function getDefaultPresetKey() {
-    return getTodayKey() <= "2026-11-30" ? "gemini-4-carbon-promo" : "gemini-4-carbon-std";
+    return "gemini-4-carbon-std";
 }
 
 /**
@@ -790,6 +801,10 @@ function getSettings() {
         Object.assign(merged, { preset: defKey, ...pricing });
         extension_settings[MODULE_NAME] = merged;
     }
+    if (merged.preset === "gemini-4-carbon-std") {
+        const { label, shortLabel, ...effPricing } = getEffectivePresetPricing("gemini-4-carbon-std", PRESETS["gemini-4-carbon-std"]);
+        Object.assign(merged, effPricing);
+    }
     return merged;
 }
 
@@ -837,10 +852,10 @@ function resolveModelPricing(modelName, settings) {
     const lower = raw.toLowerCase();
 
     if (settings.autoModelPricing && lower) {
-        const isPromoPeriod = getTodayKey() <= "2026-11-30";
         if (lower.includes("carbon") || lower.includes("argon")) {
-            const key = isPromoPeriod ? "gemini-4-carbon-promo" : "gemini-4-carbon-std";
-            return { key, shortLabel: PRESETS[key].shortLabel, pricing: PRESETS[key], matched: true };
+            const key = "gemini-4-carbon-std";
+            const eff = getEffectivePresetPricing(key, PRESETS[key]);
+            return { key, shortLabel: eff.shortLabel, pricing: eff, matched: true };
         }
         if (lower.includes("hydrogen")) {
             return { key: "gemini-4-hydrogen", shortLabel: PRESETS["gemini-4-hydrogen"].shortLabel, pricing: PRESETS["gemini-4-hydrogen"], matched: true };
@@ -1402,7 +1417,7 @@ function extractOutputFromResponseData(data) {
 /**
  * 요청 URL, 페이로드, 호출 스택 기반으로 용도(메인/확장/요약/번역/부가기능) 및 출처 자동 분류
  */
-function classifyCall(url, reqBody, caller) {
+function classifyCall(url, reqBody, caller, isQrMain = false) {
     const u = String(url || "").toLowerCase();
     const cLower = String(caller || "").toLowerCase();
     const isExternalExt = caller && caller !== "main" && caller !== "unknown";
@@ -1411,6 +1426,9 @@ function classifyCall(url, reqBody, caller) {
     if (caller === "main") {
         if (u.includes("translate")) {
             return { category: "translate", caller: "main", callerLabel: "번역" };
+        }
+        if (isQrMain) {
+            return { category: "main", caller: "qr", callerLabel: "QR" };
         }
         return { category: "main", caller: "main", callerLabel: "메인 채팅" };
     }
@@ -1422,6 +1440,10 @@ function classifyCall(url, reqBody, caller) {
     const isStBackend = u.includes("/api/backends/");
     if (isRecentMain && isStBackend && !u.includes("translate")) {
         lastMainPromptAt = 0;
+        const triggeredByQr = isQrMain || cLower === "quick-reply";
+        if (triggeredByQr) {
+            return { category: "main", caller: "qr", callerLabel: "QR" };
+        }
         return { category: "main", caller: "main", callerLabel: "메인 채팅" };
     }
 
@@ -1552,8 +1574,12 @@ function installFetchInterceptor() {
             return originalFetch(...args);
         }
 
-        // fetch 호출 시점의 동기 스택에서 호출자(확장명 또는 메인)를 캡처
+        // fetch 호출 시점의 동기 스택에서 호출자(확장명 또는 메인) 및 QR 경유 여부를 캡처
+        const rawStack = new Error().stack || "";
         const detectedCaller = detectCallerFromStack();
+        const isQrMain = lastPromptTriggeredByQr
+            || /\/quick-reply\/|qr-input\.js/i.test(rawStack)
+            || (Date.now() - lastQrTriggerAt) < 4000;
 
         let reqBody = null;
         try {
@@ -1562,7 +1588,11 @@ function installFetchInterceptor() {
             }
         } catch { /* ignore */ }
 
-        const { category, caller, callerLabel } = classifyCall(url, reqBody, detectedCaller);
+        const { category, caller, callerLabel } = classifyCall(url, reqBody, detectedCaller, isQrMain);
+        if (category === "main") {
+            lastPromptTriggeredByQr = false;
+            lastQrTriggerAt = 0;
+        }
         const reqModel = reqBody?.model
             || reqBody?.custom_model
             || reqBody?.google_model
@@ -1797,6 +1827,7 @@ function onPromptReady(eventData) {
     // [최적화] 전송 직전에는 시각과 메시지 참조만 기록하고 즉시 반환
     // API 실측(usage)이 오면 대형 토크나이저 호출을 아예 생략하고, 폴백 추정 시에만 지연 계산
     lastMainPromptAt = Date.now();
+    lastPromptTriggeredByQr = (Date.now() - lastQrTriggerAt) < 4000;
     lastPromptTokens = 0;
     lastPendingPromptMessages = Array.isArray(eventData?.chat) ? eventData.chat.slice() : null;
 }
@@ -2688,8 +2719,10 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8) {
     `;
 
     const callerEntries = Object.entries(monthByCaller)
-        .filter(([name]) => name !== "메인 채팅")
+        .filter(([name]) => name !== "메인 채팅" && name !== "QR")
         .sort((a, b) => b[1].krw - a[1].krw);
+
+    const qrMainStats = monthByCaller["QR"] || null;
 
     const callerSectionHtml = callerEntries.length > 0 ? `
         <div class="gcost-compare-header">
@@ -2712,16 +2745,29 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8) {
 
     const catRows = Object.entries(monthByCat)
         .sort((a, b) => b[1].krw - a[1].krw)
-        .map(([cat, v]) => `
-            <div class="gcost-compare-row">
-                <span class="gcost-model-name">
-                    <span class="gcost-cat-badge cat-${escapeHtml(cat)}">${escapeHtml(CATEGORY_LABELS[cat] || cat)}</span>
-                    <span>${v.calls}회 호출</span>
-                </span>
-                <span class="gcost-model-usd">$${v.usd.toFixed(4)}</span>
-                <span class="gcost-model-krw">${Math.round(v.krw).toLocaleString()}원</span>
-            </div>
-        `).join("") || `<div class="gcost-empty-msg">아직 추적된 API 호출 기록이 없습니다.</div>`;
+        .map(([cat, v]) => {
+            const subQrRow = (cat === "main" && qrMainStats && qrMainStats.calls > 0) ? `
+                <div class="gcost-compare-row gcost-compare-subrow">
+                    <span class="gcost-model-name">
+                        <span class="gcost-caller-tag">QR</span>
+                        <span>중 QR 생성 (${qrMainStats.calls}회)</span>
+                    </span>
+                    <span class="gcost-model-usd">$${qrMainStats.usd.toFixed(4)}</span>
+                    <span class="gcost-model-krw">${Math.round(qrMainStats.krw).toLocaleString()}원</span>
+                </div>
+            ` : "";
+            return `
+                <div class="gcost-compare-row">
+                    <span class="gcost-model-name">
+                        <span class="gcost-cat-badge cat-${escapeHtml(cat)}">${escapeHtml(CATEGORY_LABELS[cat] || cat)}</span>
+                        <span>${v.calls}회 호출</span>
+                    </span>
+                    <span class="gcost-model-usd">$${v.usd.toFixed(4)}</span>
+                    <span class="gcost-model-krw">${Math.round(v.krw).toLocaleString()}원</span>
+                </div>
+                ${subQrRow}
+            `;
+        }).join("") || `<div class="gcost-empty-msg">아직 추적된 API 호출 기록이 없습니다.</div>`;
 
     const modelRows = Object.entries(monthByModel)
         .sort((a, b) => b[1].krw - a[1].krw)
@@ -3033,11 +3079,80 @@ function buildCacheAnalysisHtml() {
     `;
 }
 
+function formatUsdRate(val) {
+    const n = Number(val) || 0;
+    if (Number.isInteger(n)) return `$${n}`;
+    if (Math.round(n * 100) === n * 100) return `$${n.toFixed(2)}`;
+    return `$${n}`;
+}
+
+function buildPresetMetaHtml(presetKey, settings) {
+    if (!presetKey || presetKey === "custom") return "";
+    const found = findPresetByKey(presetKey, settings);
+    if (!found) return "";
+    const isPromoNow = (presetKey === "gemini-4-carbon-std" && Date.now() < CARBON_PROMO_END_TS);
+    const hasHigh = (found.inHigh > found.inBase) || (found.outHigh > found.outBase);
+    const baseText = `입력 ${formatUsdRate(found.inBase)} · 캐시 ${formatUsdRate(found.cacheBase)} · 출력 ${formatUsdRate(found.outBase)}`;
+    const rightTag = isPromoNow
+        ? "프로모션 · 1M 기준"
+        : (hasHigh ? `200k+ ${formatUsdRate(found.inHigh)}/${formatUsdRate(found.cacheHigh)}/${formatUsdRate(found.outHigh)}` : "1M 기준");
+    return `<span>${baseText}</span><span class="gcost-preset-meta-tag">${rightTag}</span>`;
+}
+
+function buildPriceTablePopoverHtml(settings) {
+    const regionalMult = getRegionalMultiplier(settings, false);
+    const regionalTag = regionalMult > 1 ? `<span class="gcost-pt-tag">리전 +10%</span>` : "";
+    const rows = Object.entries(PRESETS).map(([key, p]) => {
+        const eff = getEffectivePresetPricing(key, p);
+        const isPromoNow = (key === "gemini-4-carbon-std" && Date.now() < CARBON_PROMO_END_TS);
+        const hasHigh = (eff.inHigh > eff.inBase) || (eff.outHigh > eff.outBase);
+        const nameSuffix = isPromoNow ? " <small>(~12/1 17시)</small>" : "";
+        const baseRow = `
+            <tr>
+                <td class="gcost-pt-name">${escapeHtml(p.label)}${nameSuffix}</td>
+                <td>${formatUsdRate(eff.inBase)}</td>
+                <td>${formatUsdRate(eff.cacheBase)}</td>
+                <td>${formatUsdRate(eff.outBase)}</td>
+            </tr>
+        `;
+        const highRow = hasHigh ? `
+            <tr class="gcost-pt-subrow">
+                <td class="gcost-pt-name">└ 200k 토큰 초과 구간</td>
+                <td>${formatUsdRate(eff.inHigh)}</td>
+                <td>${formatUsdRate(eff.cacheHigh)}</td>
+                <td>${formatUsdRate(eff.outHigh)}</td>
+            </tr>
+        ` : "";
+        return baseRow + highRow;
+    }).join("");
+
+    return `
+        <div class="gcost-price-popover" role="tooltip">
+            <div class="gcost-pt-head">
+                <strong>모델별 기본 단가표 (1M 토큰당 USD)</strong>
+                ${regionalTag}
+            </div>
+            <table class="gcost-pt-table">
+                <thead>
+                    <tr>
+                        <th>모델</th>
+                        <th>입력</th>
+                        <th>캐시</th>
+                        <th>출력·생각</th>
+                    </tr>
+                </thead>
+                <tbody>${rows}</tbody>
+            </table>
+            <div class="gcost-pt-foot">프리셋 표기 순서: 입력 / 캐시 / 출력 · 비글로벌 리전은 +10% 할증</div>
+        </div>
+    `;
+}
+
 function buildModalSettingsHtml(settings, basePromptInfo = null, cacheRateInfo = null) {
     const customs = Array.isArray(settings.customPresets) ? settings.customPresets : [];
     const presetOptions = Object.entries(PRESETS).map(([key, p]) => {
         const sel = settings.preset === key ? "selected" : "";
-        return `<option value="${key}" ${sel}>${p.label}</option>`;
+        return `<option value="${key}" ${sel}>${escapeHtml(p.label)}</option>`;
     }).join("")
         + customs.map(c => {
             const sel = settings.preset === c.id ? "selected" : "";
@@ -3169,10 +3284,16 @@ function buildModalSettingsHtml(settings, basePromptInfo = null, cacheRateInfo =
 
         <div class="gcost-mset-group">
             <div class="gcost-mset-row">
-                <label class="gcost-mset-label" for="gcost_modal_preset">기본 모델 단가 프리셋</label>
+                <div class="gcost-mset-label">
+                    <span class="gcost-compare-title-wrap">
+                        <label for="gcost_modal_preset" style="margin:0;cursor:pointer;">기본 모델 단가 프리셋</label>
+                        <button type="button" class="gcost-price-help" aria-label="모델별 기본 단가표 보기">?</button>
+                    </span>
+                </div>
                 <select id="gcost_modal_preset" class="gcost-mset-select">
                     ${presetOptions}
                 </select>
+                <div id="gcost_modal_preset_meta" class="gcost-preset-meta" style="${settings.preset === "custom" ? "display:none;" : ""}">${buildPresetMetaHtml(settings.preset, settings)}</div>
                 <label class="gcost-regional-chk-row" title="Vertex AI에서 지역(Region)을 'global'이 아닌 개별 지역(예: us-central1, asia-northeast3 등)으로 설정하거나, 프록시로 Vertex 개별 지역을 돌려 쓰는 경우에만 체크하세요!&#10;구글 공식 정책상 Vertex 비글로벌 지역 호출은 요금이 10% 더 붙어요. AI Studio나 Vertex global 사용자는 꺼두시면 됩니다.">
                     <input id="gcost_modal_vertex_regional" type="checkbox" class="gcost-extset-chk" ${settings.vertexRegionalMarkup ? "checked" : ""} />
                     <span>Vertex AI 비글로벌 지역 설정 (+10% 할증)</span>
@@ -3371,6 +3492,18 @@ function openExtensionSettingsModal(onChanged) {
                                 <button type="button" class="gcost-filter-chip gcost-theme-chip ${s.theme === "dark" ? "active" : ""}" data-theme="dark">다크</button>
                             </div>
                         </div>
+
+                        <div class="gcost-extset-toggle-row">
+                            <div>
+                                <div class="gcost-extset-title">진입 메뉴 버튼 위치</div>
+                                <div class="gcost-extset-sub">채팅 비용 계산기 바로가기를 표시할 메뉴를 선택해요.</div>
+                            </div>
+                            <div class="gcost-theme-chips">
+                                <button type="button" class="gcost-filter-chip gcost-menu-chip ${(s.menuLocation || "wand") === "wand" ? "active" : ""}" data-menu="wand">마법봉</button>
+                                <button type="button" class="gcost-filter-chip gcost-menu-chip ${s.menuLocation === "options" ? "active" : ""}" data-menu="options">햄버거</button>
+                                <button type="button" class="gcost-filter-chip gcost-menu-chip ${s.menuLocation === "both" ? "active" : ""}" data-menu="both">둘 다</button>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="gcost-mset-group">
@@ -3481,6 +3614,19 @@ function openExtensionSettingsModal(onChanged) {
         $(this).addClass("active");
     });
 
+    extModal.find(".gcost-menu-chip").on("click", function () {
+        const rawLoc = String($(this).data("menu") || "wand");
+        const nextLoc = (rawLoc === "options" || rawLoc === "both") ? rawLoc : "wand";
+        updateSettings({ menuLocation: nextLoc });
+        extModal.find(".gcost-menu-chip").removeClass("active");
+        $(this).addClass("active");
+        injectChatMenuButtons();
+        if (window.toastr) {
+            const label = nextLoc === "wand" ? "마법봉 메뉴만" : (nextLoc === "options" ? "햄버거 메뉴만" : "마법봉 · 햄버거 둘 다");
+            toastr.info(`진입 메뉴 버튼을 '${label}' 표시하도록 변경했습니다.`);
+        }
+    });
+
     extModal.find("#gcost_ext_notify_miss").on("change", function () {
         const checked = $(this).is(":checked");
         updateSettings({ notifyCacheMiss: checked });
@@ -3528,7 +3674,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         const compareEntries = Object.entries(PRESETS).map(([key, preset]) => ({
             key,
             label: preset.label,
-            pricing: preset,
+            pricing: getEffectivePresetPricing(key, preset),
         }));
 
         const savedCustoms = Array.isArray(settings.customPresets) ? settings.customPresets : [];
@@ -3598,17 +3744,6 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
             }
         }
 
-        // 12월 1일 이후 Carbon/Argon 프로모션 프리셋이 선택돼 있으면 정상가 원클릭 전환 안내 배너
-        let promoEndWarnHtml = "";
-        if (getTodayKey() > "2026-11-30" && settings.preset === "gemini-4-carbon-promo") {
-            promoEndWarnHtml = `
-                <div class="gcost-tier-warn gcost-promo-warn">
-                    <span>Carbon/Argon 프로모션(11/30)이 종료되었어요.</span>
-                    <button type="button" id="gcost_switch_std_promo_btn" class="gcost-inline-auto-btn active">정상가로 전환</button>
-                </div>
-            `;
-        }
-
         const rerollSub = result.sumRerollCount > 0
             ? ` · 리롤+${result.sumRerollCount}(${Math.round(result.sumRerollKrw).toLocaleString()}원)`
             : ` · ${settings.exchangeRate.toLocaleString()}원`;
@@ -3637,7 +3772,6 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
                 </div>
             </div>
 
-            ${promoEndWarnHtml}
             ${tierWarnHtml}
 
             <div class="gcost-meta-grid">
@@ -3660,7 +3794,10 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
             </div>
 
             <div class="gcost-compare-header">
-                <span class="gcost-compare-title">모델별 비용 비교</span>
+                <span class="gcost-compare-title-wrap">
+                    <span class="gcost-compare-title">모델별 비용 비교</span>
+                    <button type="button" class="gcost-price-help" aria-label="모델별 기본 단가표 보기">?</button>
+                </span>
                 <span class="gcost-compare-note">이 작업은 AI를 호출하지 않아요</span>
             </div>
             <div class="gcost-compare-list">${compareRows}</div>
@@ -3728,6 +3865,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
                     <button type="button" id="gcost_close_modal_btn" class="gcost-btn">닫기</button>
                 </div>
             </div>
+            ${buildPriceTablePopoverHtml(settings)}
         </div>
     `);
 
@@ -3942,6 +4080,8 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         openCostModal(upToIndex, "settings");
     });
 
+    const $pricePopover = modalHtml.children(".gcost-price-popover");
+
     modalHtml.find(".gcost-tab-btn").on("click", function () {
         const target = $(this).data("tab");
         modalHtml.find(".gcost-tab-btn").removeClass("active");
@@ -3949,26 +4089,62 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         modalHtml.find(".gcost-tab-panel").removeClass("active");
         modalHtml.find(`.gcost-tab-panel[data-panel="${target}"]`).addClass("active");
         modalHtml.find("#gcost_apply_badges_btn").toggleClass("gcost-hidden", target !== "chat");
+        $pricePopover.removeClass("is-pinned is-visible");
     });
 
-    // 12월 1일 프로모션 종료 시 원클릭 정상가 전환 버튼
-    modalHtml.on("click", "#gcost_switch_std_promo_btn", () => {
-        const { label, shortLabel, ...stdPricing } = PRESETS["gemini-4-carbon-std"];
-        updateSettings({ preset: "gemini-4-carbon-std", ...stdPricing });
-        const updated = getSettings();
-        syncDrawerPresetOptions(updated);
-        $("#gcost_preset").val(updated.preset);
-        $("#gcost_in_base").val(updated.inBase);
-        $("#gcost_cache_base").val(updated.cacheBase);
-        $("#gcost_out_base").val(updated.outBase);
-        $("#gcost_in_high").val(updated.inHigh);
-        $("#gcost_cache_high").val(updated.cacheHigh);
-        $("#gcost_out_high").val(updated.outHigh);
-        if (window.toastr) toastr.success("Carbon / Argon 정상가(12/1~) 프리셋으로 전환했습니다.");
-        openCostModal(upToIndex, "chat");
+    // 모델별 기본 단가표 ? 팝오버 (모달 레이아웃·스크롤에 영향 없는 fixed 배치: ? 바로 위, 모바일/좁은 화면 자동 클램핑)
+    const positionPricePopover = (btnEl) => {
+        const popEl = $pricePopover[0];
+        if (!popEl || !btnEl) return;
+        const rect = btnEl.getBoundingClientRect();
+        const vw = window.innerWidth || document.documentElement.clientWidth || 390;
+        const vh = window.innerHeight || document.documentElement.clientHeight || 700;
+        const popW = popEl.offsetWidth || Math.min(410, vw - 24);
+        const popH = popEl.offsetHeight || 260;
+
+        // 기본: ? 아이콘 바로 위쪽에 배치 (아래 모델별 비용 비교표와 동시에 볼 수 있게)
+        let top = rect.top - popH - 10;
+        if (top < 12) {
+            // 위 공간이 부족한 소형/모바일 화면에서는 상단 12px에 안전 고정
+            top = 12;
+        }
+        if (top + popH > vh - 12) {
+            top = Math.max(12, vh - popH - 12);
+        }
+
+        // 가로: 모달/버튼 기준 정렬 후 좌우 12px 여백 안쪽으로 강제 클램핑
+        const modalRect = modalHtml.find(".gcost-modal")[0]?.getBoundingClientRect();
+        let left = modalRect
+            ? modalRect.left + (modalRect.width - popW) / 2
+            : rect.left - 110;
+        left = Math.max(12, Math.min(vw - popW - 12, left));
+
+        popEl.style.setProperty("top", `${Math.round(top)}px`, "important");
+        popEl.style.setProperty("left", `${Math.round(left)}px`, "important");
+    };
+
+    modalHtml.on("mouseenter", ".gcost-price-help", function () {
+        $pricePopover.addClass("is-visible");
+        positionPricePopover(this);
+    });
+    modalHtml.on("mouseleave", ".gcost-price-help", () => {
+        if (!$pricePopover.hasClass("is-pinned")) {
+            $pricePopover.removeClass("is-visible");
+        }
+    });
+    modalHtml.on("click", ".gcost-price-help", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        const willPin = !$pricePopover.hasClass("is-pinned");
+        $pricePopover.toggleClass("is-pinned", willPin).toggleClass("is-visible", willPin);
+        if (willPin) positionPricePopover(this);
+    });
+    modalHtml.on("click", (e) => {
+        if (!$(e.target).closest(".gcost-price-help, .gcost-price-popover").length) {
+            $pricePopover.removeClass("is-pinned is-visible");
+        }
     });
 
-    // 탭 2 로그 필터 칩 & 더 보기 버튼 (위임 바인딩)
     modalHtml.on("click", ".gcost-filter-chip", function () {
         modalLogFilter = String($(this).data("filter") || "all");
         modalLogLimit = 8;
@@ -4064,16 +4240,19 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
 
     modalHtml.find("#gcost_modal_preset").on("change", function () {
         const val = $(this).val();
+        const curS = getSettings();
         if (val === "custom") {
             modalHtml.find("#gcost_modal_custom_box").show();
+            modalHtml.find("#gcost_modal_preset_meta").hide().html("");
         } else {
             modalHtml.find("#gcost_modal_custom_box").hide();
-            const found = findPresetByKey(val, getSettings());
+            const found = findPresetByKey(val, curS);
             if (found) {
                 modalHtml.find("#gcost_modal_in_base").val(found.inBase);
                 modalHtml.find("#gcost_modal_cache_base").val(found.cacheBase);
                 modalHtml.find("#gcost_modal_out_base").val(found.outBase);
             }
+            modalHtml.find("#gcost_modal_preset_meta").html(buildPresetMetaHtml(val, curS)).show();
         }
     });
 
@@ -4499,8 +4678,14 @@ function injectMessageMoreButtons(targetMesNodes = null) {
 }
 
 function injectChatMenuButtons() {
+    const loc = getSettings().menuLocation || "wand";
+    const showOptions = loc === "options" || loc === "both";
+    const showWand = loc === "wand" || loc === "both";
+
     const $optionsContent = $("#options .options-content");
-    if ($optionsContent.length && !$("#gcost_option_calc").length) {
+    if (!showOptions) {
+        $("#gcost_option_calc").remove();
+    } else if ($optionsContent.length && !$("#gcost_option_calc").length) {
         const $optItem = $(`
             <a id="gcost_option_calc" title="채팅 비용 즉시 계산 및 모델·부가기능 사용량 확인">
                 <i class="fa-lg fa-solid fa-coins"></i>
@@ -4515,7 +4700,9 @@ function injectChatMenuButtons() {
     }
 
     const $extMenu = $("#extensionsMenu");
-    if ($extMenu.length && !$("#gcost_ext_menu_calc").length) {
+    if (!showWand) {
+        $("#gcost_ext_menu_calc").remove();
+    } else if ($extMenu.length && !$("#gcost_ext_menu_calc").length) {
         const $extItem = $(`
             <div id="gcost_ext_menu_calc" class="list-group-item flex-container flexGap5" title="채팅 비용 즉시 계산 및 모델·부가기능 사용량 확인">
                 <div class="fa-solid fa-coins extensionsMenuExtensionButton"></div>
@@ -4542,7 +4729,7 @@ function syncDrawerPresetOptions(cfg) {
         ).join("")
         + `<option value="custom">직접 입력 (Custom)</option>`;
     $sel.html(optionsHtml);
-    $sel.val(cfg?.preset || "gemini-4-carbon-promo");
+    $sel.val(cfg?.preset || "gemini-4-carbon-std");
 }
 
 function bindSettingsUI() {
@@ -4747,6 +4934,26 @@ jQuery(async () => {
             eventSource.on(event_types.GENERATION_STARTED, (type, _opts, dryRun) => {
                 pendingGenerationType = dryRun ? null : (type || "normal");
             });
+        }
+        // 일반 Send와 Quick Reply(QR) 생성을 구분하기 위한 경량 클릭/키 입력 감시
+        if (!window.__gcostQrDetectorBound) {
+            window.__gcostQrDetectorBound = true;
+            document.addEventListener("click", (e) => {
+                const target = e.target;
+                if (!target || typeof target.closest !== "function") return;
+                if (target.closest(".qr--button, .quickReply, #qr--bar .menu_button, #qr--popout .qr--button")) {
+                    lastQrTriggerAt = Date.now();
+                } else if (target.closest("#send_but")) {
+                    lastQrTriggerAt = 0;
+                    lastPromptTriggeredByQr = false;
+                }
+            }, true);
+            document.addEventListener("keydown", (e) => {
+                if (e.key === "Enter" && !e.shiftKey && e.target?.id === "send_textarea") {
+                    lastQrTriggerAt = 0;
+                    lastPromptTriggeredByQr = false;
+                }
+            }, true);
         }
         if (typeof eventSource.makeFirst === "function") {
             eventSource.makeFirst(event_types.CHAT_COMPLETION_PROMPT_READY, onPromptReadyFirst);

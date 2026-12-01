@@ -2359,3 +2359,273 @@ body.gcost-theme-dark .gcost-tier-tag {
 body.gcost-theme-dark .gcost-empty-title {
     color: var(--gcost-d-text-1) !important;
 }
+
+/* 메인 하위 세부 행 (QR 생성 등) */
+.gcost-compare-subrow {
+    margin-left: 14px !important;
+    padding-left: 10px !important;
+    border-left: 2px solid #cbd5e1 !important;
+    background: #f8fafc !important;
+    font-size: 12px !important;
+    opacity: 0.94;
+}
+
+body.gcost-theme-dark .gcost-compare-subrow {
+    background: var(--gcost-d-recessed) !important;
+    border-left-color: var(--gcost-d-border-strong) !important;
+}
+
+/* 모델별 비용 비교 ? 단가표 팝오버 */
+.gcost-compare-title-wrap {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+}
+
+.gcost-price-help-wrap {
+    position: relative !important;
+    display: inline-flex !important;
+    align-items: center !important;
+}
+
+.gcost-price-help {
+    width: 17px !important;
+    height: 17px !important;
+    min-width: 17px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border-radius: 999px !important;
+    border: 1px solid #cbd5e1 !important;
+    background: #f1f5f9 !important;
+    color: #475569 !important;
+    font-size: 11px !important;
+    font-weight: 800 !important;
+    line-height: 1 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    cursor: pointer !important;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
+}
+
+.gcost-price-help:hover,
+.gcost-price-help-wrap.is-open .gcost-price-help {
+    background: #1e293b !important;
+    border-color: #1e293b !important;
+    color: #ffffff !important;
+}
+
+.gcost-price-popover {
+    display: none !important;
+    position: fixed !important;
+    left: 12px !important;
+    top: 12px !important;
+    width: min(410px, calc(100vw - 24px)) !important;
+    max-height: calc(100dvh - 24px) !important;
+    overflow-y: auto !important;
+    background: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 14px !important;
+    padding: 13px 14px !important;
+    box-shadow: 0 20px 44px rgba(15, 23, 42, 0.24) !important;
+    z-index: 100005 !important;
+    color: #1e293b !important;
+    text-align: left !important;
+    pointer-events: none !important;
+}
+
+@media (max-width: 520px) {
+    .gcost-price-popover {
+        padding: 10px 11px !important;
+    }
+
+    .gcost-pt-table {
+        font-size: 11px !important;
+    }
+
+    .gcost-pt-table th,
+    .gcost-pt-table td {
+        padding: 3.5px 3px !important;
+    }
+}
+
+.gcost-price-popover.is-visible {
+    display: block !important;
+}
+
+.gcost-price-popover.is-pinned {
+    display: block !important;
+    pointer-events: auto !important;
+}
+
+.gcost-pt-head {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 6px !important;
+    font-size: 12px !important;
+    color: #0f172a !important;
+    margin-bottom: 7px !important;
+}
+
+.gcost-pt-tag {
+    display: inline-block !important;
+    font-size: 10.5px !important;
+    font-weight: 700 !important;
+    padding: 1px 6px !important;
+    border-radius: 999px !important;
+    background: #e2e8f0 !important;
+    color: #334155 !important;
+}
+
+.gcost-pt-table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    font-size: 11.5px !important;
+    font-variant-numeric: tabular-nums !important;
+}
+
+.gcost-pt-table th,
+.gcost-pt-table td {
+    padding: 4px 5px !important;
+    border-bottom: 1px solid #f1f5f9 !important;
+    text-align: right !important;
+    white-space: nowrap !important;
+}
+
+.gcost-pt-table th {
+    font-weight: 700 !important;
+    color: #64748b !important;
+    font-size: 11px !important;
+    border-bottom-color: #e2e8f0 !important;
+}
+
+.gcost-pt-table th:first-child,
+.gcost-pt-table td.gcost-pt-name {
+    text-align: left !important;
+    white-space: normal !important;
+    color: #1e293b !important;
+    font-weight: 600 !important;
+}
+
+.gcost-pt-table td.gcost-pt-name small {
+    font-weight: 500 !important;
+    color: #64748b !important;
+    font-size: 10.5px !important;
+}
+
+.gcost-pt-subrow td {
+    color: #64748b !important;
+    font-size: 11px !important;
+    padding-top: 2px !important;
+    padding-bottom: 4px !important;
+}
+
+.gcost-pt-foot {
+    margin-top: 6px !important;
+    font-size: 10.5px !important;
+    color: #64748b !important;
+    line-height: 1.4 !important;
+}
+
+/* 다크 모드 ? 단가표 팝오버 */
+body.gcost-theme-dark .gcost-price-help {
+    background: var(--gcost-d-elev2) !important;
+    border-color: var(--gcost-d-border-strong) !important;
+    color: var(--gcost-d-text-2) !important;
+}
+
+body.gcost-theme-dark .gcost-price-help:hover,
+body.gcost-theme-dark .gcost-price-help-wrap.is-open .gcost-price-help {
+    background: var(--gcost-d-accent) !important;
+    border-color: var(--gcost-d-accent) !important;
+    color: #ffffff !important;
+}
+
+body.gcost-theme-dark .gcost-price-popover {
+    background: var(--gcost-d-elev1) !important;
+    border-color: var(--gcost-d-border-strong) !important;
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.5) !important;
+    color: var(--gcost-d-text-1) !important;
+}
+
+body.gcost-theme-dark .gcost-pt-head {
+    color: var(--gcost-d-text-1) !important;
+}
+
+body.gcost-theme-dark .gcost-pt-tag {
+    background: var(--gcost-d-elev2) !important;
+    color: var(--gcost-d-text-2) !important;
+}
+
+body.gcost-theme-dark .gcost-pt-table th {
+    color: var(--gcost-d-text-3) !important;
+    border-bottom-color: var(--gcost-d-border) !important;
+}
+
+body.gcost-theme-dark .gcost-pt-table td {
+    color: var(--gcost-d-text-2) !important;
+    border-bottom-color: rgba(148, 163, 184, 0.1) !important;
+}
+
+body.gcost-theme-dark .gcost-pt-table td.gcost-pt-name {
+    color: var(--gcost-d-text-1) !important;
+}
+
+body.gcost-theme-dark .gcost-pt-table td.gcost-pt-name small,
+body.gcost-theme-dark .gcost-pt-subrow td,
+body.gcost-theme-dark .gcost-pt-foot {
+    color: var(--gcost-d-text-3) !important;
+}
+
+/* 비용 설정 프리셋 하단 단가 메타 캡션 (Primary/Secondary 분리) */
+.gcost-preset-meta {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+    margin-top: 5px !important;
+    padding: 0 2px !important;
+    font-size: 11.5px !important;
+    color: #64748b !important;
+    font-variant-numeric: tabular-nums !important;
+    line-height: 1.4 !important;
+}
+
+.gcost-preset-meta-tag {
+    font-size: 10.5px !important;
+    color: #94a3b8 !important;
+    font-weight: 600 !important;
+}
+
+body.gcost-theme-dark .gcost-preset-meta {
+    color: var(--gcost-d-text-2) !important;
+}
+
+body.gcost-theme-dark .gcost-preset-meta-tag {
+    color: var(--gcost-d-text-3) !important;
+}
+
+/* 라이트 모드 슬림 스크롤바 (애플 스타일 5px 반투명 필) */
+.gcost-modal-body {
+    scrollbar-width: thin !important;
+    scrollbar-color: rgba(100, 116, 139, 0.28) transparent !important;
+}
+
+.gcost-modal-body::-webkit-scrollbar {
+    width: 5px !important;
+}
+
+.gcost-modal-body::-webkit-scrollbar-track {
+    background: transparent !important;
+}
+
+.gcost-modal-body::-webkit-scrollbar-thumb {
+    background: rgba(100, 116, 139, 0.25) !important;
+    border-radius: 999px !important;
+}
+
+.gcost-modal-body::-webkit-scrollbar-thumb:hover {
+    background: rgba(100, 116, 139, 0.45) !important;
+}
