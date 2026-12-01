@@ -1163,6 +1163,53 @@
               <li>메인 채팅 생성 없이 <code>generateRaw()</code>를 직접 호출하는 외부 확장의 AI 요청이 메인이 아닌 확장 · 부가기능으로 정확히 분류되도록 수정했습니다.</li>
               <li>확장 이름이 특정된 호출은 프롬프트 본문 키워드로 번역·요약에 오분류되지 않고 <strong>확장</strong>으로 정확히 집계되도록 개선했으며, 기존 오분류 기록도 1회 자동 보정합니다.</li>
             </ul>
+            <div style="margin-top:14px;">
+              <div style="font-size:12px;font-weight:700;color:var(--ink);margin-bottom:6px;">API 호출 자동 분류 구조 (v2.5.1 기준)</div>
+              <div class="tbl-box" style="margin-top:0;">
+                <table style="font-size:12px;">
+                  <thead>
+                    <tr>
+                      <th>순서</th>
+                      <th>감지 조건</th>
+                      <th>최종 분류</th>
+                      <th>표시 라벨</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><strong>1. 투명 래퍼 제외</strong></td>
+                      <td>중간에서 네트워크만 감시하는 래퍼 확장은 건너뛰고 원본 호출자 추적</td>
+                      <td>—</td>
+                      <td>원본 확장명 유지</td>
+                    </tr>
+                    <tr>
+                      <td><strong>2. 메인 채팅</strong></td>
+                      <td>실리태번 코어(<code>GENERATION_STARTED</code>, 일반 생성)로 발생한 본 채팅</td>
+                      <td><strong>메인</strong></td>
+                      <td>일반: 메인 / QR: 메인 + QR</td>
+                    </tr>
+                    <tr>
+                      <td><strong>3. 확장 독립 호출</strong></td>
+                      <td>메인 생성 신호 없이 <code>generateRaw()</code> 또는 <code>quiet</code> 모드로 호출</td>
+                      <td><strong>부가</strong></td>
+                      <td>확장명 있으면 4번 적용, 없으면 확장 · 부가기능</td>
+                    </tr>
+                    <tr>
+                      <td><strong>4. 특정 확장 호출</strong></td>
+                      <td>호출 스택에서 확장 폴더명이 특정된 경우 (상태창·유틸·번역·요약 등)</td>
+                      <td><strong>번역 / 요약 / 확장</strong></td>
+                      <td>URL·확장명 기준 판별 후 확장명 그대로 표시</td>
+                    </tr>
+                    <tr>
+                      <td><strong>5. 출처 미상 폴백</strong></td>
+                      <td>확장명을 잡지 못한 경우에만 URL·프롬프트 키워드로 보조 판별</td>
+                      <td><strong>번역 / 요약 / 부가 / 확장</strong></td>
+                      <td>번역 · 요약 · 부가기능 · 외부 API</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
 
           <div class="log-card">
