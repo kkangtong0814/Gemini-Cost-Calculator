@@ -3,7 +3,7 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.0.1";
+const EXT_VERSION = "3.0.2";
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
 const STATS_STORAGE_KEY = "gemini_cost_daily_stats_v2";
 const RECENT_LOGS_KEY = "gemini_cost_recent_logs_v2";
@@ -80,7 +80,7 @@ const DEFAULT_SETTINGS = {
     outHigh: 20.00,
     autoCache: true,
     autoCacheRate: true,
-    cacheRate: 80,
+    cacheRate: 0,
     autoBasePrompt: true,
     basePromptTokens: 2500,
     exchangeRate: 1400,
@@ -2024,8 +2024,10 @@ function installFetchInterceptor() {
                         }
                     }
 
-                    // 부가기능/독립 확장 호출은 단발성인 경우가 많아 캐시 적중률 0, 메인은 설정 캐시율 적용
-                    const appliedCacheRate = category === "main" ? (curSettings.cacheRate / 100) : 0;
+                    // 부가기능/독립 확장 호출은 단발성인 경우가 많아 캐시 적중률 0,
+                    // 메인은 실측 데이터가 없는 자동 모드일 때 보수적으로 0%(수동 설정 시 사용자 값) 적용
+                    const estCachePct = getEffectiveFallbackCacheRate(curSettings);
+                    const appliedCacheRate = category === "main" ? (estCachePct / 100) : 0;
                     cacheTokens = Math.floor(totalInput * appliedCacheRate);
                     normalInput = Math.max(0, totalInput - cacheTokens);
 
@@ -2246,7 +2248,8 @@ async function onMessageReceived(messageId) {
 
     let outTokens = message.extra?.token_count || await getTokenCountAsync(message.mes || "");
     let thinkTokens = message.extra?.reasoning ? await getTokenCountAsync(message.extra.reasoning) : 0;
-    let cacheTokens = Math.floor(totalInput * (settings.cacheRate / 100));
+    const estCachePct = getEffectiveFallbackCacheRate(settings);
+    let cacheTokens = Math.floor(totalInput * (estCachePct / 100));
     let normalInput = Math.max(0, totalInput - cacheTokens);
 
     const resolved = resolveModelPricing("", settings);
@@ -2594,7 +2597,7 @@ async function estimateBasePromptTokens(maxIdx = null) {
  * 최근 API 실측 메인 호출 기록에서 평균 프롬프트 캐시 적중률 자동 산출 (AI 호출 없음)
  * 모델별 공식 암묵적 캐싱 최소 임계값(Gemini 2.5: 2,048t / Gemini 3.x·4: 4,096t) 미만 호출 제외
  */
-function estimateMeasuredCacheRate(fallbackRate = 80) {
+function estimateMeasuredCacheRate(fallbackRate = 0) {
     try {
         const logs = loadRecentLogs();
         const measured = logs.filter(l => {
@@ -2614,12 +2617,26 @@ function estimateMeasuredCacheRate(fallbackRate = 80) {
         }
     } catch { /* ignore */ }
 
-    const safeRate = Math.min(99, Math.max(0, Number(fallbackRate) || 80));
+    const rawFallback = Number(fallbackRate);
+    const safeRate = Number.isFinite(rawFallback) ? Math.min(99, Math.max(0, rawFallback)) : 0;
     return {
         rate: safeRate,
         source: "default",
-        detail: `실측 대기 (기본 ${safeRate}%)`,
+        detail: `실측 대기 (보수적 기본 ${safeRate}%)`,
     };
+}
+
+/**
+ * 로컬 추정 모드에서 적용할 유효 캐시 적중률(%) 반환
+ * - autoCacheRate가 켜져 있으면 실측 평균 우선, 실측 데이터가 없으면 보수적으로 0% 적용 (과소 청구 표시 방지)
+ * - 사용자가 슬라이더로 수동 설정한 경우(autoCacheRate === false) 해당 값 유지
+ */
+function getEffectiveFallbackCacheRate(settings) {
+    if (settings?.autoCacheRate) {
+        return estimateMeasuredCacheRate(0).rate;
+    }
+    const raw = Number(settings?.cacheRate);
+    return Number.isFinite(raw) ? Math.min(99, Math.max(0, raw)) : 0;
 }
 
 /**
@@ -2641,8 +2658,8 @@ async function openCostModal(upToIndex = null, defaultTab = "chat") {
     };
 
     if (settings.autoCacheRate) {
-        cacheRateInfo = estimateMeasuredCacheRate(settings.cacheRate);
-        if (cacheRateInfo.source === "measured" && cacheRateInfo.rate !== settings.cacheRate) {
+        cacheRateInfo = estimateMeasuredCacheRate(0);
+        if (cacheRateInfo.rate !== settings.cacheRate) {
             updateSettings({ cacheRate: cacheRateInfo.rate });
             settings = getSettings();
             $("#gcost_cache_rate").val(settings.cacheRate);
@@ -5109,7 +5126,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
     });
 
     modalHtml.find("#gcost_modal_auto_cache_btn").on("click", function () {
-        const est = estimateMeasuredCacheRate(settings.cacheRate);
+        const est = estimateMeasuredCacheRate(0);
         modalAutoCacheRate = true;
         modalHtml.find("#gcost_modal_cache_rate").val(est.rate);
         modalHtml.find("#gcost_modal_cache_val").text(`${est.rate}%`);
