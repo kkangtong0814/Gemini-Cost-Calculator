@@ -3,7 +3,7 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.0.0";
+const EXT_VERSION = "3.0.1";
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
 const STATS_STORAGE_KEY = "gemini_cost_daily_stats_v2";
 const RECENT_LOGS_KEY = "gemini_cost_recent_logs_v2";
@@ -1700,24 +1700,27 @@ function classifyCall(url, reqBody, caller, isQrMain = false) {
         if (u.includes("translate")) {
             return { category: "translate", caller: "main", callerLabel: "번역" };
         }
+        // Quick Reply(/gen·전개지시 QR 등)로 트리거된 생성은 quiet 타입이거나 팝업 입력 후 호출되어도 메인 QR 채팅으로 정확히 분류
+        if (isQrMain) {
+            lastMainGenStartedAt = 0;
+            return { category: "main", caller: "qr", callerLabel: "QR" };
+        }
         // 확장이 ctx.generateRaw() 등으로 채팅 없이 독립 호출한 경우 (GENERATION_STARTED 신호 없음 또는 quiet)
         const hasMainGenSignal = (Date.now() - lastMainGenStartedAt) < 30000;
         if (pendingGenerationType === "quiet" || !hasMainGenSignal) {
             return { category: "aux", caller: "external", callerLabel: "확장 · 부가기능" };
         }
         lastMainGenStartedAt = 0;
-        if (isQrMain) {
-            return { category: "main", caller: "qr", callerLabel: "QR" };
-        }
         return { category: "main", caller: "main", callerLabel: "메인 채팅" };
     }
 
-    // 방금 메인 채팅 전송(GENERATION_STARTED + CHAT_COMPLETION_PROMPT_READY)이 발생한 직후의 ST 백엔드 생성 요청은
+    // 방금 메인 채팅 전송(GENERATION_STARTED + CHAT_COMPLETION_PROMPT_READY) 또는 QR(/gen) 생성이 발생한 직후의 ST 백엔드 생성 요청은
     // QR/단축키/편의 확장을 거쳐 트리거되었더라도 본 채팅 요청이므로 메인으로 정확히 분류 (중복 집계 방지)
     // 1회 매칭 후 신호를 소비(0)하여 직후 1~2초 내 실행되는 자동 번역·요약 확장 및 generateRaw() 오분류를 차단
-    const isRecentMain = (Date.now() - lastMainGenStartedAt) < 30000 && (Date.now() - lastMainPromptAt) < 4000 && pendingGenerationType !== "quiet";
     const isStBackend = u.includes("/api/backends/");
-    if (isRecentMain && isStBackend && !u.includes("translate")) {
+    const isRecentMain = (Date.now() - lastMainGenStartedAt) < 30000 && (Date.now() - lastMainPromptAt) < 4000 && pendingGenerationType !== "quiet";
+    const isRecentQrMain = (isQrMain || cLower === "quick-reply") && !isExternalExt && (Date.now() - lastMainPromptAt) < 10000;
+    if ((isRecentMain || isRecentQrMain) && isStBackend && !u.includes("translate")) {
         lastMainPromptAt = 0;
         lastMainGenStartedAt = 0;
         const triggeredByQr = isQrMain || cLower === "quick-reply";
@@ -5914,7 +5917,7 @@ jQuery(async () => {
                 if (!target || typeof target.closest !== "function") return;
                 if (target.closest(".qr--button, .quickReply, #qr--bar .menu_button, #qr--popout .qr--button")) {
                     lastQrTriggerAt = Date.now();
-                } else if (target.closest(".popup-button-ok") && lastQrTriggerAt > 0 && (Date.now() - lastQrTriggerAt) < 300000) {
+                } else if (target.closest(".popup-button-ok, .dialogue_popup_ok") && lastQrTriggerAt > 0 && (Date.now() - lastQrTriggerAt) < 300000) {
                     lastQrTriggerAt = Date.now();
                 } else if (target.closest("#send_but")) {
                     lastQrTriggerAt = 0;
@@ -5925,6 +5928,8 @@ jQuery(async () => {
                 if (e.key === "Enter" && !e.shiftKey && e.target?.id === "send_textarea") {
                     lastQrTriggerAt = 0;
                     lastPromptTriggeredByQr = false;
+                } else if (e.key === "Enter" && lastQrTriggerAt > 0 && (Date.now() - lastQrTriggerAt) < 300000 && e.target?.closest?.(".popup, dialog")) {
+                    lastQrTriggerAt = Date.now();
                 }
             }, true);
         }

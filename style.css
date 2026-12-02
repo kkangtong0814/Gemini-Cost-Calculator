@@ -3548,3 +3548,42 @@ body.gcost-theme-dark .gcost-cal-chip.is-max {
         display: none !important;
     }
 }
+
+/* =========================================================
+   실리태번 커스텀 테마 격리 보강 (아이콘·버튼 글로우/투명화/색상 덮어쓰기 차단)
+   ========================================================= */
+.gcost-modal i,
+.gcost-modal .fa-solid,
+.gcost-modal .fa-regular,
+.gcost-modal .fas,
+.gcost-modal .far {
+    color: inherit !important;
+    -webkit-text-fill-color: currentColor !important;
+    text-shadow: none !important;
+    filter: none !important;
+    opacity: 1 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+.gcost-modal button,
+.gcost-modal .gcost-modal-close,
+.gcost-price-popover {
+    text-shadow: none !important;
+    filter: none !important;
+    -webkit-text-fill-color: currentColor !important;
+}
+
+.gcost-modal button:not(:disabled),
+.gcost-modal .gcost-modal-close {
+    opacity: 1 !important;
+}
+
+.gcost-modal h3,
+.gcost-modal span,
+.gcost-modal strong,
+.gcost-modal label,
+.gcost-modal th,
+.gcost-modal td {
+    text-shadow: none !important;
+}
