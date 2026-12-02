@@ -1166,7 +1166,7 @@
 
 /* 오류 확인 · 제보 서브 모달 */
 .gcost-diag-overlay {
-    z-index: 2147483645;
+    z-index: 2147483645 !important;
 }
 
 .gcost-diag-modal {
@@ -2628,4 +2628,923 @@ body.gcost-theme-dark .gcost-preset-meta-tag {
 
 .gcost-modal-body::-webkit-scrollbar-thumb:hover {
     background: rgba(100, 116, 139, 0.45) !important;
+}
+
+/* =========================================================
+   v3.0.0: 상단 연결 상태·단가 바, Flex 티어 태그, 지갑 예상 턴수, 오류 점
+   ========================================================= */
+.gcost-gear-btn {
+    position: relative !important;
+}
+
+.gcost-gear-btn.has-error-dot::after {
+    content: "" !important;
+    position: absolute !important;
+    top: 3px !important;
+    right: 3px !important;
+    width: 7px !important;
+    height: 7px !important;
+    border-radius: 50% !important;
+    background: #ef4444 !important;
+    box-shadow: 0 0 0 1.5px #ffffff !important;
+}
+
+body.gcost-theme-dark .gcost-gear-btn.has-error-dot::after {
+    box-shadow: 0 0 0 1.5px var(--gcost-d-recessed) !important;
+}
+
+.gcost-modal {
+    position: relative !important;
+}
+
+.gcost-modal-header {
+    position: relative !important;
+}
+
+.gcost-conn-toggle-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 5px !important;
+    padding: 4px 8px !important;
+    border-radius: 7px !important;
+    border: none !important;
+    background: transparent !important;
+    color: #334155 !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    line-height: 1.3 !important;
+    cursor: pointer !important;
+    white-space: nowrap !important;
+    transition: background 0.15s ease, color 0.15s ease !important;
+}
+
+.gcost-conn-toggle-btn:hover,
+.gcost-conn-toggle-btn.is-open {
+    background: rgba(15, 23, 42, 0.06) !important;
+    color: #0f172a !important;
+}
+
+.gcost-conn-trigger-label {
+    max-width: 110px !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+}
+
+.gcost-conn-caret {
+    display: inline-block !important;
+    font-size: 10px !important;
+    color: #94a3b8 !important;
+    transition: transform 0.15s ease !important;
+}
+
+.gcost-conn-toggle-btn.is-open .gcost-conn-caret {
+    transform: rotate(180deg) !important;
+    color: #334155 !important;
+}
+
+.gcost-conn-dot.warn {
+    background: #ef4444 !important;
+}
+
+.gcost-conn-popover {
+    position: absolute !important;
+    top: calc(100% + 4px) !important;
+    right: 12px !important;
+    z-index: 30 !important;
+    width: min(310px, calc(100% - 24px)) !important;
+    padding: 12px 14px !important;
+    border-radius: 12px !important;
+    background: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+}
+
+.gcost-conn-popover.gcost-hidden {
+    display: none !important;
+}
+
+.gcost-conn-pop-row {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    font-size: 12px !important;
+    line-height: 1.4 !important;
+}
+
+.gcost-conn-pop-k {
+    color: #64748b !important;
+    font-weight: 600 !important;
+    white-space: nowrap !important;
+}
+
+.gcost-conn-pop-v {
+    color: #0f172a !important;
+    font-weight: 700 !important;
+    text-align: right !important;
+}
+
+.gcost-conn-pop-pills {
+    display: inline-flex !important;
+    align-items: center !important;
+    flex-wrap: wrap !important;
+    justify-content: flex-end !important;
+    gap: 4px !important;
+}
+
+.gcost-conn-pop-note {
+    padding-top: 7px !important;
+    border-top: 1px dashed #e2e8f0 !important;
+    font-size: 11px !important;
+    color: #64748b !important;
+    line-height: 1.45 !important;
+}
+
+.gcost-conn-left {
+    display: inline-flex !important;
+    align-items: center !important;
+    flex-wrap: wrap !important;
+    gap: 5px !important;
+    min-width: 0 !important;
+}
+
+.gcost-conn-dot {
+    width: 6px !important;
+    height: 6px !important;
+    border-radius: 50% !important;
+    background: #94a3b8 !important;
+    flex-shrink: 0 !important;
+}
+
+.gcost-conn-dot.live {
+    background: #10b981 !important;
+}
+
+.gcost-conn-text {
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    white-space: nowrap !important;
+}
+
+.gcost-conn-pill {
+    display: inline-flex !important;
+    align-items: center !important;
+    padding: 1px 6px !important;
+    border-radius: 999px !important;
+    font-size: 10px !important;
+    font-weight: 700 !important;
+    background: #e2e8f0 !important;
+    color: #334155 !important;
+    white-space: nowrap !important;
+}
+
+.gcost-conn-pill.region {
+    background: #fef3c7 !important;
+    color: #92400e !important;
+}
+
+.gcost-conn-pill.flex {
+    background: #dcfce7 !important;
+    color: #166534 !important;
+}
+
+.gcost-conn-pill.flex.verified {
+    background: #bbf7d0 !important;
+    color: #14532d !important;
+}
+
+.gcost-conn-pill.warn {
+    background: #fee2e2 !important;
+    color: #b91c1c !important;
+}
+
+.gcost-conn-price {
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    color: #64748b !important;
+    font-variant-numeric: tabular-nums !important;
+    white-space: nowrap !important;
+    margin-left: auto !important;
+}
+
+.gcost-tier-mode-row {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    margin-top: 10px !important;
+    padding-top: 10px !important;
+    border-top: 1px dashed #e2e8f0 !important;
+}
+
+.gcost-tier-mode-title {
+    font-size: 12.5px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+}
+
+.gcost-tier-mode-sub {
+    font-size: 11px !important;
+    color: #64748b !important;
+    margin-top: 2px !important;
+}
+
+.gcost-flex-tag {
+    display: inline-flex !important;
+    align-items: center !important;
+    padding: 1px 5px !important;
+    border-radius: 5px !important;
+    font-size: 10px !important;
+    font-weight: 700 !important;
+    background: #dcfce7 !important;
+    color: #166534 !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+}
+
+.gcost-flex-tag.verified {
+    background: #bbf7d0 !important;
+    color: #14532d !important;
+}
+
+.gcost-flex-tag.rejected {
+    background: #fee2e2 !important;
+    color: #b91c1c !important;
+}
+
+.gcost-flex-pill {
+    display: inline-flex !important;
+    align-items: center !important;
+    padding: 0 5px !important;
+    border-radius: 4px !important;
+    font-size: 9.5px !important;
+    font-weight: 700 !important;
+    background: #dcfce7 !important;
+    color: #166534 !important;
+    margin-right: 4px !important;
+    line-height: 1.5 !important;
+}
+
+.gcost-pt-tag.flex {
+    background: #dcfce7 !important;
+    color: #166534 !important;
+}
+
+.gcost-wallet-est {
+    font-size: 11px !important;
+    color: #475569 !important;
+    margin-top: 4px !important;
+    font-variant-numeric: tabular-nums !important;
+}
+
+.gcost-wallet-est strong {
+    color: #0f172a !important;
+}
+
+/* v3.0.0 다크 슬레이트 테마 대응 */
+body.gcost-theme-dark .gcost-conn-toggle-btn {
+    background: transparent !important;
+    color: var(--gcost-d-text-2) !important;
+}
+
+body.gcost-theme-dark .gcost-conn-toggle-btn:hover,
+body.gcost-theme-dark .gcost-conn-toggle-btn.is-open {
+    background: rgba(148, 163, 184, 0.14) !important;
+    color: var(--gcost-d-text-1) !important;
+}
+
+body.gcost-theme-dark .gcost-conn-toggle-btn.is-open .gcost-conn-caret {
+    color: var(--gcost-d-text-1) !important;
+}
+
+body.gcost-theme-dark .gcost-conn-popover {
+    background: #1a202c !important;
+    border-color: rgba(148, 163, 184, 0.24) !important;
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45) !important;
+}
+
+body.gcost-theme-dark .gcost-conn-pop-v {
+    color: var(--gcost-d-text-1) !important;
+}
+
+body.gcost-theme-dark .gcost-conn-pop-k,
+body.gcost-theme-dark .gcost-conn-pop-note {
+    color: var(--gcost-d-text-2) !important;
+}
+
+body.gcost-theme-dark .gcost-conn-pop-note {
+    border-top-color: rgba(148, 163, 184, 0.18) !important;
+}
+
+body.gcost-theme-dark .gcost-conn-text,
+body.gcost-theme-dark .gcost-tier-mode-title,
+body.gcost-theme-dark .gcost-wallet-est strong {
+    color: var(--gcost-d-text-1) !important;
+}
+
+body.gcost-theme-dark .gcost-conn-price,
+body.gcost-theme-dark .gcost-tier-mode-sub,
+body.gcost-theme-dark .gcost-wallet-est {
+    color: var(--gcost-d-text-2) !important;
+}
+
+body.gcost-theme-dark .gcost-conn-pill {
+    background: rgba(148, 163, 184, 0.16) !important;
+    color: var(--gcost-d-text-2) !important;
+}
+
+body.gcost-theme-dark .gcost-conn-pill.region {
+    background: rgba(245, 158, 11, 0.18) !important;
+    color: #fcd34d !important;
+}
+
+body.gcost-theme-dark .gcost-conn-pill.flex,
+body.gcost-theme-dark .gcost-flex-tag,
+body.gcost-theme-dark .gcost-flex-pill,
+body.gcost-theme-dark .gcost-pt-tag.flex {
+    background: rgba(16, 185, 129, 0.18) !important;
+    color: #6ee7b7 !important;
+}
+
+body.gcost-theme-dark .gcost-conn-pill.warn,
+body.gcost-theme-dark .gcost-flex-tag.rejected {
+    background: rgba(239, 68, 68, 0.18) !important;
+    color: #fca5a5 !important;
+}
+
+body.gcost-theme-dark .gcost-tier-mode-row {
+    border-top-color: rgba(148, 163, 184, 0.18) !important;
+}
+
+@media (max-width: 520px) {
+    .gcost-modal-header-right {
+        gap: 4px !important;
+    }
+
+    .gcost-conn-toggle-btn {
+        padding: 4px 6px !important;
+        font-size: 11.5px !important;
+    }
+
+    .gcost-conn-trigger-label {
+        max-width: 74px !important;
+    }
+
+    .gcost-conn-popover {
+        right: 10px !important;
+        width: min(310px, calc(100% - 20px)) !important;
+    }
+
+    .gcost-tier-mode-row {
+        align-items: flex-start !important;
+    }
+}
+
+/* =========================================================
+   v3.0.0: 월간 리포트 영수증 버튼 & 모달 (라이트 · 다크 슬레이트)
+   ========================================================= */
+.gcost-live-top-bar {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    margin: 2px 0 8px 0 !important;
+}
+
+.gcost-live-month-label {
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    color: #475569 !important;
+}
+
+.gcost-receipt-open-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 5px !important;
+    padding: 4px 10px !important;
+    border-radius: 8px !important;
+    border: 1px solid #cbd5e1 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
+    cursor: pointer !important;
+    transition: background 0.15s ease, border-color 0.15s ease !important;
+}
+
+.gcost-receipt-open-btn:hover {
+    background: #f8fafc !important;
+    border-color: #0f172a !important;
+}
+
+.gcost-receipt-overlay {
+    z-index: 2147483646 !important;
+}
+
+.gcost-receipt-modal {
+    max-width: 500px !important;
+}
+
+.gcost-rcpt-nav {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+}
+
+.gcost-rcpt-nav-btn {
+    width: 26px !important;
+    height: 26px !important;
+    padding: 0 !important;
+    border-radius: 7px !important;
+    border: 1px solid #cbd5e1 !important;
+    background: #ffffff !important;
+    color: #334155 !important;
+    font-size: 14px !important;
+    font-weight: 700 !important;
+    line-height: 1 !important;
+    cursor: pointer !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    transition: background 0.15s ease, border-color 0.15s ease !important;
+}
+
+.gcost-rcpt-nav-btn:hover:not(:disabled) {
+    background: #f1f5f9 !important;
+    border-color: #94a3b8 !important;
+}
+
+.gcost-rcpt-nav-btn:disabled {
+    opacity: 0.35 !important;
+    cursor: default !important;
+}
+
+.gcost-receipt-paper {
+    background: #ffffff !important;
+    border: 1.5px solid #0f172a !important;
+    border-radius: 12px !important;
+    padding: 16px 16px 14px 16px !important;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+}
+
+.gcost-rcpt-brand {
+    text-align: center !important;
+    padding-bottom: 10px !important;
+    border-bottom: 1.5px dashed #cbd5e1 !important;
+}
+
+.gcost-rcpt-brand-top {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important;
+    font-size: 12px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.12em !important;
+    color: #0f172a !important;
+}
+
+.gcost-rcpt-brand-sub {
+    font-size: 11px !important;
+    color: #64748b !important;
+    margin-top: 3px !important;
+}
+
+.gcost-rcpt-total-box {
+    text-align: center !important;
+    padding: 4px 0 12px 0 !important;
+    border-bottom: 1.5px dashed #cbd5e1 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    gap: 2px !important;
+}
+
+.gcost-rcpt-total-label {
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    color: #64748b !important;
+}
+
+.gcost-rcpt-total-krw {
+    font-size: 24px !important;
+    font-weight: 800 !important;
+    color: #0f172a !important;
+    letter-spacing: -0.02em !important;
+    font-variant-numeric: tabular-nums !important;
+    line-height: 1.2 !important;
+}
+
+.gcost-rcpt-total-usd {
+    font-size: 11.5px !important;
+    color: #64748b !important;
+    font-variant-numeric: tabular-nums !important;
+}
+
+.gcost-rcpt-section {
+    padding-bottom: 10px !important;
+    border-bottom: 1.5px dashed #cbd5e1 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 5px !important;
+}
+
+.gcost-rcpt-sec-title {
+    font-size: 11px !important;
+    font-weight: 800 !important;
+    color: #475569 !important;
+    margin-bottom: 2px !important;
+}
+
+.gcost-rcpt-row {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    font-size: 12px !important;
+    color: #1e293b !important;
+}
+
+.gcost-rcpt-row.sub {
+    font-size: 11.5px !important;
+    color: #64748b !important;
+    padding-left: 4px !important;
+}
+
+.gcost-rcpt-num {
+    font-weight: 700 !important;
+    font-variant-numeric: tabular-nums !important;
+    white-space: nowrap !important;
+}
+
+.gcost-rcpt-num small {
+    font-weight: 500 !important;
+    color: #64748b !important;
+    font-size: 10.5px !important;
+}
+
+.gcost-rcpt-forecast {
+    background: #f8fafc !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 9px !important;
+    padding: 10px 12px !important;
+}
+
+.gcost-rcpt-forecast-head {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    flex-wrap: wrap !important;
+    gap: 2px 8px !important;
+    font-size: 12.5px !important;
+    color: #0f172a !important;
+}
+
+.gcost-rcpt-forecast-sub {
+    font-size: 11px !important;
+    color: #64748b !important;
+    margin-top: 4px !important;
+    line-height: 1.45 !important;
+}
+
+.gcost-rcpt-sec-head {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    margin-bottom: 4px !important;
+}
+
+.gcost-rcpt-day-list {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 4px !important;
+    max-height: 185px !important;
+    overflow-y: auto !important;
+    padding-right: 2px !important;
+}
+
+.gcost-rcpt-day-list.gcost-hidden {
+    display: none !important;
+}
+
+/* Google Calendar 스타일 월간 비용 달력 */
+.gcost-cal-grid {
+    display: grid !important;
+    grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
+    gap: 3px !important;
+    margin-top: 2px !important;
+}
+
+.gcost-cal-dow {
+    text-align: center !important;
+    font-size: 10px !important;
+    font-weight: 700 !important;
+    color: #64748b !important;
+    padding: 3px 0 !important;
+}
+
+.gcost-cal-dow.sun {
+    color: #dc2626 !important;
+}
+
+.gcost-cal-dow.sat {
+    color: #2563eb !important;
+}
+
+.gcost-cal-cell {
+    min-height: 52px !important;
+    padding: 3px 3px 4px 3px !important;
+    border-radius: 7px !important;
+    border: 1px solid #e2e8f0 !important;
+    background: #ffffff !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 3px !important;
+    min-width: 0 !important;
+}
+
+.gcost-cal-cell.is-empty {
+    background: #f8fafc !important;
+    border-color: transparent !important;
+}
+
+.gcost-cal-cell.is-today {
+    border-color: #0f172a !important;
+    background: #f8fafc !important;
+}
+
+.gcost-cal-cell.has-spend {
+    cursor: pointer !important;
+}
+
+.gcost-cal-cell.is-selected {
+    border-color: #4f46e5 !important;
+    box-shadow: 0 0 0 1px rgba(79, 70, 229, 0.25) !important;
+}
+
+.gcost-cal-detail {
+    margin-top: 8px !important;
+    padding: 6px 10px !important;
+    border-radius: 8px !important;
+    background: #f1f5f9 !important;
+    border: 1px solid #cbd5e1 !important;
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    text-align: center !important;
+    font-variant-numeric: tabular-nums !important;
+}
+
+.gcost-cal-detail.gcost-hidden {
+    display: none !important;
+}
+
+.gcost-cal-day {
+    font-size: 10px !important;
+    font-weight: 700 !important;
+    color: #64748b !important;
+    line-height: 1.1 !important;
+    padding-left: 2px !important;
+}
+
+.gcost-cal-cell.is-today .gcost-cal-day {
+    color: #0f172a !important;
+}
+
+.gcost-cal-chip {
+    display: flex !important;
+    flex-direction: column !important;
+    padding: 2px 3px !important;
+    border-radius: 4px !important;
+    background: #eef2ff !important;
+    border-left: 2.5px solid #4f46e5 !important;
+    color: #1e1b4b !important;
+    line-height: 1.15 !important;
+    overflow: hidden !important;
+}
+
+.gcost-cal-chip.is-max {
+    background: #fef2f2 !important;
+    border-left-color: #e11d48 !important;
+    color: #9f1239 !important;
+}
+
+.gcost-cal-krw {
+    font-size: 9.5px !important;
+    font-weight: 800 !important;
+    font-variant-numeric: tabular-nums !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
+
+.gcost-cal-usd {
+    font-size: 8.5px !important;
+    font-weight: 600 !important;
+    opacity: 0.78 !important;
+    font-variant-numeric: tabular-nums !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
+
+.gcost-rcpt-day-row {
+    display: grid !important;
+    grid-template-columns: 1fr auto auto !important;
+    align-items: center !important;
+    gap: 8px !important;
+    font-size: 11.5px !important;
+    color: #334155 !important;
+    padding: 3px 6px !important;
+    border-radius: 6px !important;
+}
+
+.gcost-rcpt-day-row.is-max {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+}
+
+.gcost-rcpt-day-cnt {
+    font-size: 11px !important;
+    color: #64748b !important;
+    font-variant-numeric: tabular-nums !important;
+}
+
+.gcost-rcpt-max-tag {
+    display: inline-block !important;
+    padding: 0 4px !important;
+    border-radius: 4px !important;
+    background: #0f172a !important;
+    color: #ffffff !important;
+    font-size: 9px !important;
+    font-weight: 800 !important;
+    vertical-align: middle !important;
+}
+
+.gcost-rcpt-empty {
+    font-size: 11.5px !important;
+    color: #94a3b8 !important;
+    text-align: center !important;
+    padding: 6px 0 !important;
+}
+
+.gcost-rcpt-foot-note {
+    text-align: center !important;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important;
+    font-size: 10px !important;
+    letter-spacing: 0.08em !important;
+    color: #94a3b8 !important;
+    padding-top: 2px !important;
+}
+
+/* 월간 리포트 다크 슬레이트 대응 */
+body.gcost-theme-dark .gcost-live-month-label,
+body.gcost-theme-dark .gcost-rcpt-brand-sub,
+body.gcost-theme-dark .gcost-rcpt-total-label,
+body.gcost-theme-dark .gcost-rcpt-total-usd,
+body.gcost-theme-dark .gcost-rcpt-sec-title,
+body.gcost-theme-dark .gcost-rcpt-row.sub,
+body.gcost-theme-dark .gcost-rcpt-forecast-sub,
+body.gcost-theme-dark .gcost-rcpt-day-cnt,
+body.gcost-theme-dark .gcost-rcpt-num small {
+    color: var(--gcost-d-text-2) !important;
+}
+
+body.gcost-theme-dark .gcost-receipt-open-btn,
+body.gcost-theme-dark .gcost-rcpt-nav-btn {
+    background: rgba(148, 163, 184, 0.12) !important;
+    border-color: rgba(148, 163, 184, 0.24) !important;
+    color: var(--gcost-d-text-1) !important;
+}
+
+body.gcost-theme-dark .gcost-receipt-open-btn:hover {
+    background: rgba(148, 163, 184, 0.2) !important;
+    border-color: rgba(226, 232, 240, 0.45) !important;
+}
+
+body.gcost-theme-dark .gcost-receipt-paper {
+    background: #141923 !important;
+    border-color: rgba(226, 232, 240, 0.28) !important;
+}
+
+body.gcost-theme-dark .gcost-rcpt-brand,
+body.gcost-theme-dark .gcost-rcpt-total-box,
+body.gcost-theme-dark .gcost-rcpt-section {
+    border-bottom-color: rgba(148, 163, 184, 0.22) !important;
+}
+
+body.gcost-theme-dark .gcost-rcpt-brand-top,
+body.gcost-theme-dark .gcost-rcpt-total-krw,
+body.gcost-theme-dark .gcost-rcpt-row,
+body.gcost-theme-dark .gcost-rcpt-forecast-head,
+body.gcost-theme-dark .gcost-rcpt-day-row {
+    color: var(--gcost-d-text-1) !important;
+}
+
+body.gcost-theme-dark .gcost-rcpt-forecast {
+    background: rgba(148, 163, 184, 0.08) !important;
+    border-color: rgba(148, 163, 184, 0.22) !important;
+}
+
+body.gcost-theme-dark .gcost-rcpt-day-row.is-max {
+    background: rgba(148, 163, 184, 0.14) !important;
+}
+
+body.gcost-theme-dark .gcost-rcpt-max-tag {
+    background: #e2e8f0 !important;
+    color: #0f172a !important;
+}
+
+body.gcost-theme-dark .gcost-cal-dow {
+    color: var(--gcost-d-text-2) !important;
+}
+
+body.gcost-theme-dark .gcost-cal-dow.sun {
+    color: #f87171 !important;
+}
+
+body.gcost-theme-dark .gcost-cal-dow.sat {
+    color: #60a5fa !important;
+}
+
+body.gcost-theme-dark .gcost-cal-cell {
+    background: #181f2c !important;
+    border-color: rgba(148, 163, 184, 0.16) !important;
+}
+
+body.gcost-theme-dark .gcost-cal-cell.is-empty {
+    background: rgba(15, 23, 42, 0.35) !important;
+    border-color: transparent !important;
+}
+
+body.gcost-theme-dark .gcost-cal-cell.is-today {
+    border-color: rgba(226, 232, 240, 0.55) !important;
+    background: rgba(226, 232, 240, 0.06) !important;
+}
+
+body.gcost-theme-dark .gcost-cal-cell.is-selected {
+    border-color: #818cf8 !important;
+    box-shadow: 0 0 0 1px rgba(129, 140, 248, 0.35) !important;
+}
+
+body.gcost-theme-dark .gcost-cal-detail {
+    background: rgba(148, 163, 184, 0.12) !important;
+    border-color: rgba(148, 163, 184, 0.26) !important;
+    color: var(--gcost-d-text-1) !important;
+}
+
+body.gcost-theme-dark .gcost-cal-day {
+    color: var(--gcost-d-text-2) !important;
+}
+
+body.gcost-theme-dark .gcost-cal-cell.is-today .gcost-cal-day {
+    color: var(--gcost-d-text-1) !important;
+}
+
+body.gcost-theme-dark .gcost-cal-chip {
+    background: rgba(99, 102, 241, 0.22) !important;
+    border-left-color: #818cf8 !important;
+    color: #e0e7ff !important;
+}
+
+body.gcost-theme-dark .gcost-cal-chip.is-max {
+    background: rgba(244, 63, 94, 0.2) !important;
+    border-left-color: #fb7185 !important;
+    color: #ffe4e6 !important;
+}
+
+@media (max-width: 520px) {
+    .gcost-receipt-paper {
+        padding: 12px 10px !important;
+    }
+
+    .gcost-cal-grid {
+        gap: 2px !important;
+    }
+
+    .gcost-cal-cell {
+        min-height: 44px !important;
+        padding: 2px 1.5px !important;
+    }
+
+    .gcost-cal-chip {
+        padding: 1.5px 2px !important;
+        border-left-width: 2px !important;
+    }
+
+    .gcost-cal-krw {
+        font-size: 8.5px !important;
+        letter-spacing: -0.03em !important;
+    }
+
+    .gcost-cal-usd {
+        display: none !important;
+    }
 }

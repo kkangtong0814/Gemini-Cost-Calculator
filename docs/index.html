@@ -705,6 +705,144 @@
     .acc-body p:last-child { margin-bottom: 0; }
     .acc-body ul { margin: 4px 0 6px 0; padding-left: 18px; }
     .acc-body li { margin-bottom: 4px; }
+    .log-card code, .acc-body code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88em;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: var(--surface-3);
+      color: var(--ink);
+    }
+
+    /* 미리보기 월간 영수증 · 달력 체험 */
+    .p-rcpt-paper {
+      background: var(--surface);
+      border: 1.5px solid var(--ink);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+    .p-rcpt-brand {
+      text-align: center;
+      padding-bottom: 9px;
+      border-bottom: 1.5px dashed var(--line-strong);
+    }
+    .p-rcpt-brand-top { font-size: 11.5px; font-weight: 800; letter-spacing: 0.12em; color: var(--ink); }
+    .p-rcpt-brand-sub { font-size: 11px; color: var(--ink-3); margin-top: 2px; }
+    .p-rcpt-total {
+      text-align: center;
+      padding-bottom: 11px;
+      border-bottom: 1.5px dashed var(--line-strong);
+    }
+    .p-rcpt-total-k { font-size: 11px; font-weight: 700; color: var(--ink-3); }
+    .p-rcpt-total-v { font-size: 24px; font-weight: 800; color: var(--ink); letter-spacing: -0.02em; line-height: 1.25; }
+    .p-rcpt-total-s { font-size: 11.5px; color: var(--ink-3); }
+    .p-rcpt-sec {
+      padding-bottom: 10px;
+      border-bottom: 1.5px dashed var(--line-strong);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .p-rcpt-sec:last-of-type { border-bottom: none; padding-bottom: 0; }
+    .p-rcpt-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--ink-2);
+    }
+    .p-rcpt-row.sub { font-size: 11.5px; color: var(--ink-3); padding-left: 4px; }
+    .p-rcpt-row strong { color: var(--ink); }
+    .p-rcpt-forecast {
+      background: var(--surface-2);
+      border: 1px solid var(--line-strong);
+      border-radius: 9px;
+      padding: 10px 12px;
+    }
+    .p-rcpt-head-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .p-rcpt-toggle {
+      padding: 3px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--line-strong);
+      background: var(--surface-2);
+      color: var(--ink);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .p-rcpt-toggle.active {
+      background: var(--ink);
+      color: var(--surface);
+      border-color: var(--ink);
+    }
+    .p-cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 4px;
+      margin-top: 4px;
+    }
+    .p-cal-dow { text-align: center; font-size: 10px; font-weight: 700; color: var(--ink-3); padding: 2px 0; }
+    .p-cal-cell {
+      min-height: 48px;
+      padding: 3px;
+      border-radius: 7px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+    .p-cal-cell.empty { background: var(--surface-2); border-color: transparent; }
+    .p-cal-cell.spend { cursor: pointer; }
+    .p-cal-cell.selected { border-color: #4f46e5; box-shadow: 0 0 0 1px rgba(79, 70, 229, 0.25); }
+    .p-cal-day { font-size: 10px; font-weight: 700; color: var(--ink-3); line-height: 1.1; }
+    .p-cal-chip {
+      display: flex;
+      flex-direction: column;
+      padding: 2px 3px;
+      border-radius: 4px;
+      background: #eef2ff;
+      border-left: 2.5px solid #4f46e5;
+      color: #1e1b4b;
+      font-size: 9.5px;
+      font-weight: 800;
+      line-height: 1.15;
+      overflow: hidden;
+    }
+    .p-cal-chip.max { background: #fef2f2; border-left-color: #e11d48; color: #9f1239; }
+    .p-cal-chip small { font-size: 8.5px; font-weight: 600; opacity: 0.78; }
+    [data-theme="dark"] .p-cal-chip { background: rgba(99, 102, 241, 0.22); border-left-color: #818cf8; color: #e0e7ff; }
+    [data-theme="dark"] .p-cal-chip.max { background: rgba(244, 63, 94, 0.2); border-left-color: #fb7185; color: #ffe4e6; }
+    .p-cal-detail {
+      margin-top: 8px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--line-strong);
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--ink);
+      text-align: center;
+    }
+    .p-rcpt-hidden { display: none !important; }
+    @media (max-width: 520px) {
+      .p-rcpt-paper { padding: 12px 10px; }
+      .p-cal-grid { gap: 2px; }
+      .p-cal-cell { min-height: 42px; padding: 2px 1.5px; }
+      .p-cal-chip { font-size: 8.5px; padding: 1.5px 2px; }
+      .p-cal-chip small { display: none; }
+    }
 
     /* 07. 업데이트 로그 타임라인 */
     .log-timeline {
@@ -780,7 +918,7 @@
         <div class="side-title">Gemini Cost Calculator</div>
         <div class="side-meta mono">
           <span class="side-dot"></span>
-          <span>SillyTavern Extension · v2.5.1</span>
+          <span>SillyTavern Extension · v3.0.0</span>
         </div>
       </div>
 
@@ -898,6 +1036,10 @@
                 <input id="simReg" type="checkbox" />
                 <span>Vertex AI 비글로벌 리전 (+10% 할증)</span>
               </label>
+              <label class="chk-row">
+                <input id="simFlex" type="checkbox" />
+                <span>Flex 티어 (-50% 할인 · AI Studio 등 지원 환경, Vertex 미지원)</span>
+              </label>
             </div>
 
             <div class="kpi-grid">
@@ -946,6 +1088,7 @@
             <button type="button" class="p-tab" data-ptab="live">전체 내역</button>
             <button type="button" class="p-tab" data-ptab="cache">캐싱 분석</button>
             <button type="button" class="p-tab" data-ptab="wallet">크레딧 지갑</button>
+            <button type="button" class="p-tab" data-ptab="receipt">월간 영수증</button>
           </div>
 
           <div class="preview-stage">
@@ -1013,6 +1156,40 @@
                 <div class="p-row">
                   <span>계정 2 <span class="tag mono">D-75</span></span>
                   <span class="mono">$299.00 남음</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="p-panel" data-ppanel="receipt">
+              <div class="p-rcpt-paper">
+                <div class="p-rcpt-brand">
+                  <div class="p-rcpt-brand-top mono">GEMINI COST RECEIPT</div>
+                  <div id="pRcptSub" class="p-rcpt-brand-sub">2026년 12월 이용 명세서 (미리보기 샘플)</div>
+                </div>
+                <div class="p-rcpt-total">
+                  <div class="p-rcpt-total-k">12월 총 비용</div>
+                  <div id="pRcptTotalKrw" class="p-rcpt-total-v num">0원</div>
+                  <div id="pRcptTotalUsd" class="p-rcpt-total-s mono">$0.000</div>
+                </div>
+                <div class="p-rcpt-sec">
+                  <div class="p-rcpt-row"><span id="pRcptMainLbl">메인 채팅</span><strong id="pRcptMainVal" class="mono">0원</strong></div>
+                  <div class="p-rcpt-row"><span id="pRcptAuxLbl">확장 · 부가기능</span><strong id="pRcptAuxVal" class="mono">0원</strong></div>
+                  <div class="p-rcpt-row sub"><span>└ 중 추론(생각) 비용</span><span id="pRcptThinkVal" class="mono">약 0원</span></div>
+                </div>
+                <div class="p-rcpt-forecast">
+                  <div class="p-rcpt-row"><span>다음 달 예상 (2027년 1월 · 31일)</span><strong id="pRcptNextVal" class="mono">약 0원</strong></div>
+                  <div id="pRcptNextSub" style="font-size:11px;color:var(--ink-3);margin-top:3px;">31일 기준 · 일평균 0원</div>
+                </div>
+                <div class="p-rcpt-sec">
+                  <div class="p-rcpt-head-bar">
+                    <span id="pRcptDayTitle" style="font-size:11.5px;font-weight:800;color:var(--ink-2);">일자별 비용 정리</span>
+                    <button type="button" id="pRcptToggle" class="p-rcpt-toggle active">목록으로 보기</button>
+                  </div>
+                  <div id="pRcptList" class="p-rcpt-hidden" style="display:flex;flex-direction:column;gap:4px;max-height:190px;overflow-y:auto;padding-right:2px;"></div>
+                  <div id="pRcptCal">
+                    <div id="pCalGrid" class="p-cal-grid"></div>
+                    <div id="pCalDetail" class="p-cal-detail mono">날짜 칸을 클릭해 일자별 상세를 확인해 보세요</div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1158,7 +1335,7 @@
           <details class="acc">
             <summary><span>업데이트했는데 화면이 그대로이거나 배지/UI가 이상해요</span><span class="acc-arrow">▼</span></summary>
             <div class="acc-body">
-              <p>브라우저 캐시 때문에 이전 화면이 남을 수 있습니다. 업데이트 후 <strong>새로고침(PC: F5, 안 바뀌면 Ctrl + F5 / 모바일: 페이지 새로고침)</strong>을 먼저 시도해 주세요. 오류가 기록된 경우 팝업 상단 <strong>[오류 확인]</strong>에서 리포트를 복사해 제보해 주시면 빠르게 확인합니다.</p>
+              <p>브라우저 캐시 때문에 이전 화면이 남을 수 있습니다. 업데이트 후 <strong>새로고침(PC: F5, 안 바뀌면 Ctrl + F5 / 모바일: 페이지 새로고침)</strong>을 먼저 시도해 주세요. 오류가 기록된 경우 팝업 상단 <strong>⚙ 확장 설정 → [오류 확인]</strong>에서 리포트를 복사해 제보해 주시면 빠르게 확인합니다.</p>
             </div>
           </details>
         </div>
@@ -1173,8 +1350,22 @@
         <div class="log-timeline">
           <div class="log-card latest">
             <div class="log-head">
-              <div><span class="tag tag-dark mono">v2.5.1</span><strong>QR 태그 오탐 · 확장 독립 호출 · 확장/번역 오분류 핫픽스</strong></div>
+              <div><span class="tag tag-dark mono">v3.0.0</span><strong>Flex 티어(-50%) · ● 모델 ▾ 연결/단가 카드 · 월간 리포트 · 추론 비중 · 캐시 0% 진단</strong></div>
               <span class="tag mono" style="margin:0;">최신</span>
+            </div>
+            <ul>
+              <li><strong>Flex 티어 (-50%) 자동 감지 &amp; 검증:</strong> AI Studio · OpenRouter 등 Flex 지원 환경(Vertex 미지원)에서 <code>자동 / Standard / Flex (-50%)</code>를 지원하며, <code>service_tier: flex</code>와 <code>provider.only: ["google-ai-studio/flex"]</code>를 모두 감지하고 서버 실측(<code>Flex ✓</code>)·요청 기준(<code>Flex</code>)·정가 처리 경고(<code>Flex 미적용</code>)를 즉시 표시합니다. (Vertex 연결 시 자동 모드 Flex 오적용 차단)</li>
+              <li><strong>상단 <code>● 모델 ▾</code> 플로팅 연결·단가 카드 신설:</strong> 모달 상단 우측에서 현재 모델명과 상태 점(회색: 호출 대기 · 초록: 직전 호출 반영 · 빨강: Flex 미적용 경고)을 바로 확인하고, 클릭 시 모달 흔들림 없이 연결 방식·티어·적용 단가(1M USD) 카드를 띄워볼 수 있습니다. 기존 <code>오류 확인</code> 버튼은 <code>⚙ 확장 설정</code> 안으로 이동했습니다. (오류 감지 시 <code>⚙</code>에 빨간 점 표시)</li>
+              <li><strong>월간 리포트 (영수증 · 달력 모달) 신설:</strong> <code>전체 내역</code> 탭에서 <code>월간 리포트</code> 버튼을 누르면 이번 달 총 비용(원화·달러 병기)·일자별 비용 정리(<strong>목록 / 달력으로 보기 전환</strong> · <code>MAX</code> 강조)·상위 모델 TOP 3·현재 페이스 기준 <strong>다음 달 예상 비용</strong>을 영수증 형태로 확인하고 텍스트로 복사할 수 있습니다. (월 전환 지원)</li>
+              <li><strong>추론(Thinking) 비용 비중 분석:</strong> 현재 채팅과 전체 내역에서 보이지 않는 내부 추론 토큰이 전체 지출에서 차지하는 금액과 비율을 표시합니다.</li>
+              <li><strong>활성 지갑 예상 남은 턴 수 &amp; 캐시 0% 원인 진단:</strong> 최근 평균 1턴 비용 기준 예상 남은 턴 수를 지갑 카드에 표시하고, 캐싱 분석 탭에서 연속 턴 앞부분 고정 프롬프트 변경 여부를 자동 진단합니다.</li>
+              <li><strong>구조적 한계 안내:</strong> 중계·프록시나 OpenRouter <code>:floor</code>처럼 업스트림 응답 헤더가 브라우저까지 전달되지 않는 환경에서는 실제 Flex 적용 여부를 100% 검증할 수 없으므로, OpenRouter Activity · 빌링 콘솔에서 1회 확인 후 필요 시 수동 고정 또는 지갑 <code>보정</code> 기능을 활용해 주세요.</li>
+            </ul>
+          </div>
+
+          <div class="log-card">
+            <div class="log-head">
+              <div><span class="tag mono">v2.5.1</span><strong>QR 태그 오탐 · 확장 독립 호출 · 확장/번역 오분류 핫픽스</strong></div>
             </div>
             <ul>
               <li>특정 편의 확장의 전역 네트워크 래퍼 때문에 일반 전송이나 타 확장 호출에도 QR 태그가 잘못 붙던 현상을 수정하고, QR 입력 팝업 응답 인식 구간을 보강했습니다.</li>
@@ -1334,19 +1525,26 @@
         pro31:    { i: 2.00, c: 0.20,  o: 12.00, ih: 4.00, ch: 0.40, oh: 18.00 }
       };
 
-      const simIds = ["simModel", "simIn", "simOut", "simRate", "simCache", "simReg"];
+      const simIds = ["simModel", "simIn", "simOut", "simRate", "simCache", "simReg", "simFlex"];
       function fmtRate(v) {
-        if (Number.isInteger(v)) return "$" + v;
-        return "$" + (Math.round(v * 100) === v * 100 ? v.toFixed(2) : v);
+        const clean = Math.round((Number(v) || 0) * 10000) / 10000;
+        if (Number.isInteger(clean)) return "$" + clean;
+        return "$" + (Math.abs(Math.round(clean * 100) - clean * 100) < 1e-6 ? clean.toFixed(2) : Number(clean.toFixed(4)));
       }
 
-      function runSim() {
+      function runSim(e) {
+        const regEl = document.getElementById("simReg");
+        const flexEl = document.getElementById("simFlex");
+        if (e && e.target === flexEl && flexEl.checked) regEl.checked = false;
+        if (e && e.target === regEl && regEl.checked) flexEl.checked = false;
+
         const p = MODELS[document.getElementById("simModel").value] || MODELS.carbon;
         const tot = Math.max(0, Number(document.getElementById("simIn").value) || 0);
         const out = Math.max(0, Number(document.getElementById("simOut").value) || 0);
         const rate = Math.max(1, Number(document.getElementById("simRate").value) || 1400);
         const pct = Number(document.getElementById("simCache").value) || 0;
-        const mult = document.getElementById("simReg").checked ? 1.1 : 1;
+        const isFlex = flexEl.checked;
+        const mult = isFlex ? 0.5 : (regEl.checked ? 1.1 : 1);
 
         document.getElementById("simCacheVal").textContent = pct + "%";
         const hi = tot > 200000;
@@ -1372,10 +1570,10 @@
         document.getElementById("res20Krw").textContent = krw(turn * 20);
         document.getElementById("res20Usd").textContent = usd(turn * 20);
         document.getElementById("simUnitSpec").textContent =
-          fmtRate(hi ? p.ih : p.i) + " / " +
-          fmtRate(hi ? p.ch : p.c) + " / " +
-          fmtRate(hi ? p.oh : p.o) +
-          (mult > 1 ? " (+10%)" : "");
+          fmtRate(pi) + " / " +
+          fmtRate(pc) + " / " +
+          fmtRate(po) +
+          (isFlex ? " (Flex -50%)" : (mult > 1 ? " (+10%)" : ""));
       }
 
       simIds.forEach(id => {
@@ -1395,6 +1593,93 @@
           pPanels.forEach(p => p.classList.toggle("active", p.getAttribute("data-ppanel") === target));
         });
       });
+
+      // 4-1. 미리보기 2026년 12월(한 달 풀 샘플) 영수증 · 달력 렌더링 및 전환
+      const DEC_DEMO = [
+        [1, 18, 2840], [2, 14, 2190], [3, 9, 1420], [4, 22, 3680], [5, 34, 5890], [6, 29, 4920],
+        [7, 11, 1760], [8, 16, 2540], [10, 19, 3110], [11, 15, 2410], [12, 38, 6540], [13, 31, 5210],
+        [14, 12, 1890], [15, 17, 2730], [16, 13, 2080], [18, 24, 3960], [19, 46, 8420], [20, 35, 6120],
+        [21, 14, 2240], [22, 19, 3050], [24, 27, 4580], [25, 41, 7180], [26, 33, 5640], [27, 28, 4790],
+        [28, 15, 2360], [29, 18, 2910], [30, 21, 3420], [31, 30, 5140]
+      ];
+      const pRcptToggle = document.getElementById("pRcptToggle");
+      const pRcptList = document.getElementById("pRcptList");
+      const pRcptCal = document.getElementById("pRcptCal");
+      const pCalGrid = document.getElementById("pCalGrid");
+      const pCalDetail = document.getElementById("pCalDetail");
+
+      if (pCalGrid && pRcptList) {
+        const EX = 1400;
+        const dows = ["일", "월", "화", "수", "목", "금", "토"];
+        const byDay = new Map(DEC_DEMO.map(([d, c, k]) => [d, { day: d, calls: c, krw: k, usd: k / EX }]));
+        const totalKrw = DEC_DEMO.reduce((a, x) => a + x[2], 0);
+        const totalUsd = totalKrw / EX;
+        const totalCalls = DEC_DEMO.reduce((a, x) => a + x[1], 0);
+        const maxKrw = Math.max(...DEC_DEMO.map(x => x[2]));
+        const mainKrw = Math.round(totalKrw * 0.91);
+        const auxKrw = totalKrw - mainKrw;
+        const thinkKrw = Math.round(totalKrw * 0.34);
+        const mainCalls = Math.round(totalCalls * 0.86);
+        const auxCalls = totalCalls - mainCalls;
+        const dailyAvg = Math.round(totalKrw / 31);
+
+        document.getElementById("pRcptSub").textContent = "2026년 12월 이용 명세서 · 활동 " + DEC_DEMO.length + "일 / " + totalCalls + "회 (체험 샘플)";
+        document.getElementById("pRcptTotalKrw").textContent = totalKrw.toLocaleString() + "원";
+        document.getElementById("pRcptTotalUsd").textContent = "$" + totalUsd.toFixed(2) + " · 일평균 " + dailyAvg.toLocaleString() + "원";
+        document.getElementById("pRcptMainLbl").textContent = "메인 채팅 (" + mainCalls + "회)";
+        document.getElementById("pRcptMainVal").textContent = mainKrw.toLocaleString() + "원 ($" + (mainKrw / EX).toFixed(2) + ")";
+        document.getElementById("pRcptAuxLbl").textContent = "확장 · 부가기능 (" + auxCalls + "회)";
+        document.getElementById("pRcptAuxVal").textContent = auxKrw.toLocaleString() + "원 ($" + (auxKrw / EX).toFixed(2) + ")";
+        document.getElementById("pRcptThinkVal").textContent = "약 " + thinkKrw.toLocaleString() + "원 ($" + (thinkKrw / EX).toFixed(2) + ")";
+        document.getElementById("pRcptNextVal").textContent = "약 " + totalKrw.toLocaleString() + "원 ($" + totalUsd.toFixed(2) + ")";
+        document.getElementById("pRcptNextSub").textContent = "31일 경과 · 일평균 " + dailyAvg.toLocaleString() + "원 기준";
+        document.getElementById("pRcptDayTitle").textContent = "일자별 비용 정리 (" + DEC_DEMO.length + "일)";
+
+        pRcptList.innerHTML = DEC_DEMO.map(([d, c, k]) => {
+          const dow = dows[new Date(2026, 11, d).getDay()];
+          const isMax = k === maxKrw;
+          return '<div class="p-rcpt-row"><span>12/' + String(d).padStart(2, "0") + ' (' + dow + ') · ' + c + '회' + (isMax ? ' <span class="tag tag-dark mono">MAX</span>' : '') + '</span><strong class="mono">' + k.toLocaleString() + '원 ($' + (k / EX).toFixed(2) + ')</strong></div>';
+        }).join("");
+
+        // 2026년 12월 1일은 화요일 (firstDow = 2)
+        const cells = dows.map((w, i) => '<div class="p-cal-dow"' + (i === 0 ? ' style="color:#dc2626;"' : (i === 6 ? ' style="color:#2563eb;"' : '')) + '>' + w + '</div>');
+        for (let i = 0; i < 2; i++) cells.push('<div class="p-cal-cell empty"></div>');
+        let defaultTip = "";
+        for (let d = 1; d <= 31; d++) {
+          const rec = byDay.get(d);
+          const dow = dows[new Date(2026, 11, d).getDay()];
+          if (rec) {
+            const isMax = rec.krw === maxKrw;
+            const tip = "12/" + String(d).padStart(2, "0") + " (" + dow + ") · " + rec.calls + "회 · " + rec.krw.toLocaleString() + "원 ($" + rec.usd.toFixed(2) + ")" + (isMax ? " · 최다 지출일" : "");
+            if (isMax) defaultTip = tip;
+            cells.push('<div class="p-cal-cell spend' + (isMax ? ' selected' : '') + '" data-ptip="' + tip + '"><span class="p-cal-day">' + d + '</span><div class="p-cal-chip' + (isMax ? ' max' : '') + '"><span>' + rec.krw.toLocaleString() + '원</span><small>$' + rec.usd.toFixed(2) + '</small></div></div>');
+          } else {
+            cells.push('<div class="p-cal-cell"><span class="p-cal-day">' + d + '</span></div>');
+          }
+        }
+        const rem = (2 + 31) % 7;
+        if (rem > 0) for (let i = 0; i < 7 - rem; i++) cells.push('<div class="p-cal-cell empty"></div>');
+        pCalGrid.innerHTML = cells.join("");
+        if (pCalDetail && defaultTip) pCalDetail.textContent = defaultTip;
+
+        pCalGrid.addEventListener("click", (e) => {
+          const cell = e.target.closest(".p-cal-cell.spend");
+          if (!cell) return;
+          pCalGrid.querySelectorAll(".p-cal-cell.selected").forEach(el => el.classList.remove("selected"));
+          cell.classList.add("selected");
+          if (pCalDetail) pCalDetail.textContent = cell.getAttribute("data-ptip") || "";
+        });
+      }
+
+      if (pRcptToggle && pRcptList && pRcptCal) {
+        pRcptToggle.addEventListener("click", () => {
+          const showCal = pRcptCal.classList.contains("p-rcpt-hidden");
+          pRcptCal.classList.toggle("p-rcpt-hidden", !showCal);
+          pRcptList.classList.toggle("p-rcpt-hidden", showCal);
+          pRcptToggle.classList.toggle("active", showCal);
+          pRcptToggle.textContent = showCal ? "목록으로 보기" : "달력으로 보기";
+        });
+      }
 
       // 5. Scroll Spy (좌측 목차 실시간 활성 표시)
       const tocLinks = Array.from(document.querySelectorAll("#tocNav a"));

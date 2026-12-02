@@ -3,13 +3,14 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "2.5.1";
+const EXT_VERSION = "3.0.0";
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
 const STATS_STORAGE_KEY = "gemini_cost_daily_stats_v2";
 const RECENT_LOGS_KEY = "gemini_cost_recent_logs_v2";
 const ERROR_LOGS_KEY = "gemini_cost_error_logs_v1";
 const WALLETS_STORAGE_KEY = "gemini_cost_wallets_v1";
 const SYS_SNAP_STORAGE_KEY = "gemini_cost_sys_snap_v3";
+const LAST_CONN_STORAGE_KEY = "gemini_cost_last_conn_v1";
 
 // 2026 최신 Gemini 모델별 단가 프리셋 (1M 토큰당 USD)
 const PRESETS = {
@@ -64,6 +65,7 @@ const DEFAULT_SETTINGS = {
     theme: "light",
     notifyCacheMiss: false,
     vertexRegionalMarkup: false,
+    serviceTierMode: "auto",
     interceptFetch: true,
     autoModelPricing: true,
     preset: "gemini-4-carbon-std",
@@ -116,6 +118,8 @@ const WRAPPER_EXTENSION_FRAMES = [
 
 let lastPromptTokens = 0;
 let lastPendingPromptMessages = null;
+let lastPromptPrefixHash = "";
+let lastPromptPrefixChatId = "";
 let lastMainPromptAt = 0;
 let lastMainGenStartedAt = 0;
 let lastQrTriggerAt = 0;
@@ -694,6 +698,7 @@ function resolveErrorCode(code) {
                 $btn.removeClass("has-error").text("오류 확인");
             }
         }
+        $(".gcost-gear-btn").toggleClass("has-error-dot", filtered.length > 0);
     } catch { /* ignore */ }
 }
 
@@ -803,6 +808,184 @@ function getMinCacheTokens(modelHint = "") {
 
 function getRegionalMultiplier(settings, isCustomPricing = false) {
     return (settings?.vertexRegionalMarkup && !isCustomPricing) ? 1.1 : 1;
+}
+
+function hashShortText(str) {
+    const s = String(str || "");
+    if (!s) return "";
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(36);
+}
+
+function loadLastConnectionSnapshot() {
+    try {
+        return JSON.parse(localStorage.getItem(LAST_CONN_STORAGE_KEY)) || null;
+    } catch {
+        return null;
+    }
+}
+
+function saveLastConnectionSnapshot(snap) {
+    try {
+        if (!snap) return;
+        localStorage.setItem(LAST_CONN_STORAGE_KEY, JSON.stringify(snap));
+    } catch { /* ignore */ }
+}
+
+function extractFlexSignalsFromRequest(options, reqBody) {
+    let requestedFlex = false;
+    try {
+        const bodyTier = String(
+            reqBody?.service_tier
+            || reqBody?.config?.service_tier
+            || reqBody?.generationConfig?.service_tier
+            || reqBody?.custom_include_body?.service_tier
+            || ""
+        ).trim().toLowerCase();
+        if (bodyTier === "flex") requestedFlex = true;
+        const provOnly = reqBody?.provider?.only || reqBody?.custom_include_body?.provider?.only;
+        if (Array.isArray(provOnly) && provOnly.some(v => String(v || "").toLowerCase().includes("/flex"))) {
+            requestedFlex = true;
+        }
+        if (typeof reqBody?.custom_include_body === "string" && (
+            /service_tier['"]?\s*:\s*['"]?flex['"]?/i.test(reqBody.custom_include_body)
+            || /google-ai-studio\/flex/i.test(reqBody.custom_include_body)
+        )) {
+            requestedFlex = true;
+        }
+
+        const checkHeadersObj = (hdrs) => {
+            if (!hdrs) return;
+            if (typeof hdrs === "string") {
+                if (/x-vertex-ai-llm-shared-request-type\s*:\s*flex/i.test(hdrs)) requestedFlex = true;
+                return;
+            }
+            if (typeof Headers !== "undefined" && hdrs instanceof Headers) {
+                if (String(hdrs.get("x-vertex-ai-llm-shared-request-type") || "").toLowerCase() === "flex") {
+                    requestedFlex = true;
+                }
+                return;
+            }
+            if (typeof hdrs === "object") {
+                for (const [k, v] of Object.entries(hdrs)) {
+                    if (String(k).toLowerCase() === "x-vertex-ai-llm-shared-request-type" && String(v).toLowerCase() === "flex") {
+                        requestedFlex = true;
+                    }
+                }
+            }
+        };
+        checkHeadersObj(options?.headers);
+        checkHeadersObj(reqBody?.custom_include_headers);
+    } catch { /* ignore */ }
+    return { requestedFlex };
+}
+
+function extractTierFromPayload(data) {
+    if (!data || typeof data !== "object") return { tier: "", hasTrafficType: false };
+    const u = data.usageMetadata || data.usage || data.message?.usage || data.response?.usageMetadata || data.response?.usage;
+    const tt = String(u?.trafficType || data.trafficType || "").trim().toUpperCase();
+    if (tt) {
+        if (tt.includes("FLEX")) return { tier: "flex", hasTrafficType: true };
+        if (tt === "ON_DEMAND" || tt === "STANDARD") return { tier: "standard", hasTrafficType: true };
+        if (tt.includes("PRIORITY")) return { tier: "priority", hasTrafficType: true };
+    }
+    const st = String(data.service_tier || data.response?.service_tier || "").trim().toLowerCase();
+    if (st === "flex") return { tier: "flex", hasTrafficType: false };
+    if (st === "standard" || st === "default") return { tier: "standard", hasTrafficType: false };
+    const prov = String(data.provider || "").trim().toLowerCase();
+    if (prov.includes("/flex")) return { tier: "flex", hasTrafficType: false };
+    return { tier: "", hasTrafficType: false };
+}
+
+function detectCurrentStConnection(url = "", reqBody = null, settings = null, hasTrafficType = false) {
+    const s = settings || getSettings();
+    let source = "";
+    let customUrl = "";
+    let vertexRegion = "";
+    try {
+        const ctx = window.SillyTavern?.getContext?.() || {};
+        const oai = ctx.chatCompletionSettings || {};
+        source = String(reqBody?.chat_completion_source || oai.chat_completion_source || "").toLowerCase();
+        customUrl = String(reqBody?.custom_url || oai.custom_url || url || "").toLowerCase();
+        vertexRegion = String(oai.vertexai_region || "").trim();
+    } catch { /* ignore */ }
+
+    const uLower = String(url || "").toLowerCase();
+    const combinedUrl = `${customUrl} ${uLower}`;
+
+    let provider = "기본 연결";
+    let isVertex = false;
+    if (source === "vertexai" || combinedUrl.includes("aiplatform.googleapis.com")) {
+        provider = source === "custom" ? "Vertex (직결)" : "Vertex AI";
+        isVertex = true;
+    } else if (source === "makersuite" || combinedUrl.includes("generativelanguage.googleapis.com")) {
+        provider = source === "custom" ? "AI Studio (직결)" : "AI Studio";
+    } else if (source === "openrouter" || combinedUrl.includes("openrouter.ai")) {
+        provider = "OpenRouter";
+    } else if (source === "custom") {
+        if (hasTrafficType) {
+            provider = "Vertex (중계)";
+            isVertex = true;
+        } else {
+            provider = "프록시";
+        }
+    } else if (source) {
+        provider = source.toUpperCase();
+    }
+
+    let regionLabel = "";
+    if (s.vertexRegionalMarkup) {
+        regionLabel = "리전 +10%";
+    } else if (isVertex) {
+        regionLabel = vertexRegion && vertexRegion.toLowerCase() !== "global" ? vertexRegion : "글로벌";
+    }
+
+    return { provider, regionLabel, isVertex };
+}
+
+function resolveTierPricingDecision(settings, requestedFlex, responseTier, isCustomPricing = false, isVertex = false) {
+    const mode = settings?.serviceTierMode || "auto";
+    let isFlex = false;
+    let flexStatus = "";
+    if (mode === "flex") {
+        isFlex = true;
+        flexStatus = responseTier === "flex" ? "verified" : "manual";
+    } else if (mode === "standard") {
+        isFlex = false;
+        flexStatus = "";
+    } else {
+        if (responseTier === "flex") {
+            isFlex = true;
+            flexStatus = "verified";
+        } else if (responseTier || isVertex) {
+            isFlex = false;
+            flexStatus = requestedFlex ? "rejected" : "";
+        } else if (requestedFlex) {
+            isFlex = true;
+            flexStatus = "requested";
+        }
+    }
+    const regionalMult = isFlex ? 1 : getRegionalMultiplier(settings, isCustomPricing);
+    const tierMult = isFlex ? 0.5 : 1;
+    return { isFlex, flexStatus, tierMult, regionalMult, effectiveMult: regionalMult * tierMult };
+}
+
+function getEstimateTierState(settings, isCustomPricing = false) {
+    const mode = settings?.serviceTierMode || "auto";
+    let isFlex = false;
+    if (mode === "flex") {
+        isFlex = true;
+    } else if (mode === "auto") {
+        const snap = loadLastConnectionSnapshot();
+        if (snap && snap.isFlex === true) isFlex = true;
+    }
+    const regionalMult = isFlex ? 1 : getRegionalMultiplier(settings, isCustomPricing);
+    const tierMult = isFlex ? 0.5 : 1;
+    return { isFlex, regionalMult, tierMult, effectiveMult: regionalMult * tierMult };
 }
 
 /**
@@ -957,13 +1140,20 @@ function resolveModelPricing(modelName, settings) {
 }
 
 function calcTurnCostUsd(normalInput, cacheTokens, outTokens, thinkTokens, totalInput, pricing, multiplier = 1) {
-    const isHighTier = totalInput > pricing.tierThreshold;
-    const pIn = (isHighTier ? pricing.inHigh : pricing.inBase) * multiplier;
-    const pCache = (isHighTier ? pricing.cacheHigh : pricing.cacheBase) * multiplier;
-    const pOut = (isHighTier ? pricing.outHigh : pricing.outBase) * multiplier;
+    const safeNorm = Number(normalInput) || 0;
+    const safeCache = Number(cacheTokens) || 0;
+    const safeOut = Number(outTokens) || 0;
+    const safeThink = Number(thinkTokens) || 0;
+    const safeTot = Number(totalInput) || 0;
+    const safeMult = Number.isFinite(Number(multiplier)) ? Number(multiplier) : 1;
+    const isHighTier = safeTot > (pricing?.tierThreshold || 200000);
+    const pIn = (isHighTier ? (pricing?.inHigh ?? pricing?.inBase ?? 0) : (pricing?.inBase ?? 0)) * safeMult;
+    const pCache = (isHighTier ? (pricing?.cacheHigh ?? pricing?.cacheBase ?? 0) : (pricing?.cacheBase ?? 0)) * safeMult;
+    const pOut = (isHighTier ? (pricing?.outHigh ?? pricing?.outBase ?? 0) : (pricing?.outBase ?? 0)) * safeMult;
 
-    const costUsd = ((normalInput * pIn) + (cacheTokens * pCache) + ((outTokens + thinkTokens) * pOut)) / 1_000_000;
-    return { costUsd, isHighTier };
+    const thinkCostUsd = (safeThink * pOut) / 1_000_000;
+    const costUsd = ((safeNorm * pIn) + (safeCache * pCache) + ((safeOut + safeThink) * pOut)) / 1_000_000;
+    return { costUsd, thinkCostUsd, isHighTier };
 }
 
 /**
@@ -977,13 +1167,14 @@ function getCurrentChatId() {
     return "";
 }
 
-function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, costUsd, costKrw, savedUsd = 0, savedKrw = 0, normalInput, cacheTokens, outTokens, thinkTokens, isEstimated, exchangeRate }) {
+function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, costUsd, costKrw, thinkCostUsd = 0, thinkCostKrw = 0, savedUsd = 0, savedKrw = 0, normalInput, cacheTokens, outTokens, thinkTokens, isEstimated, exchangeRate, isFlex = false, flexStatus = "", prefixHash = "" }) {
     const stats = loadDailyStats();
     const today = getTodayKey();
 
     if (!stats[today]) {
         stats[today] = {
             usd: 0, krw: 0, turns: 0,
+            thinkUsd: 0, thinkKrw: 0, thinkTokens: 0,
             byCategory: {},
             byModel: {},
             byCaller: {},
@@ -994,6 +1185,9 @@ function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, c
     day.usd += costUsd;
     day.krw += costKrw;
     day.turns += 1;
+    day.thinkUsd = (day.thinkUsd || 0) + (thinkCostUsd || 0);
+    day.thinkKrw = (day.thinkKrw || 0) + (thinkCostKrw || 0);
+    day.thinkTokens = (day.thinkTokens || 0) + (thinkTokens || 0);
 
     if (!day.byCategory) day.byCategory = {};
     if (!day.byCategory[category]) day.byCategory[category] = { usd: 0, krw: 0, calls: 0 };
@@ -1035,6 +1229,8 @@ function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, c
         modelLabel: mKey,
         costUsd,
         costKrw,
+        thinkCostUsd: thinkCostUsd || 0,
+        thinkCostKrw: thinkCostKrw || 0,
         savedUsd: savedUsd || 0,
         savedKrw: savedKrw || 0,
         walletId,
@@ -1045,6 +1241,9 @@ function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, c
         outTokens,
         thinkTokens,
         isEstimated,
+        isFlex: Boolean(isFlex),
+        flexStatus: flexStatus || "",
+        prefixHash: prefixHash || "",
     });
     saveRecentLogs(logs);
 
@@ -1131,6 +1330,9 @@ function deleteRecentLogByIndex(idx) {
             day.usd = Math.max(0, (day.usd || 0) - (removed.costUsd || 0));
             day.krw = Math.max(0, (day.krw || 0) - (removed.costKrw || 0));
             day.turns = Math.max(0, (day.turns || 0) - 1);
+            day.thinkUsd = Math.max(0, (day.thinkUsd || 0) - (removed.thinkCostUsd || 0));
+            day.thinkKrw = Math.max(0, (day.thinkKrw || 0) - (removed.thinkCostKrw || 0));
+            day.thinkTokens = Math.max(0, (day.thinkTokens || 0) - (removed.thinkTokens || 0));
 
             const cat = removed.category;
             if (cat && day.byCategory?.[cat]) {
@@ -1667,6 +1869,7 @@ function installFetchInterceptor() {
             }
         } catch { /* ignore */ }
 
+        const { requestedFlex } = extractFlexSignalsFromRequest(options, reqBody);
         const { category, caller, callerLabel } = classifyCall(url, reqBody, detectedCaller, isQrMain);
         if (category === "main") {
             lastPromptTriggeredByQr = false;
@@ -1688,6 +1891,9 @@ function installFetchInterceptor() {
                 if (!response.ok) return;
                 const cloned = response.clone();
                 const contentType = (cloned.headers.get("content-type") || "").toLowerCase();
+                const respTierHeader = String(cloned.headers.get("x-gemini-service-tier") || "").trim().toLowerCase();
+                let responseTier = (respTierHeader === "flex" || respTierHeader === "standard" || respTierHeader === "priority") ? respTierHeader : "";
+                let hasTrafficType = false;
 
                 // 바이너리(오디오/이미지) 응답은 본문 파싱 생략하고 요청 텍스트 기반으로만 추정
                 const isBinaryResp = contentType.startsWith("audio/") || contentType.startsWith("image/") || contentType.includes("octet-stream");
@@ -1706,6 +1912,9 @@ function installFetchInterceptor() {
                         const chunk = JSON.parse(jsonStr);
                         if (chunk.model) respModel = chunk.model;
                         if (chunk.message?.model) respModel = chunk.message.model;
+                        const tInfo = extractTierFromPayload(chunk);
+                        if (tInfo.hasTrafficType) hasTrafficType = true;
+                        if (tInfo.tier) responseTier = tInfo.tier;
                         const u = extractUsageFromPayload(chunk);
                         if (u) usage = u;
 
@@ -1767,6 +1976,9 @@ function installFetchInterceptor() {
                     } else {
                         const data = JSON.parse(trimmedRaw);
                         if (data?.model) respModel = data.model;
+                        const tInfo = extractTierFromPayload(data);
+                        if (tInfo.hasTrafficType) hasTrafficType = true;
+                        if (tInfo.tier) responseTier = tInfo.tier;
                         usage = extractUsageFromPayload(data);
                         if (!usage) {
                             const extracted = extractOutputFromResponseData(data);
@@ -1823,14 +2035,21 @@ function installFetchInterceptor() {
                 if (totalInput === 0 && outTokens === 0) return;
 
                 const isCustomPricing = !resolved.matched && (curSettings.preset === "custom" || Boolean(findPresetByKey(curSettings.preset, curSettings)?.isCustom));
-                const regionalMult = getRegionalMultiplier(curSettings, isCustomPricing);
-                const { costUsd, isHighTier } = calcTurnCostUsd(
-                    normalInput, cacheTokens, outTokens, thinkTokens, totalInput, resolved.pricing, regionalMult
+                const connInfo = detectCurrentStConnection(url, reqBody, curSettings, hasTrafficType);
+                const tierDecision = resolveTierPricingDecision(curSettings, requestedFlex, responseTier, isCustomPricing, connInfo.isVertex);
+                const { costUsd, thinkCostUsd, isHighTier } = calcTurnCostUsd(
+                    normalInput, cacheTokens, outTokens, thinkTokens, totalInput, resolved.pricing, tierDecision.effectiveMult
                 );
                 const costKrw = costUsd * curSettings.exchangeRate;
+                const thinkCostKrw = thinkCostUsd * curSettings.exchangeRate;
                 const { savedUsd, savedKrw } = calcCacheSaved(
-                    cacheTokens, totalInput, resolved.pricing, curSettings.exchangeRate, regionalMult
+                    cacheTokens, totalInput, resolved.pricing, curSettings.exchangeRate, tierDecision.effectiveMult
                 );
+
+                const curChatId = category === "main" ? getCurrentChatId() : "";
+                const prefixHash = (category === "main" && lastPromptPrefixHash && (!lastPromptPrefixChatId || lastPromptPrefixChatId === curChatId))
+                    ? lastPromptPrefixHash
+                    : "";
 
                 const record = {
                     category,
@@ -1847,11 +2066,36 @@ function installFetchInterceptor() {
                     isEstimated,
                     costUsd,
                     costKrw,
+                    thinkCostUsd,
+                    thinkCostKrw,
                     savedUsd,
                     savedKrw,
                     exchangeRate: curSettings.exchangeRate,
+                    isFlex: tierDecision.isFlex,
+                    flexStatus: tierDecision.flexStatus,
+                    prefixHash,
                     capturedAt: Date.now(),
                 };
+
+                if (category === "main") {
+                    const effIn = (isHighTier ? (resolved.pricing.inHigh ?? resolved.pricing.inBase) : resolved.pricing.inBase) * tierDecision.effectiveMult;
+                    const effCache = (isHighTier ? (resolved.pricing.cacheHigh ?? resolved.pricing.cacheBase) : resolved.pricing.cacheBase) * tierDecision.effectiveMult;
+                    const effOut = (isHighTier ? (resolved.pricing.outHigh ?? resolved.pricing.outBase) : resolved.pricing.outBase) * tierDecision.effectiveMult;
+                    saveLastConnectionSnapshot({
+                        ts: Date.now(),
+                        provider: connInfo.provider,
+                        regionLabel: tierDecision.isFlex ? "" : connInfo.regionLabel,
+                        modelLabel: resolved.shortLabel,
+                        modelKey: resolved.key,
+                        isFlex: tierDecision.isFlex,
+                        flexStatus: tierDecision.flexStatus,
+                        requestedFlex,
+                        responseTier,
+                        inRate: effIn,
+                        cacheRate: effCache,
+                        outRate: effOut,
+                    });
+                }
 
                 recordApiUsage(record);
                 resolveErrorCode("GCOST-FETCH");
@@ -1909,6 +2153,18 @@ function onPromptReady(eventData) {
     lastPromptTriggeredByQr = (Date.now() - lastQrTriggerAt) < 60000;
     lastPromptTokens = 0;
     lastPendingPromptMessages = Array.isArray(eventData?.chat) ? eventData.chat.slice() : null;
+    try {
+        if (Array.isArray(eventData?.chat) && eventData.chat.length > 0) {
+            const prefixSample = eventData.chat.slice(0, 2).map(m => {
+                const c = typeof m?.content === "string"
+                    ? m.content
+                    : (Array.isArray(m?.content) ? m.content.filter(p => p?.type === "text").map(p => p.text).join("") : "");
+                return `${m?.role || ""}:${c.slice(0, 1200)}`;
+            }).join("|");
+            lastPromptPrefixHash = hashShortText(prefixSample);
+            lastPromptPrefixChatId = getCurrentChatId();
+        }
+    } catch { /* ignore */ }
 }
 
 function attachCostToMessage(message, newRecord) {
@@ -1992,11 +2248,12 @@ async function onMessageReceived(messageId) {
 
     const resolved = resolveModelPricing("", settings);
     const isCustomPricing = settings.preset === "custom" || Boolean(findPresetByKey(settings.preset, settings)?.isCustom);
-    const regionalMult = getRegionalMultiplier(settings, isCustomPricing);
-    const { costUsd, isHighTier } = calcTurnCostUsd(
-        normalInput, cacheTokens, outTokens, thinkTokens, totalInput, resolved.pricing, regionalMult
+    const tierState = getEstimateTierState(settings, isCustomPricing);
+    const { costUsd, thinkCostUsd, isHighTier } = calcTurnCostUsd(
+        normalInput, cacheTokens, outTokens, thinkTokens, totalInput, resolved.pricing, tierState.effectiveMult
     );
     const costKrw = costUsd * settings.exchangeRate;
+    const thinkCostKrw = thinkCostUsd * settings.exchangeRate;
 
     const record = {
         category: "main",
@@ -2013,6 +2270,10 @@ async function onMessageReceived(messageId) {
         isEstimated: true,
         costUsd,
         costKrw,
+        thinkCostUsd,
+        thinkCostKrw,
+        isFlex: tierState.isFlex,
+        flexStatus: tierState.isFlex ? "manual" : "",
         exchangeRate: settings.exchangeRate,
     };
 
@@ -2410,12 +2671,13 @@ async function openCostModal(upToIndex = null, defaultTab = "chat") {
         const maxContextLimit = getEffectiveMaxContext();
         const minCacheTokens = getMinCacheTokens(settings.preset);
         const isCurrentCustom = settings.preset === "custom" || Boolean(findPresetByKey(settings.preset, settings)?.isCustom);
-        const activeRegionalMult = getRegionalMultiplier(settings, isCurrentCustom);
+        const activeTierState = getEstimateTierState(settings, isCurrentCustom);
+        const activeRegionalMult = activeTierState.effectiveMult;
         let runningContext = Math.max(0, Number(basePromptInfo.tokens) || 0);
         let prevContextForCache = 0;
         let aiTurnCount = 0;
         let measuredTurnCount = 0;
-        let sumNormalIn = 0, sumCacheIn = 0, sumOut = 0, sumThink = 0, sumUsd = 0;
+        let sumNormalIn = 0, sumCacheIn = 0, sumOut = 0, sumThink = 0, sumUsd = 0, sumThinkUsd = 0;
         let sumRerollCount = 0, sumRerollKrw = 0;
         let contextCapped = false;
         const turnRecords = [];
@@ -2467,7 +2729,7 @@ async function openCostModal(upToIndex = null, defaultTab = "chat") {
                 normalInput = Math.max(0, totalInput - cacheTokens);
             }
 
-            const { costUsd, isHighTier } = calcTurnCostUsd(
+            const { costUsd, thinkCostUsd, isHighTier } = calcTurnCostUsd(
                 normalInput, cacheTokens, outTokens, thinkTokens, totalInput, settings, activeRegionalMult
             );
 
@@ -2476,10 +2738,12 @@ async function openCostModal(upToIndex = null, defaultTab = "chat") {
             sumOut += outTokens;
             sumThink += thinkTokens;
             sumUsd += costUsd;
+            sumThinkUsd += thinkCostUsd;
 
             turnRecords.push({
                 index: i, normalInput, cacheTokens, outTokens, thinkTokens,
                 totalInput, isHighTier, hasMeasured, costUsd, costKrw: costUsd * settings.exchangeRate,
+                thinkCostUsd, thinkCostKrw: thinkCostUsd * settings.exchangeRate,
             });
 
             runningContext += outTokens;
@@ -2506,6 +2770,8 @@ async function openCostModal(upToIndex = null, defaultTab = "chat") {
             maxContextLimit, contextCapped,
             sumNormalIn, sumCacheIn, sumOut, sumThink,
             sumUsd, sumKrw: sumUsd * settings.exchangeRate,
+            sumThinkUsd, sumThinkKrw: sumThinkUsd * settings.exchangeRate,
+            isFlexEstimate: activeTierState.isFlex,
             nextTurnUsd, nextTurnKrw: nextTurnUsd * settings.exchangeRate,
             nextTurnMissUsd, nextTurnMissKrw: nextTurnMissUsd * settings.exchangeRate,
             nextAvgOut, turnRecords,
@@ -2588,6 +2854,17 @@ function buildWalletCardHtml(settings) {
         autoTag = `<span class="gcost-wallet-pill gcost-wallet-pill-auto" title="SillyTavern 연결 프로필(${escapeHtml(matchedName)})과 자동 매칭됨">프로필: ${escapeHtml(matchedName)}</span>`;
     }
 
+    const balKrw = current.currency === "USD" ? (bal * settings.exchangeRate) : bal;
+    const recentMainCosts = loadRecentLogs()
+        .filter(l => l && l.category === "main" && Number(l.costKrw) > 0)
+        .slice(0, 20);
+    const avgTurnKrw = recentMainCosts.length > 0
+        ? (recentMainCosts.reduce((acc, l) => acc + Number(l.costKrw), 0) / recentMainCosts.length)
+        : 0;
+    const estTurnsHtml = (balKrw > 0 && avgTurnKrw >= 1)
+        ? `<div class="gcost-wallet-est">최근 평균 ${Math.round(avgTurnKrw).toLocaleString()}원/턴 기준 · <strong>약 ${Math.floor(balKrw / avgTurnKrw).toLocaleString()}턴</strong> 가능</div>`
+        : "";
+
     return `
         <div class="gcost-wallet-card ${stateClass}">
             <div class="gcost-wallet-top">
@@ -2608,6 +2885,7 @@ function buildWalletCardHtml(settings) {
                     ${init > 0 ? `<span class="gcost-wallet-pct">${pctRaw}% (${escapeHtml(initStr)})</span>` : ""}
                 </div>
             </div>
+            ${estTurnsHtml}
             ${init > 0 ? `<div class="gcost-progress-track"><div class="gcost-progress-fill ${stateClass}" style="width:${pctClamped}%"></div></div>` : ""}
         </div>
     `;
@@ -2621,7 +2899,7 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8) {
     const monthPrefix = today.slice(0, 7);
     const prevMonthPrefix = getPrevMonthPrefix();
 
-    let monthTotalKrw = 0, monthTotalUsd = 0;
+    let monthTotalKrw = 0, monthTotalUsd = 0, monthThinkKrw = 0, monthThinkTokens = 0;
     let prevMonthTotalKrw = 0;
     const monthByCat = {};
     const monthByModel = {};
@@ -2635,6 +2913,8 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8) {
         if (!dateKey.startsWith(monthPrefix)) return;
         monthTotalKrw += d.krw || 0;
         monthTotalUsd += d.usd || 0;
+        monthThinkKrw += d.thinkKrw || 0;
+        monthThinkTokens += d.thinkTokens || 0;
 
         Object.entries(d.byCategory || {}).forEach(([cat, v]) => {
             if (!monthByCat[cat]) monthByCat[cat] = { usd: 0, krw: 0, calls: 0 };
@@ -2886,6 +3166,19 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8) {
     const recentRows = visibleLogs.map(({ log: l, origIdx }) => {
         const showCaller = l.callerLabel && l.callerLabel !== "메인 채팅" && l.callerLabel !== CATEGORY_LABELS[l.category];
         const callerTag = showCaller ? `<span class="gcost-caller-tag" title="${escapeHtml(l.callerLabel)}">${escapeHtml(l.callerLabel)}</span>` : "";
+        let flexTag = "";
+        let flexNote = "";
+        if (l.isFlex) {
+            const fLabel = l.flexStatus === "verified" ? "Flex ✓" : "Flex";
+            const fTitle = l.flexStatus === "verified"
+                ? "서버 응답으로 Flex(-50%) 적용 확인됨"
+                : (l.flexStatus === "manual" ? "비용 설정에서 Flex(-50%) 수동 적용" : "요청 파라미터(service_tier: flex) 기준 50% 할인 적용");
+            flexTag = `<span class="gcost-flex-tag ${l.flexStatus === "verified" ? "verified" : ""}" title="${escapeHtml(fTitle)}">${fLabel}</span>`;
+            flexNote = `티어: ${fTitle}`;
+        } else if (l.flexStatus === "rejected") {
+            flexTag = `<span class="gcost-flex-tag rejected" title="Flex를 요청했으나 서버가 정가(Standard)로 처리함">Flex 미적용</span>`;
+            flexNote = "티어: Flex 요청했으나 서버가 정가(Standard)로 처리됨";
+        }
         const totalIn = l.totalInput || 0;
         const cacheIn = l.cacheTokens || 0;
         const normalIn = Math.max(0, totalIn - cacheIn);
@@ -2896,17 +3189,20 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8) {
         const gapMs = prevMainGapByIdx.get(origIdx);
         const gapLine = gapMs !== undefined ? `직전 메인 호출 후 ${formatElapsedMs(gapMs)} 경과 · 캐시 ${hitPct}%` : `캐시 ${hitPct}%`;
         const savedLine = savedKrw >= 1 ? ` (약 ${Math.round(savedKrw).toLocaleString()}원 절약)` : "";
+        const thinkCostLine = (l.thinkCostKrw && l.thinkCostKrw >= 1) ? ` · 추론비 약 ${Math.round(l.thinkCostKrw).toLocaleString()}원` : "";
         const logTip = [
             `[${l.isEstimated ? "로컬 추정" : "API 실측"}] ${l.modelLabel} (${l.date || ""} ${l.time || ""})`,
             `입력 ${totalIn.toLocaleString()}t (캐시 ${cacheIn.toLocaleString()}t / 일반 ${normalIn.toLocaleString()}t)`,
-            `출력 ${outT.toLocaleString()}t (생각 ${thinkT.toLocaleString()}t 포함)`,
+            `출력 ${outT.toLocaleString()}t (생각 ${thinkT.toLocaleString()}t 포함${thinkCostLine})`,
             `${gapLine}${savedLine}`,
-        ].join("\n");
+            flexNote,
+        ].filter(Boolean).join("\n");
         return `
             <div class="gcost-compare-row gcost-log-row" title="${escapeHtml(logTip)}">
                 <span class="gcost-model-name">
                     <span class="gcost-cat-badge cat-${escapeHtml(l.category)}">${escapeHtml(CATEGORY_LABELS[l.category] || l.category)}</span>
                     ${callerTag}
+                    ${flexTag}
                     <span>${escapeHtml(l.modelLabel)}</span>
                 </span>
                 <span class="gcost-model-usd">${escapeHtml(l.time)} · ${fmtK(totalIn)}→${fmtK(outT + thinkT)}</span>
@@ -2928,8 +3224,24 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8) {
 
     const walletCardHtml = buildWalletCardHtml(settings);
 
+    const monthThinkPct = monthTotalKrw > 0 ? Math.min(100, Math.round((monthThinkKrw / monthTotalKrw) * 100)) : 0;
+    const monthThinkInsightHtml = monthThinkKrw >= 1 ? `
+        <div class="gcost-insight-bar">
+            <span class="gcost-insight-label">이번 달 추론(생각) 비용 <strong>약 ${Math.round(monthThinkKrw).toLocaleString()}원</strong></span>
+            <span class="gcost-insight-note">전체 지출의 ${monthThinkPct}% · ${fmtK(monthThinkTokens)}t</span>
+        </div>
+    ` : "";
+
     return `
         ${walletCardHtml}
+
+        <div class="gcost-live-top-bar">
+            <span class="gcost-live-month-label">${monthPrefix.replace("-", "년 ")}월 요약</span>
+            <button type="button" id="gcost_open_monthly_report_btn" class="gcost-receipt-open-btn" title="이번 달 총 비용·일자별 내역·다음 달 예상 비용을 영수증으로 확인">
+                <i class="fa-solid fa-receipt"></i>
+                <span>월간 리포트</span>
+            </button>
+        </div>
 
         <div class="gcost-summary-cards">
             <div class="gcost-card">
@@ -2946,6 +3258,7 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8) {
 
         ${budgetHtml}
         ${cacheInsightHtml}
+        ${monthThinkInsightHtml}
         ${last7Html}
         ${callerSectionHtml}
 
@@ -3114,6 +3427,28 @@ function buildCacheAnalysisHtml() {
         `;
     }).join("");
 
+    // [v3.0.0] 최근 5턴 이내 캐시 0% 풀미스 원인 자동 구분 (앞부분 고정 프롬프트 지문 비교)
+    let prefixDiagHtml = "";
+    const diagWindow = Math.min(eligibleLogs.length - 1, 5);
+    for (let i = 0; i < diagWindow; i++) {
+        const cur = eligibleLogs[i];
+        if ((cur.cacheTokens || 0) !== 0) continue;
+        const prev = eligibleLogs[i + 1];
+        if (cur.chatId && prev.chatId && cur.chatId !== prev.chatId) continue;
+        if (cur.prefixHash && prev.prefixHash) {
+            const changed = cur.prefixHash !== prev.prefixHash;
+            prefixDiagHtml = `
+                <div class="gcost-insight-bar ${changed ? "warn" : "ok"}">
+                    <span class="gcost-insight-label">최근 캐시 0% 진단 · <strong>${changed ? "앞부분 변경 감지" : "앞부분 동일"}</strong></span>
+                    <span class="gcost-insight-note">${changed
+                        ? "직전 턴 대비 앞부분 고정 블록이 바뀌어 캐시가 초기화됐어요 (시간·랜덤 매크로/동적 월드인포 위치 점검)"
+                        : "앞부분은 동일하므로 호출 간격(5분+) 경과 또는 구글 서버 일시 누락일 가능성이 높아요"}</span>
+                </div>
+            `;
+        }
+        break;
+    }
+
     return `
         <div class="gcost-summary-cards gcost-cards-3">
             <div class="gcost-card gcost-card-highlight">
@@ -3133,6 +3468,7 @@ function buildCacheAnalysisHtml() {
             </div>
         </div>
 
+        ${prefixDiagHtml}
         ${writeSimBoxHtml}
 
         <div class="gcost-compare-header">
@@ -3159,10 +3495,10 @@ function buildCacheAnalysisHtml() {
 }
 
 function formatUsdRate(val) {
-    const n = Number(val) || 0;
-    if (Number.isInteger(n)) return `$${n}`;
-    if (Math.round(n * 100) === n * 100) return `$${n.toFixed(2)}`;
-    return `$${n}`;
+    const clean = Math.round((Number(val) || 0) * 10000) / 10000;
+    if (Number.isInteger(clean)) return `$${clean}`;
+    if (Math.abs(Math.round(clean * 100) - clean * 100) < 1e-6) return `$${clean.toFixed(2)}`;
+    return `$${Number(clean.toFixed(4))}`;
 }
 
 function buildPresetMetaHtml(presetKey, settings) {
@@ -3179,8 +3515,11 @@ function buildPresetMetaHtml(presetKey, settings) {
 }
 
 function buildPriceTablePopoverHtml(settings) {
-    const regionalMult = getRegionalMultiplier(settings, false);
-    const regionalTag = regionalMult > 1 ? `<span class="gcost-pt-tag">리전 +10%</span>` : "";
+    const tierState = getEstimateTierState(settings, false);
+    const mult = tierState.effectiveMult;
+    const activeTag = tierState.isFlex
+        ? `<span class="gcost-pt-tag flex">Flex -50% 적용</span>`
+        : (tierState.regionalMult > 1 ? `<span class="gcost-pt-tag">리전 +10% 적용</span>` : "");
     const rows = Object.entries(PRESETS).map(([key, p]) => {
         const eff = getEffectivePresetPricing(key, p);
         const isPromoNow = (key === "gemini-4-carbon-std" && Date.now() < CARBON_PROMO_END_TS);
@@ -3189,17 +3528,17 @@ function buildPriceTablePopoverHtml(settings) {
         const baseRow = `
             <tr>
                 <td class="gcost-pt-name">${escapeHtml(p.label)}${nameSuffix}</td>
-                <td>${formatUsdRate(eff.inBase)}</td>
-                <td>${formatUsdRate(eff.cacheBase)}</td>
-                <td>${formatUsdRate(eff.outBase)}</td>
+                <td>${formatUsdRate(eff.inBase * mult)}</td>
+                <td>${formatUsdRate(eff.cacheBase * mult)}</td>
+                <td>${formatUsdRate(eff.outBase * mult)}</td>
             </tr>
         `;
         const highRow = hasHigh ? `
             <tr class="gcost-pt-subrow">
                 <td class="gcost-pt-name">└ 200k 토큰 초과 구간</td>
-                <td>${formatUsdRate(eff.inHigh)}</td>
-                <td>${formatUsdRate(eff.cacheHigh)}</td>
-                <td>${formatUsdRate(eff.outHigh)}</td>
+                <td>${formatUsdRate(eff.inHigh * mult)}</td>
+                <td>${formatUsdRate(eff.cacheHigh * mult)}</td>
+                <td>${formatUsdRate(eff.outHigh * mult)}</td>
             </tr>
         ` : "";
         return baseRow + highRow;
@@ -3208,8 +3547,8 @@ function buildPriceTablePopoverHtml(settings) {
     return `
         <div class="gcost-price-popover" role="tooltip">
             <div class="gcost-pt-head">
-                <strong>모델별 기본 단가표 (1M 토큰당 USD)</strong>
-                ${regionalTag}
+                <strong>모델별 단가표 (1M 토큰당 USD)</strong>
+                ${activeTag}
             </div>
             <table class="gcost-pt-table">
                 <thead>
@@ -3222,7 +3561,7 @@ function buildPriceTablePopoverHtml(settings) {
                 </thead>
                 <tbody>${rows}</tbody>
             </table>
-            <div class="gcost-pt-foot">프리셋 표기 순서: 입력 / 캐시 / 출력 · 비글로벌 리전은 +10% 할증</div>
+            <div class="gcost-pt-foot">현재 설정 단가 반영 · Flex(-50%)는 AI Studio · OpenRouter 등 지원 (Vertex 미지원)</div>
         </div>
     `;
 }
@@ -3377,6 +3716,17 @@ function buildModalSettingsHtml(settings, basePromptInfo = null, cacheRateInfo =
                     <input id="gcost_modal_vertex_regional" type="checkbox" class="gcost-extset-chk" ${settings.vertexRegionalMarkup ? "checked" : ""} />
                     <span>Vertex AI 비글로벌 지역 설정 (+10% 할증)</span>
                 </label>
+                <div class="gcost-tier-mode-row">
+                    <div>
+                        <div class="gcost-tier-mode-title">서비스 티어 (Flex 50% 할인)</div>
+                        <div class="gcost-tier-mode-sub">AI Studio · OpenRouter 등 지원 환경 (Vertex 미지원)</div>
+                    </div>
+                    <div class="gcost-theme-chips">
+                        <button type="button" class="gcost-filter-chip gcost-tier-chip ${(settings.serviceTierMode || "auto") === "auto" ? "active" : ""}" data-tier="auto">자동</button>
+                        <button type="button" class="gcost-filter-chip gcost-tier-chip ${settings.serviceTierMode === "standard" ? "active" : ""}" data-tier="standard">Standard</button>
+                        <button type="button" class="gcost-filter-chip gcost-tier-chip ${settings.serviceTierMode === "flex" ? "active" : ""}" data-tier="flex">Flex -50%</button>
+                    </div>
+                </div>
             </div>
             <div id="gcost_modal_custom_box" class="gcost-mset-custom-box" style="${settings.preset === "custom" ? "" : "display:none;"}">
                 <div class="gcost-mset-row">
@@ -3446,6 +3796,365 @@ function buildModalSettingsHtml(settings, basePromptInfo = null, cacheRateInfo =
             <button type="button" id="gcost_modal_save_recalc" class="gcost-btn gcost-btn-primary">설정 저장 및 다시 계산</button>
         </div>
     `;
+}
+
+/**
+ * [v3.0.0] 월간 리포트 영수증 모달 (총 비용 · 일자별 정리 · 다음 달 예상 비용)
+ */
+function buildMonthlyReportData(targetMonth) {
+    const stats = loadDailyStats();
+    const todayKey = getTodayKey();
+    const curMonth = todayKey.slice(0, 7);
+    const month = targetMonth || curMonth;
+    const [yStr, mStr] = month.split("-");
+    const year = Number(yStr) || new Date().getFullYear();
+    const mon = Number(mStr) || (new Date().getMonth() + 1);
+
+    const monthSet = new Set([curMonth]);
+    Object.keys(stats).forEach(dk => {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(dk)) monthSet.add(dk.slice(0, 7));
+    });
+    const months = [...monthSet].sort();
+
+    const prevDate = new Date(year, mon - 2, 1);
+    const prevMonth = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, "0")}`;
+    const nextDate = new Date(year, mon, 1);
+    const nextYear = nextDate.getFullYear();
+    const nextMon = nextDate.getMonth() + 1;
+    const daysInMonth = new Date(year, mon, 0).getDate();
+    const daysInNextMonth = new Date(nextYear, nextMon, 0).getDate();
+
+    let totalKrw = 0, totalUsd = 0, totalTurns = 0;
+    let mainKrw = 0, mainUsd = 0, mainCalls = 0, auxKrw = 0, auxUsd = 0, auxCalls = 0;
+    let thinkKrw = 0, thinkUsd = 0, prevTotalKrw = 0;
+    const byModel = {};
+    const dailyRows = [];
+    const dayNames = ["일", "월", "화", "수", "목", "금", "토"];
+
+    Object.entries(stats).forEach(([dateKey, d]) => {
+        if (!d) return;
+        if (dateKey.startsWith(prevMonth)) {
+            prevTotalKrw += d.krw || 0;
+            return;
+        }
+        if (!dateKey.startsWith(month)) return;
+        const krw = Number(d.krw) || 0;
+        const usd = Number(d.usd) || 0;
+        const turns = Number(d.turns) || 0;
+        totalKrw += krw;
+        totalUsd += usd;
+        totalTurns += turns;
+        thinkKrw += Number(d.thinkKrw) || 0;
+        thinkUsd += Number(d.thinkUsd) || 0;
+
+        const mCat = d.byCategory?.main;
+        if (mCat) {
+            mainKrw += mCat.krw || 0;
+            mainUsd += mCat.usd || 0;
+            mainCalls += mCat.calls || 0;
+        }
+        Object.entries(d.byCategory || {}).forEach(([cat, v]) => {
+            if (cat !== "main") {
+                auxKrw += v.krw || 0;
+                auxUsd += v.usd || 0;
+                auxCalls += v.calls || 0;
+            }
+        });
+        Object.entries(d.byModel || {}).forEach(([mName, v]) => {
+            if (!byModel[mName]) byModel[mName] = { krw: 0, usd: 0, calls: 0 };
+            byModel[mName].krw += v.krw || 0;
+            byModel[mName].usd += v.usd || 0;
+            byModel[mName].calls += v.calls || 0;
+        });
+
+        if (krw > 0 || turns > 0) {
+            const dt = new Date(`${dateKey}T00:00:00`);
+            const dow = Number.isNaN(dt.getTime()) ? "" : dayNames[dt.getDay()];
+            dailyRows.push({
+                dateKey,
+                shortDate: `${dateKey.slice(5).replace("-", "/")} (${dow})`,
+                krw,
+                usd,
+                turns,
+            });
+        }
+    });
+
+    dailyRows.sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+    const maxDayKrw = dailyRows.reduce((m, r) => Math.max(m, r.krw), 0);
+
+    const isCurrentMonth = month === curMonth;
+    const elapsedDays = isCurrentMonth ? Math.max(1, new Date().getDate()) : daysInMonth;
+    const activeDays = dailyRows.length;
+    const dailyAvgKrw = totalKrw > 0 ? (totalKrw / elapsedDays) : 0;
+    const dailyAvgUsd = totalUsd > 0 ? (totalUsd / elapsedDays) : 0;
+    const thisMonthProjectedKrw = isCurrentMonth ? (dailyAvgKrw * daysInMonth) : totalKrw;
+    const nextMonthEstKrw = dailyAvgKrw * daysInNextMonth;
+    const nextMonthEstUsd = dailyAvgUsd * daysInNextMonth;
+
+    const topModels = Object.entries(byModel)
+        .sort((a, b) => b[1].krw - a[1].krw)
+        .slice(0, 3)
+        .map(([name, v]) => ({ name, ...v }));
+
+    return {
+        month, year, mon, months,
+        nextYear, nextMon, daysInMonth, daysInNextMonth,
+        isCurrentMonth, elapsedDays, activeDays,
+        totalKrw, totalUsd, totalTurns,
+        mainKrw, mainUsd, mainCalls, auxKrw, auxUsd, auxCalls,
+        thinkKrw, thinkUsd, prevTotalKrw,
+        dailyAvgKrw, thisMonthProjectedKrw,
+        nextMonthEstKrw, nextMonthEstUsd,
+        topModels, dailyRows, maxDayKrw,
+    };
+}
+
+function buildMonthlyCalendarHtml(r) {
+    const firstDow = new Date(r.year, r.mon - 1, 1).getDay();
+    const todayKey = getTodayKey();
+    const byDay = new Map();
+    r.dailyRows.forEach(d => {
+        const dayNum = parseInt(d.dateKey.slice(8, 10), 10);
+        if (!isNaN(dayNum)) byDay.set(dayNum, d);
+    });
+
+    const dowHeaders = ["일", "월", "화", "수", "목", "금", "토"]
+        .map((w, i) => `<div class="gcost-cal-dow ${i === 0 ? "sun" : (i === 6 ? "sat" : "")}">${w}</div>`)
+        .join("");
+
+    const cells = [];
+    for (let i = 0; i < firstDow; i++) {
+        cells.push(`<div class="gcost-cal-cell is-empty"></div>`);
+    }
+    for (let day = 1; day <= r.daysInMonth; day++) {
+        const dKey = `${r.month}-${String(day).padStart(2, "0")}`;
+        const isToday = dKey === todayKey;
+        const rec = byDay.get(day);
+        const isMax = Boolean(rec && r.maxDayKrw > 0 && rec.krw === r.maxDayKrw && r.dailyRows.length >= 2);
+        let eventHtml = "";
+        let tip = `${r.mon}/${day}`;
+        if (rec) {
+            const krwRounded = Math.round(rec.krw);
+            const shortKrw = krwRounded >= 10000
+                ? `${(krwRounded / 10000).toFixed(1)}만`
+                : `${krwRounded.toLocaleString()}원`;
+            tip = `${rec.shortDate} · ${rec.turns}회 · ${krwRounded.toLocaleString()}원 ($${rec.usd.toFixed(2)})`;
+            eventHtml = `
+                <div class="gcost-cal-chip ${isMax ? "is-max" : ""}">
+                    <span class="gcost-cal-krw">${shortKrw}</span>
+                    <span class="gcost-cal-usd">$${rec.usd.toFixed(2)}</span>
+                </div>
+            `;
+        }
+        cells.push(`
+            <div class="gcost-cal-cell ${isToday ? "is-today" : ""} ${rec ? "has-spend" : ""}" title="${escapeHtml(tip)}" data-cal-tip="${rec ? escapeHtml(tip) : ""}">
+                <span class="gcost-cal-day">${day}</span>
+                ${eventHtml}
+            </div>
+        `);
+    }
+    const rem = cells.length % 7;
+    if (rem > 0) {
+        for (let i = 0; i < 7 - rem; i++) {
+            cells.push(`<div class="gcost-cal-cell is-empty"></div>`);
+        }
+    }
+
+    return `
+        <div class="gcost-cal-grid">
+            ${dowHeaders}
+            ${cells.join("")}
+        </div>
+    `;
+}
+
+function openMonthlyReportModal(targetMonth = null, initialView = "list") {
+    $(".gcost-receipt-overlay").remove();
+    const r = buildMonthlyReportData(targetMonth);
+    const curIdx = r.months.indexOf(r.month);
+    const prevMonthKey = curIdx > 0 ? r.months[curIdx - 1] : "";
+    const nextMonthKey = (curIdx >= 0 && curIdx < r.months.length - 1) ? r.months[curIdx + 1] : "";
+    let currentView = initialView === "calendar" ? "calendar" : "list";
+
+    let momText = "";
+    if (r.prevTotalKrw > 0) {
+        const diffPct = Math.round(((r.totalKrw - r.prevTotalKrw) / r.prevTotalKrw) * 100);
+        const sign = diffPct > 0 ? "+" : "";
+        momText = `전월(${Math.round(r.prevTotalKrw).toLocaleString()}원) 대비 ${sign}${diffPct}%`;
+    }
+
+    const topModelsHtml = r.topModels.length > 0
+        ? r.topModels.map(m => `
+            <div class="gcost-rcpt-row">
+                <span>${escapeHtml(m.name)} (${m.calls}회)</span>
+                <span class="gcost-rcpt-num">${Math.round(m.krw).toLocaleString()}원 <small>($${m.usd.toFixed(2)})</small></span>
+            </div>
+        `).join("")
+        : `<div class="gcost-rcpt-empty">기록된 모델 사용 내역이 없어요.</div>`;
+
+    const dailyHtml = r.dailyRows.length > 0
+        ? r.dailyRows.map(d => {
+            const isMax = r.maxDayKrw > 0 && d.krw === r.maxDayKrw && r.dailyRows.length >= 2;
+            return `
+                <div class="gcost-rcpt-day-row ${isMax ? "is-max" : ""}">
+                    <span class="gcost-rcpt-day-date">${escapeHtml(d.shortDate)}${isMax ? ` <span class="gcost-rcpt-max-tag">MAX</span>` : ""}</span>
+                    <span class="gcost-rcpt-day-cnt">${d.turns}회</span>
+                    <span class="gcost-rcpt-num">${Math.round(d.krw).toLocaleString()}원 <small>($${d.usd.toFixed(2)})</small></span>
+                </div>
+            `;
+        }).join("")
+        : `<div class="gcost-rcpt-empty">이 달에 기록된 일자별 지출 내역이 아직 없어요.</div>`;
+
+    const calendarHtml = buildMonthlyCalendarHtml(r);
+
+    const sampleHint = (r.isCurrentMonth && r.elapsedDays < 5)
+        ? `초반 ${r.elapsedDays}일 표본 기준 참고치`
+        : `${r.elapsedDays}일 경과 · 일평균 ${Math.round(r.dailyAvgKrw).toLocaleString()}원 기준`;
+
+    const thinkRowHtml = r.thinkKrw >= 1 ? `
+        <div class="gcost-rcpt-row sub">
+            <span>└ 중 추론(생각) 비용</span>
+            <span class="gcost-rcpt-num">약 ${Math.round(r.thinkKrw).toLocaleString()}원 <small>($${r.thinkUsd.toFixed(2)})</small></span>
+        </div>
+    ` : "";
+
+    const receiptPlainText = [
+        `[Gemini Cost Calculator · ${r.year}년 ${r.mon}월 월간 영수증]`,
+        `총 지출: ${Math.round(r.totalKrw).toLocaleString()}원 ($${r.totalUsd.toFixed(3)}) · 총 ${r.totalTurns}회`,
+        `- 메인 채팅: ${Math.round(r.mainKrw).toLocaleString()}원 ($${r.mainUsd.toFixed(2)} · ${r.mainCalls}회)`,
+        `- 확장·부가: ${Math.round(r.auxKrw).toLocaleString()}원 ($${r.auxUsd.toFixed(2)} · ${r.auxCalls}회)`,
+        r.thinkKrw >= 1 ? `- 추론(생각): 약 ${Math.round(r.thinkKrw).toLocaleString()}원 ($${r.thinkUsd.toFixed(2)})` : "",
+        `다음 달(${r.nextYear}년 ${r.nextMon}월) 예상: 약 ${Math.round(r.nextMonthEstKrw).toLocaleString()}원 ($${r.nextMonthEstUsd.toFixed(2)}) [${sampleHint}]`,
+        `--- 일자별 지출 (${r.dailyRows.length}일) ---`,
+        ...r.dailyRows.map(d => `${d.shortDate} | ${d.turns}회 | ${Math.round(d.krw).toLocaleString()}원 ($${d.usd.toFixed(2)})`),
+    ].filter(Boolean).join("\n");
+
+    const rcptModal = $(`
+        <div class="gcost-modal-overlay gcost-receipt-overlay">
+            <div class="gcost-modal gcost-receipt-modal">
+                <div class="gcost-modal-header">
+                    <div class="gcost-modal-title-wrap">
+                        <h3>월간 리포트</h3>
+                        <div class="gcost-rcpt-nav">
+                            <button type="button" id="gcost_rcpt_prev" class="gcost-rcpt-nav-btn" ${prevMonthKey ? "" : "disabled"} title="이전 달">‹</button>
+                            <span class="gcost-pill-tag">${r.year}년 ${r.mon}월</span>
+                            <button type="button" id="gcost_rcpt_next" class="gcost-rcpt-nav-btn" ${nextMonthKey ? "" : "disabled"} title="다음 달">›</button>
+                        </div>
+                    </div>
+                    <span class="gcost-modal-close gcost-rcpt-close" title="닫기">✕</span>
+                </div>
+
+                <div class="gcost-modal-body">
+                    <div class="gcost-receipt-paper">
+                        <div class="gcost-rcpt-brand">
+                            <div class="gcost-rcpt-brand-top">GEMINI COST RECEIPT</div>
+                            <div class="gcost-rcpt-brand-sub">${r.year}년 ${r.mon}월 이용 명세서 · 활동 ${r.activeDays}일 / ${r.totalTurns}회</div>
+                        </div>
+
+                        <div class="gcost-rcpt-total-box">
+                            <span class="gcost-rcpt-total-label">${r.isCurrentMonth ? "이번 달 총 비용" : `${r.mon}월 총 비용`}</span>
+                            <strong class="gcost-rcpt-total-krw">${Math.round(r.totalKrw).toLocaleString()}원</strong>
+                            <span class="gcost-rcpt-total-usd">$${r.totalUsd.toFixed(3)}${momText ? ` · ${escapeHtml(momText)}` : ""}</span>
+                        </div>
+
+                        <div class="gcost-rcpt-section">
+                            <div class="gcost-rcpt-row">
+                                <span>메인 채팅 (${r.mainCalls}회)</span>
+                                <span class="gcost-rcpt-num">${Math.round(r.mainKrw).toLocaleString()}원 <small>($${r.mainUsd.toFixed(2)})</small></span>
+                            </div>
+                            <div class="gcost-rcpt-row">
+                                <span>확장 · 부가기능 (${r.auxCalls}회)</span>
+                                <span class="gcost-rcpt-num">${Math.round(r.auxKrw).toLocaleString()}원 <small>($${r.auxUsd.toFixed(2)})</small></span>
+                            </div>
+                            ${thinkRowHtml}
+                        </div>
+
+                        ${r.totalKrw > 0 ? `
+                        <div class="gcost-rcpt-forecast">
+                            <div class="gcost-rcpt-forecast-head">
+                                <span>다음 달 예상 (${r.nextYear}년 ${r.nextMon}월 · ${r.daysInNextMonth}일)</span>
+                                <strong class="gcost-rcpt-num">약 ${Math.round(r.nextMonthEstKrw).toLocaleString()}원 <small>($${r.nextMonthEstUsd.toFixed(2)})</small></strong>
+                            </div>
+                            <div class="gcost-rcpt-forecast-sub">
+                                ${escapeHtml(sampleHint)}${r.isCurrentMonth ? ` · 이번 달 말 예상 약 ${Math.round(r.thisMonthProjectedKrw).toLocaleString()}원` : ""}
+                            </div>
+                        </div>` : ""}
+
+                        <div class="gcost-rcpt-section">
+                            <div class="gcost-rcpt-sec-title">상위 사용 모델</div>
+                            ${topModelsHtml}
+                        </div>
+
+                        <div class="gcost-rcpt-section">
+                            <div class="gcost-rcpt-sec-head">
+                                <span class="gcost-rcpt-sec-title" style="margin:0 !important;">일자별 비용 정리 (${r.dailyRows.length}일)</span>
+                                <button type="button" id="gcost_rcpt_view_toggle" class="gcost-inline-auto-btn ${currentView === "calendar" ? "active" : ""}">
+                                    ${currentView === "calendar" ? "목록으로 보기" : "달력으로 보기"}
+                                </button>
+                            </div>
+                            <div id="gcost_rcpt_list_view" class="gcost-rcpt-day-list ${currentView === "calendar" ? "gcost-hidden" : ""}">${dailyHtml}</div>
+                            <div id="gcost_rcpt_cal_view" class="${currentView === "calendar" ? "" : "gcost-hidden"}">
+                                ${calendarHtml}
+                                <div id="gcost_cal_detail" class="gcost-cal-detail gcost-hidden"></div>
+                            </div>
+                        </div>
+
+                        <div class="gcost-rcpt-foot-note">GEMINI COST CALCULATOR v${EXT_VERSION}</div>
+                    </div>
+                </div>
+
+                <div class="gcost-modal-footer">
+                    <button type="button" id="gcost_rcpt_copy_btn" class="gcost-btn">영수증 텍스트 복사</button>
+                    <button type="button" id="gcost_rcpt_close_btn" class="gcost-btn gcost-btn-primary">닫기</button>
+                </div>
+            </div>
+        </div>
+    `);
+
+    $("body").append(rcptModal);
+
+    const closeRcpt = () => rcptModal.remove();
+    let overlayMouseDown = false;
+    rcptModal.find(".gcost-rcpt-close, #gcost_rcpt_close_btn").on("click", closeRcpt);
+    rcptModal.on("mousedown", function (e) {
+        overlayMouseDown = $(e.target).hasClass("gcost-receipt-overlay");
+    });
+    rcptModal.on("click", function (e) {
+        if (overlayMouseDown && $(e.target).hasClass("gcost-receipt-overlay")) closeRcpt();
+        overlayMouseDown = false;
+    });
+
+    rcptModal.find("#gcost_rcpt_view_toggle").on("click", function () {
+        currentView = currentView === "calendar" ? "list" : "calendar";
+        const isCal = currentView === "calendar";
+        rcptModal.find("#gcost_rcpt_list_view").toggleClass("gcost-hidden", isCal);
+        rcptModal.find("#gcost_rcpt_cal_view").toggleClass("gcost-hidden", !isCal);
+        $(this).toggleClass("active", isCal).text(isCal ? "목록으로 보기" : "달력으로 보기");
+    });
+
+    rcptModal.on("click", ".gcost-cal-cell.has-spend", function () {
+        const tip = String($(this).data("cal-tip") || "");
+        rcptModal.find(".gcost-cal-cell.is-selected").removeClass("is-selected");
+        $(this).addClass("is-selected");
+        if (tip) {
+            rcptModal.find("#gcost_cal_detail").text(tip).removeClass("gcost-hidden");
+        }
+    });
+
+    if (prevMonthKey) {
+        rcptModal.find("#gcost_rcpt_prev").on("click", () => openMonthlyReportModal(prevMonthKey, currentView));
+    }
+    if (nextMonthKey) {
+        rcptModal.find("#gcost_rcpt_next").on("click", () => openMonthlyReportModal(nextMonthKey, currentView));
+    }
+    rcptModal.find("#gcost_rcpt_copy_btn").on("click", async () => {
+        const ok = await copyTextToClipboard(receiptPlainText);
+        if (window.toastr) {
+            if (ok) toastr.success("월간 영수증 텍스트를 클립보드에 복사했습니다.");
+            else toastr.warning("자동 복사에 실패했습니다.");
+        }
+    });
 }
 
 /**
@@ -3527,6 +4236,7 @@ function openDiagnosticModal() {
     diagModal.find("#gcost_diag_clear_btn").on("click", () => {
         clearErrorLogs();
         $(".gcost-diag-btn").removeClass("has-error").text("오류 확인");
+        $(".gcost-gear-btn").removeClass("has-error-dot");
         if (window.toastr) toastr.info("오류 기록을 비웠습니다.");
         openDiagnosticModal();
     });
@@ -3538,6 +4248,12 @@ function openDiagnosticModal() {
 function openExtensionSettingsModal(onChanged) {
     $(".gcost-extset-overlay").remove();
     const s = getSettings();
+    const errCount = loadErrorLogs().length;
+    const diagBtnClass = errCount > 0 ? "gcost-diag-btn has-error" : "gcost-diag-btn";
+    const diagBtnLabel = errCount > 0 ? `오류 확인 · ${errCount}` : "오류 확인";
+    const diagSubText = errCount > 0
+        ? `최근 감지된 오류 ${errCount}건이 있어요. 리포트를 확인해 주세요.`
+        : "현재 정상 동작 중이에요. 문제 발생 시 리포트를 복사할 수 있어요.";
 
     const extModal = $(`
         <div class="gcost-modal-overlay gcost-diag-overlay gcost-extset-overlay">
@@ -3614,6 +4330,16 @@ function openExtensionSettingsModal(onChanged) {
                                 <div class="gcost-extset-sub">임계값 이상 메인 호출에서 캐시가 0%일 때 토스트로 알려줘요.</div>
                             </div>
                             <input id="gcost_ext_notify_miss" type="checkbox" class="gcost-extset-chk" ${s.notifyCacheMiss ? "checked" : ""} />
+                        </div>
+                    </div>
+
+                    <div class="gcost-mset-group">
+                        <div class="gcost-extset-toggle-row">
+                            <div>
+                                <div class="gcost-extset-title">확장 오류 확인 및 제보</div>
+                                <div class="gcost-extset-sub">${diagSubText}</div>
+                            </div>
+                            <button type="button" id="gcost_ext_open_diag_btn" class="${diagBtnClass}">${diagBtnLabel}</button>
                         </div>
                     </div>
 
@@ -3712,6 +4438,10 @@ function openExtensionSettingsModal(onChanged) {
         if (window.toastr) toastr.info(checked ? "캐시 풀 미스(0%) 실시간 알림을 켰습니다." : "캐시 풀 미스 알림을 껐습니다.");
     });
 
+    extModal.find("#gcost_ext_open_diag_btn").on("click", () => {
+        openDiagnosticModal();
+    });
+
     extModal.find("#gcost_ext_reset_today").on("click", () => {
         if (!confirm("오늘의 지출 기록을 초기화할까요?")) return;
         const stats = loadDailyStats();
@@ -3732,6 +4462,87 @@ function openExtensionSettingsModal(onChanged) {
         if (typeof onChanged === "function") onChanged();
         if (window.toastr) toastr.info("전체 지출 기록과 로그를 초기화했습니다.");
     });
+}
+
+function getConnectionSummaryData(settings) {
+    const snap = loadLastConnectionSnapshot();
+    const liveConn = detectCurrentStConnection("", null, settings, false);
+    const isCustomPricing = settings.preset === "custom" || Boolean(findPresetByKey(settings.preset, settings)?.isCustom);
+    const tierState = getEstimateTierState(settings, isCustomPricing);
+
+    const provider = snap?.provider === "중계 · 프록시" ? "프록시" : (snap?.provider || liveConn.provider);
+    const rawRegion = tierState.isFlex
+        ? ""
+        : (settings.vertexRegionalMarkup ? "리전 +10%" : (snap?.regionLabel === "비글로벌 (+10%)" ? "리전 +10%" : (snap?.regionLabel || liveConn.regionLabel)));
+
+    let tierBadgeHtml = `<span class="gcost-conn-pill">Standard</span>`;
+    let noteText = snap ? "직전 메인 호출 기준 · 정가 적용" : "호출 대기 중 · 기본 프리셋 적용";
+    if (settings.serviceTierMode === "flex") {
+        tierBadgeHtml = `<span class="gcost-conn-pill flex">Flex -50%</span>`;
+        noteText = "Flex 50% 할인 수동 고정 (AI Studio · OpenRouter 등 · Vertex 미지원)";
+    } else if (settings.serviceTierMode === "standard") {
+        tierBadgeHtml = `<span class="gcost-conn-pill">Standard</span>`;
+        noteText = "Standard 정가 수동 고정";
+    } else if (snap?.flexStatus === "verified") {
+        tierBadgeHtml = `<span class="gcost-conn-pill flex verified">Flex ✓</span>`;
+        noteText = "서버 응답으로 Flex 50% 할인 실측 확인됨";
+    } else if (snap?.flexStatus === "requested") {
+        tierBadgeHtml = `<span class="gcost-conn-pill flex">Flex (요청)</span>`;
+        noteText = "요청 기준 50% 적용 · 중계/:floor는 콘솔 1회 확인 권장";
+    } else if (snap?.flexStatus === "rejected") {
+        tierBadgeHtml = `<span class="gcost-conn-pill warn">Flex 미적용</span>`;
+        noteText = "Flex를 요청했으나 서버가 정가(Standard)로 처리함";
+    }
+
+    const regionPillHtml = rawRegion
+        ? `<span class="gcost-conn-pill ${settings.vertexRegionalMarkup ? "region" : ""}">${escapeHtml(rawRegion)}</span>`
+        : "";
+
+    const activePresetObj = findPresetByKey(settings.preset, settings);
+    const modelLabel = snap?.modelLabel
+        || (settings.preset === "custom" ? (settings.customName?.trim() || "직접 입력") : (activePresetObj?.shortLabel || "기본"));
+    const pricingSrc = (snap?.modelKey && PRESETS[snap.modelKey])
+        ? getEffectivePresetPricing(snap.modelKey, PRESETS[snap.modelKey])
+        : settings;
+    const mult = tierState.effectiveMult;
+    const inRate = (pricingSrc.inBase ?? settings.inBase ?? 0) * mult;
+    const cacheRate = (pricingSrc.cacheBase ?? settings.cacheBase ?? 0) * mult;
+    const outRate = (pricingSrc.outBase ?? settings.outBase ?? 0) * mult;
+
+    return {
+        snap,
+        provider,
+        rawRegion,
+        modelLabel,
+        regionPillHtml,
+        tierBadgeHtml,
+        inRate,
+        cacheRate,
+        outRate,
+        noteText,
+        isWarn: (settings.serviceTierMode || "auto") === "auto" && snap?.flexStatus === "rejected",
+    };
+}
+
+function buildConnectionPopoverHtml(connData) {
+    const priceText = `${formatUsdRate(connData.inRate)} / ${formatUsdRate(connData.cacheRate)} / ${formatUsdRate(connData.outRate)}`;
+    return `
+        <div id="gcost_conn_bar" class="gcost-conn-popover gcost-hidden" role="dialog" aria-label="현재 연결 및 단가 상태">
+            <div class="gcost-conn-pop-row">
+                <span class="gcost-conn-pop-k">연결 · 모델</span>
+                <span class="gcost-conn-pop-v">${escapeHtml(connData.provider)} · ${escapeHtml(connData.modelLabel)}</span>
+            </div>
+            <div class="gcost-conn-pop-row">
+                <span class="gcost-conn-pop-k">적용 티어</span>
+                <span class="gcost-conn-pop-pills">${connData.regionPillHtml}${connData.tierBadgeHtml}</span>
+            </div>
+            <div class="gcost-conn-pop-row">
+                <span class="gcost-conn-pop-k">단가 (1M USD)</span>
+                <span class="gcost-conn-price">${priceText}</span>
+            </div>
+            <div class="gcost-conn-pop-note">${escapeHtml(connData.noteText)} · 변경은 [비용 설정] 탭</div>
+        </div>
+    `;
 }
 
 function renderCombinedModal(settings, result, defaultTab, upToIndex = null, basePromptInfo = null, cacheRateInfo = null) {
@@ -3783,7 +4594,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
 
         const compareRows = compareEntries.map(({ key, label, pricing }) => {
             const isCustomRow = key === "custom" || key.startsWith("custom_");
-            const rowMult = getRegionalMultiplier(settings, isCustomRow);
+            const rowMult = getEstimateTierState(settings, isCustomRow).effectiveMult;
             let modelUsd = 0;
             result.turnRecords.forEach(t => {
                 const { costUsd } = calcTurnCostUsd(
@@ -3832,6 +4643,17 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
             : "";
 
         const thisTurnPrefix = thisTurn?.hasMeasured ? "" : "약 ";
+        const thisThinkKrw = thisTurn?.thinkCostKrw || 0;
+        const thisThinkPct = (thisTurn && thisTurn.costKrw > 0) ? Math.min(100, Math.round((thisThinkKrw / thisTurn.costKrw) * 100)) : 0;
+        const sumThinkKrw = result.sumThinkKrw || 0;
+        const sumThinkPct = result.sumKrw > 0 ? Math.min(100, Math.round((sumThinkKrw / result.sumKrw) * 100)) : 0;
+        const chatThinkInsightHtml = (result.sumThink > 0 || (thisTurn?.thinkTokens || 0) > 0) ? `
+            <div class="gcost-insight-bar">
+                <span class="gcost-insight-label">추론(생각) 비용 비중 <strong>${sumThinkPct}%</strong></span>
+                <span class="gcost-insight-note">이번 턴 약 ${Math.round(thisThinkKrw).toLocaleString()}원(${thisThinkPct}%) · 누적 약 ${Math.round(sumThinkKrw).toLocaleString()}원</span>
+            </div>
+        ` : "";
+
         chatTabHtml = `
             <div class="gcost-summary-cards gcost-cards-3">
                 <div class="gcost-card gcost-card-highlight">
@@ -3852,6 +4674,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
             </div>
 
             ${tierWarnHtml}
+            ${chatThinkInsightHtml}
 
             <div class="gcost-meta-grid">
                 <div class="gcost-meta-item" title="${escapeHtml(basePromptInfo?.tooltip || `고정 프롬프트 ${(basePromptInfo?.tokens ?? settings.basePromptTokens).toLocaleString()}t (${basePromptInfo?.detail || "설정값"})`)}${result.contextCapped ? `\n최대 컨텍스트(${fmtK(result.maxContextLimit)}t) 상한 적용됨` : ""}">
@@ -3895,8 +4718,13 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
     const isSetTab = defaultTab === "settings";
 
     const errCount = loadErrorLogs().length;
-    const diagBtnClass = errCount > 0 ? "gcost-diag-btn has-error" : "gcost-diag-btn";
-    const diagBtnLabel = errCount > 0 ? `오류 확인 · ${errCount}` : "오류 확인";
+    const gearErrClass = errCount > 0 ? "gcost-gear-btn has-error-dot" : "gcost-gear-btn";
+    const gearTitle = errCount > 0
+        ? `확장 설정 (감지된 오류 ${errCount}건 확인)`
+        : "확장 설정 (배지 표시 · 메뉴 위치 · 오류 확인)";
+    const connData = getConnectionSummaryData(settings);
+    const connPopoverHtml = buildConnectionPopoverHtml(connData);
+    const dotClass = connData.isWarn ? "gcost-conn-dot warn" : (connData.snap ? "gcost-conn-dot live" : "gcost-conn-dot");
 
     const modalHtml = $(`
         <div class="gcost-modal-overlay">
@@ -3907,10 +4735,15 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
                         <span class="gcost-pill-tag">${rangePill}</span>
                     </div>
                     <div class="gcost-modal-header-right">
-                        <button type="button" id="gcost_open_diag_btn" class="${diagBtnClass}" title="확장 오류 상태 확인 및 제보 리포트 복사">${diagBtnLabel}</button>
-                        <button type="button" id="gcost_open_extset_btn" class="gcost-gear-btn" title="확장 설정 (배지 표시 · 추적 옵션)" aria-label="확장 설정"><i class="fa-solid fa-gear"></i></button>
+                        <button type="button" id="gcost_toggle_conn_btn" class="gcost-conn-toggle-btn" title="현재 연결 상태 및 적용 단가 확인" aria-expanded="false">
+                            <span class="${dotClass}"></span>
+                            <span class="gcost-conn-trigger-label">${escapeHtml(connData.modelLabel)}</span>
+                            <span class="gcost-conn-caret">▾</span>
+                        </button>
+                        <button type="button" id="gcost_open_extset_btn" class="${gearErrClass}" title="${escapeHtml(gearTitle)}" aria-label="확장 설정"><i class="fa-solid fa-gear"></i></button>
                         <span class="gcost-modal-close" title="닫기">✕</span>
                     </div>
+                    ${connPopoverHtml}
                 </div>
 
                 <div class="gcost-tabs">
@@ -3956,6 +4789,25 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         modalHtml.find(".gcost-cache-inner").html(buildCacheAnalysisHtml());
         syncDarkThemeInputs(modalHtml[0], getSettings().theme === "dark");
     };
+
+    const closeConnPopover = () => {
+        modalHtml.find("#gcost_conn_bar").addClass("gcost-hidden");
+        modalHtml.find("#gcost_toggle_conn_btn").removeClass("is-open").attr("aria-expanded", "false");
+    };
+
+    modalHtml.find("#gcost_toggle_conn_btn").on("click", function (e) {
+        e.stopPropagation();
+        modalHtml.children(".gcost-price-popover").removeClass("is-pinned is-visible");
+        const nextOpen = modalHtml.find("#gcost_conn_bar").hasClass("gcost-hidden");
+        modalHtml.find("#gcost_conn_bar").toggleClass("gcost-hidden", !nextOpen);
+        $(this).toggleClass("is-open", nextOpen).attr("aria-expanded", nextOpen ? "true" : "false");
+    });
+
+    modalHtml.on("click", function (e) {
+        if (!$(e.target).closest("#gcost_conn_bar, #gcost_toggle_conn_btn").length) {
+            closeConnPopover();
+        }
+    });
 
     // [v2.1.0] 크레딧 지갑 이벤트 (탭 2 드롭다운 전환, 충전, 잔액 보정, 탭 4 추가/선택/삭제)
     modalHtml.on("change", "#gcost_live_wallet_select", function () {
@@ -4285,6 +5137,10 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         }
     });
 
+    modalHtml.on("click", "#gcost_open_monthly_report_btn", () => {
+        openMonthlyReportModal();
+    });
+
     // 탭 2 최근 로그 행 터치/클릭 시 상세 토큰 내역 표시 (모바일 호버 불가 대응)
     modalHtml.on("click", ".gcost-log-row", function (e) {
         if ($(e.target).closest(".gcost-log-del-btn").length) return;
@@ -4308,11 +5164,31 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
     // 직접 입력(Custom) 프리셋 선택 시 커스텀 단가 입력 박스 토글
     modalHtml.find("#gcost_modal_vertex_regional").on("change", function () {
         const checked = $(this).is(":checked");
-        updateSettings({ vertexRegionalMarkup: checked });
+        const patch = { vertexRegionalMarkup: checked };
+        if (checked && getSettings().serviceTierMode === "flex") {
+            patch.serviceTierMode = "auto";
+        }
+        updateSettings(patch);
         if (window.toastr) {
             toastr.info(checked
                 ? "Vertex AI 비글로벌 지역(+10% 할증)을 적용했습니다."
                 : "Vertex AI 비글로벌 할증을 해제했습니다.");
+        }
+        openCostModal(upToIndex, "settings");
+    });
+
+    modalHtml.on("click", ".gcost-tier-chip", function () {
+        const nextTier = String($(this).data("tier") || "auto");
+        const patch = { serviceTierMode: nextTier };
+        if (nextTier === "flex" && getSettings().vertexRegionalMarkup) {
+            patch.vertexRegionalMarkup = false;
+        }
+        updateSettings(patch);
+        if (window.toastr) {
+            const label = nextTier === "flex"
+                ? "Flex (-50% 할인 고정)"
+                : (nextTier === "standard" ? "Standard (정가 고정)" : "자동 감지");
+            toastr.info(`서비스 티어 계산을 '${label}' 모드로 변경했습니다.`);
         }
         openCostModal(upToIndex, "settings");
     });
@@ -4620,7 +5496,7 @@ function renderAllBadges() {
 
         const turnText = formatCost(baseUsd, baseKrw, settings.displayMode);
         const totalText = formatCost(cumulativeUsd, cumulativeKrw, settings.displayMode);
-        const sig = `${settings.displayMode}|${info.modelLabel || ""}|${turnText}|${totalText}|${rerollCount}|${Math.round(turnTotalKrw)}|${info.isHighTier ? 1 : 0}|${info.isEstimated ? 1 : 0}`;
+        const sig = `${settings.displayMode}|${info.modelLabel || ""}|${turnText}|${totalText}|${rerollCount}|${Math.round(turnTotalKrw)}|${info.isHighTier ? 1 : 0}|${info.isEstimated ? 1 : 0}|${info.isFlex ? 1 : 0}`;
 
         // [최적화] 이미 동일한 내용의 배지가 붙어 있으면 DOM을 건드리지 않고 스킵 (리플로우 99% 감소)
         const existingBadge = blockEl.querySelector(":scope > .gcost-badge");
@@ -4630,6 +5506,7 @@ function renderAllBadges() {
         if (existingBadge) existingBadge.remove();
 
         const modelTag = info.modelLabel ? `<span class="gcost-model-pill">${escapeHtml(info.modelLabel)}</span>` : "";
+        const flexPill = info.isFlex ? `<span class="gcost-flex-pill">Flex</span>` : "";
         const rerollTag = rerollCount > 0
             ? `<span class="gcost-reroll-tag" title="리롤/재생성 ${rerollCount}회 추가 (이 턴 총 ${Math.round(turnTotalKrw).toLocaleString()}원)">리롤+${rerollCount} · ${Math.round(turnTotalKrw).toLocaleString()}원</span>`
             : "";
@@ -4644,7 +5521,7 @@ function renderAllBadges() {
         const safeRate = Number(info.exchangeRate) || settings.exchangeRate || 1400;
 
         const tooltipLines = [
-            `[모델] ${info.modelLabel || "기본"}`,
+            `[모델] ${info.modelLabel || "기본"}${info.isFlex ? " (Flex -50%)" : ""}`,
             `[입력] 총 ${safeTotalIn.toLocaleString()} (캐시 ${safeCacheIn.toLocaleString()} / 일반 ${safeNormalIn.toLocaleString()})`,
             `[출력] ${safeOut.toLocaleString()} (생각 ${safeThink.toLocaleString()} 포함)`,
             `[기준] ${info.isEstimated ? "추정치" : "API 실측"} | 환율 ${safeRate}원`,
@@ -4661,7 +5538,7 @@ function renderAllBadges() {
         badgeEl.setAttribute("title", tooltipLines.join("\n"));
         badgeEl.dataset.mesid = String(index);
         badgeEl.dataset.sig = sig;
-        badgeEl.innerHTML = `${modelTag}<span class="gcost-turn-cost">${estPrefix}${turnText}</span>${rerollTag}<span class="gcost-sep">·</span><span class="gcost-total-cost">누적 ${totalText}</span>${tierTag}`;
+        badgeEl.innerHTML = `${modelTag}${flexPill}<span class="gcost-turn-cost">${estPrefix}${turnText}</span>${rerollTag}<span class="gcost-sep">·</span><span class="gcost-total-cost">누적 ${totalText}</span>${tierTag}`;
 
         blockEl.appendChild(badgeEl);
         domChanged = true;
@@ -4993,6 +5870,11 @@ jQuery(async () => {
             window.__gcostEscBound = true;
             document.addEventListener("keydown", (e) => {
                 if (e.key !== "Escape") return;
+                const $rcpt = $(".gcost-receipt-overlay");
+                if ($rcpt.length) {
+                    $rcpt.remove();
+                    return;
+                }
                 const $extSet = $(".gcost-extset-overlay");
                 if ($extSet.length) {
                     $extSet.remove();
@@ -5001,6 +5883,12 @@ jQuery(async () => {
                 const $diag = $(".gcost-diag-overlay");
                 if ($diag.length) {
                     $diag.remove();
+                    return;
+                }
+                const $connPop = $("#gcost_conn_bar");
+                if ($connPop.length && !$connPop.hasClass("gcost-hidden")) {
+                    $connPop.addClass("gcost-hidden");
+                    $("#gcost_toggle_conn_btn").removeClass("is-open").attr("aria-expanded", "false");
                     return;
                 }
                 const $main = $(".gcost-modal-overlay");
@@ -5058,6 +5946,8 @@ jQuery(async () => {
             // 이전 채팅방의 대형 프롬프트 참조 즉시 해제 (메모리 누수 방지)
             lastPendingPromptMessages = null;
             lastPromptTokens = 0;
+            lastPromptPrefixHash = "";
+            lastPromptPrefixChatId = "";
             setTimeout(() => {
                 renderAllBadges();
                 injectMessageMoreButtons();
