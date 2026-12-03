@@ -3,7 +3,7 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.0.2";
+const EXT_VERSION = "3.1.0";
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
 const STATS_STORAGE_KEY = "gemini_cost_daily_stats_v2";
 const RECENT_LOGS_KEY = "gemini_cost_recent_logs_v2";
@@ -12,11 +12,13 @@ const WALLETS_STORAGE_KEY = "gemini_cost_wallets_v1";
 const SYS_SNAP_STORAGE_KEY = "gemini_cost_sys_snap_v3";
 const LAST_CONN_STORAGE_KEY = "gemini_cost_last_conn_v1";
 
-// 2026 최신 Gemini 모델별 단가 프리셋 (1M 토큰당 USD)
+// 2026 최신 Gemini 및 타사 주요 모델별 단가 프리셋 (1M 토큰당 USD)
 const PRESETS = {
     "gemini-4-carbon-std": {
         label: "Gemini 4 Carbon / Argon",
         shortLabel: "Carbon",
+        group: "gemini",
+        provider: "Gemini",
         tierThreshold: 200000,
         inBase: 4.00, cacheBase: 0.20, outBase: 20.00,
         inHigh: 4.00, cacheHigh: 0.20, outHigh: 20.00,
@@ -24,6 +26,8 @@ const PRESETS = {
     "gemini-4-hydrogen": {
         label: "Gemini 4 Hydrogen",
         shortLabel: "Hydrogen",
+        group: "gemini",
+        provider: "Gemini",
         tierThreshold: 200000,
         inBase: 1.50, cacheBase: 0.075, outBase: 7.50,
         inHigh: 1.50, cacheHigh: 0.075, outHigh: 7.50,
@@ -31,6 +35,8 @@ const PRESETS = {
     "gemini-4-neon": {
         label: "Gemini 4 Neon",
         shortLabel: "Neon",
+        group: "gemini",
+        provider: "Gemini",
         tierThreshold: 200000,
         inBase: 3.00, cacheBase: 0.15, outBase: 15.00,
         inHigh: 3.00, cacheHigh: 0.15, outHigh: 15.00,
@@ -38,6 +44,8 @@ const PRESETS = {
     "gemini-3.8-flash": {
         label: "Gemini 3.8 Flash (~12/31)",
         shortLabel: "3.8 Flash",
+        group: "gemini",
+        provider: "Gemini",
         tierThreshold: 200000,
         inBase: 0.75, cacheBase: 0.075, outBase: 3.75,
         inHigh: 0.75, cacheHigh: 0.075, outHigh: 3.75,
@@ -45,6 +53,8 @@ const PRESETS = {
     "gemini-3.5-flash-lite": {
         label: "Gemini 3.5 Flash-Lite",
         shortLabel: "3.5 Flash-Lite",
+        group: "gemini",
+        provider: "Gemini",
         tierThreshold: 200000,
         inBase: 0.30, cacheBase: 0.03, outBase: 2.50,
         inHigh: 0.30, cacheHigh: 0.03, outHigh: 2.50,
@@ -52,9 +62,102 @@ const PRESETS = {
     "gemini-3.1-pro": {
         label: "Gemini 3.1 Pro Preview (200k)",
         shortLabel: "3.1 Pro",
+        group: "gemini",
+        provider: "Gemini",
         tierThreshold: 200000,
         inBase: 2.00, cacheBase: 0.20, outBase: 12.00,
         inHigh: 4.00, cacheHigh: 0.40, outHigh: 18.00,
+    },
+    // 타사 최신 모델 8종 (기본 접힘 · 선택/감지 시 상단 자동 노출)
+    "claude-opus-5.5": {
+        label: "Claude Opus 5.5",
+        shortLabel: "Opus 5.5",
+        group: "other",
+        provider: "Claude",
+        tierThreshold: 1000000,
+        inBase: 4.00, cacheBase: 0.20, outBase: 20.00,
+        inHigh: 4.00, cacheHigh: 0.20, outHigh: 20.00,
+    },
+    "claude-sonnet-5.5": {
+        label: "Claude Sonnet 5.5",
+        shortLabel: "Sonnet 5.5",
+        group: "other",
+        provider: "Claude",
+        tierThreshold: 1000000,
+        inBase: 2.00, cacheBase: 0.10, outBase: 10.00,
+        inHigh: 2.00, cacheHigh: 0.10, outHigh: 10.00,
+    },
+    "gpt-6.2-astra": {
+        label: "GPT-6.2 Astra",
+        shortLabel: "GPT-6.2 Astra",
+        group: "other",
+        provider: "GPT",
+        tierThreshold: 1050000,
+        inBase: 8.00, cacheBase: 0.40, outBase: 40.00,
+        inHigh: 8.00, cacheHigh: 0.40, outHigh: 40.00,
+    },
+    "gpt-6.2-sol": {
+        label: "GPT-6.2 / 6.1 Sol",
+        shortLabel: "GPT-6.2 Sol",
+        group: "other",
+        provider: "GPT",
+        tierThreshold: 1050000,
+        inBase: 2.00, cacheBase: 0.10, outBase: 10.00,
+        inHigh: 2.00, cacheHigh: 0.10, outHigh: 10.00,
+    },
+    "deepseek-v4-pro": {
+        label: "DeepSeek-V4-Pro (피크)",
+        shortLabel: "DS-V4-Pro",
+        group: "other",
+        provider: "DeepSeek",
+        tierThreshold: 200000,
+        inBase: 1.32, cacheBase: 0.044, outBase: 3.96,
+        inHigh: 1.32, cacheHigh: 0.044, outHigh: 3.96,
+    },
+    "deepseek-v4.1-flash": {
+        label: "DeepSeek-V4.1-Flash (피크)",
+        shortLabel: "DS-V4.1-Flash",
+        group: "other",
+        provider: "DeepSeek",
+        tierThreshold: 200000,
+        inBase: 0.30, cacheBase: 0.006, outBase: 1.20,
+        inHigh: 0.30, cacheHigh: 0.006, outHigh: 1.20,
+    },
+    "glm-5.4": {
+        label: "GLM-5.4 / 5.3 / 5.2",
+        shortLabel: "GLM-5.4",
+        group: "other",
+        provider: "GLM",
+        tierThreshold: 200000,
+        inBase: 1.40, cacheBase: 0.26, outBase: 4.40,
+        inHigh: 1.40, cacheHigh: 0.26, outHigh: 4.40,
+    },
+    "glm-5.3-flash": {
+        label: "GLM-5.3-Flash",
+        shortLabel: "GLM-5.3-Flash",
+        group: "other",
+        provider: "GLM",
+        tierThreshold: 200000,
+        inBase: 0.15, cacheBase: 0.03, outBase: 0.50,
+        inHigh: 0.15, cacheHigh: 0.03, outHigh: 0.50,
+    },
+    "gemma-ais": {
+        label: "Gemma 4 / 3 (AI Studio · 로컬 무료)",
+        shortLabel: "Gemma (무료)",
+        group: "other",
+        provider: "Gemma",
+        tierThreshold: 200000,
+        inBase: 0.00, cacheBase: 0.00, outBase: 0.00,
+        inHigh: 0.00, cacheHigh: 0.00, outHigh: 0.00,
+    },
+    "gemma-paid": {
+        label: "Gemma 4 31B (유료 · 클라우드 참고)",
+        shortLabel: "Gemma (유료)",
+        group: "other",
+        provider: "Gemma",
+        tierThreshold: 200000,
+        inBase: 0.20, cacheBase: 0.05, outBase: 0.40,
+        inHigh: 0.20, cacheHigh: 0.05, outHigh: 0.40,
     },
 };
 
@@ -66,6 +169,7 @@ const DEFAULT_SETTINGS = {
     notifyCacheMiss: false,
     vertexRegionalMarkup: false,
     serviceTierMode: "auto",
+    proxyRateMultiplier: 1,
     interceptFetch: true,
     autoModelPricing: true,
     preset: "gemini-4-carbon-std",
@@ -465,14 +569,14 @@ function getActiveConnectionProfileName() {
  * SillyTavern 다중 API 키 관리에서 현재 활성화된 '키 이름(label)' 목록만 안전하게 조회
  * (API 키 원문은 단 한 글자도 읽거나 저장하지 않음)
  */
-function getActiveSecretLabels() {
+function getActiveSecretLabels(preferredSource = "") {
     const labels = [];
     try {
         const state = cachedSecretState;
         if (!state || typeof state !== "object") return labels;
 
         const ctx = window.SillyTavern?.getContext?.() || {};
-        const source = String(ctx.chatCompletionSettings?.chat_completion_source || "").toLowerCase();
+        const source = String(preferredSource || ctx.chatCompletionSettings?.chat_completion_source || "").toLowerCase();
         const sourceToSecretKey = {
             vertexai: "api_key_vertexai",
             makersuite: "api_key_makersuite",
@@ -542,19 +646,20 @@ function findDuplicateWalletKeys(walletsData, matchNames, excludeWalletId = "") 
  * 2순위: 현재 SillyTavern 연결 프로필 이름 매칭
  * 3순위: 사용자가 선택한 기본 활성 지갑
  */
-function resolveTargetWalletWithReason(walletsData) {
+function resolveTargetWalletWithReason(walletsData, preferredSource = "") {
     const items = Array.isArray(walletsData?.items) ? walletsData.items : [];
     if (items.length === 0 || walletsData?.paused) return { wallet: null, matchedBy: "", matchedName: "" };
 
-    // 1. 현재 활성 API 키 이름(label) 매칭 (키 원문 미접근)
-    const activeLabels = getActiveSecretLabels();
+    // 1. 현재 호출된 제공사(preferredSource)의 활성 API 키 이름(label) 최우선 매칭 (지갑 등록 순서 무관)
+    const activeLabels = getActiveSecretLabels(preferredSource);
     if (activeLabels.length > 0) {
-        const labelMap = new Map(activeLabels.map(l => [l.toLowerCase(), l]));
-        for (const w of items) {
-            const names = parseWalletMatchNames(w.profileName);
-            for (const n of names) {
-                const hit = labelMap.get(n.toLowerCase());
-                if (hit) return { wallet: w, matchedBy: "keyLabel", matchedName: hit };
+        for (const lbl of activeLabels) {
+            const lblLower = lbl.toLowerCase();
+            for (const w of items) {
+                const names = parseWalletMatchNames(w.profileName);
+                if (names.some(n => n.toLowerCase() === lblLower)) {
+                    return { wallet: w, matchedBy: "keyLabel", matchedName: lbl };
+                }
             }
         }
     }
@@ -579,8 +684,8 @@ function resolveTargetWalletWithReason(walletsData) {
     return { wallet: null, matchedBy: "", matchedName: "" };
 }
 
-function resolveTargetWallet(walletsData) {
-    return resolveTargetWalletWithReason(walletsData).wallet;
+function resolveTargetWallet(walletsData, preferredSource = "") {
+    return resolveTargetWalletWithReason(walletsData, preferredSource).wallet;
 }
 
 function formatWalletAmount(amount, currency) {
@@ -624,13 +729,48 @@ function checkWalletAlert(wallet) {
     }
 }
 
-function deductFromWallet(costUsd, costKrw) {
+function resolveWalletProviderLabel(wallet) {
+    if (!wallet) return "";
+    if (wallet.customProvider && String(wallet.customProvider).trim()) {
+        return String(wallet.customProvider).trim();
+    }
+    if (wallet.lastProvider && String(wallet.lastProvider).trim()) {
+        return String(wallet.lastProvider).trim();
+    }
+    try {
+        const names = parseWalletMatchNames(wallet.profileName).map(n => n.toLowerCase());
+        if (names.length > 0 && cachedSecretState && typeof cachedSecretState === "object") {
+            const bucketLabels = {
+                api_key_vertexai: "Vertex AI",
+                api_key_makersuite: "AI Studio",
+                api_key_openrouter: "OpenRouter",
+                api_key_deepseek: "DeepSeek",
+                api_key_claude: "Anthropic",
+                api_key_openai: "OpenAI",
+                api_key_xai: "xAI",
+            };
+            for (const [sKey, provLabel] of Object.entries(bucketLabels)) {
+                const arr = cachedSecretState[sKey];
+                if (!Array.isArray(arr)) continue;
+                if (arr.some(e => e && typeof e.label === "string" && names.includes(e.label.trim().toLowerCase()))) {
+                    return provLabel;
+                }
+            }
+        }
+    } catch { /* ignore */ }
+    return "";
+}
+
+function deductFromWallet(costUsd, costKrw, preferredSource = "", providerLabel = "") {
     const wallets = loadWallets();
-    const target = resolveTargetWallet(wallets);
+    const target = resolveTargetWallet(wallets, preferredSource);
     if (!target) return { walletId: "", walletDeducted: 0 };
 
     const deduct = target.currency === "KRW" ? (Number(costKrw) || 0) : (Number(costUsd) || 0);
     target.balance = (Number(target.balance) || 0) - deduct;
+    if (providerLabel && providerLabel !== "기본 연결") {
+        target.lastProvider = providerLabel;
+    }
     target.updatedAt = Date.now();
     saveWallets(wallets);
     checkWalletAlert(target);
@@ -806,8 +946,18 @@ function getMinCacheTokens(modelHint = "") {
     return 4096;
 }
 
-function getRegionalMultiplier(settings, isCustomPricing = false) {
-    return (settings?.vertexRegionalMarkup && !isCustomPricing) ? 1.1 : 1;
+function isGeminiPresetKey(key) {
+    return Boolean(key && PRESETS[key] && PRESETS[key].group === "gemini");
+}
+
+function getProxyMultiplier(settings) {
+    const raw = Number(settings?.proxyRateMultiplier);
+    if (!Number.isFinite(raw) || raw <= 0) return 1;
+    return Math.min(10, Math.max(0.05, Math.round(raw * 1000) / 1000));
+}
+
+function getRegionalMultiplier(settings, isCustomPricing = false, isGeminiModel = true) {
+    return (settings?.vertexRegionalMarkup && !isCustomPricing && isGeminiModel) ? 1.1 : 1;
 }
 
 function hashShortText(str) {
@@ -901,31 +1051,51 @@ function extractTierFromPayload(data) {
     return { tier: "", hasTrafficType: false };
 }
 
-function detectCurrentStConnection(url = "", reqBody = null, settings = null, hasTrafficType = false) {
+function detectCurrentStConnection(url = "", reqBody = null, settings = null, hasTrafficType = false, hasCopilotUsage = false) {
     const s = settings || getSettings();
+    const uLower = String(url || "").toLowerCase();
+    const isDirectExternalUrl = /^https?:\/\//i.test(uLower) && !uLower.includes("/api/backends/");
     let source = "";
     let customUrl = "";
     let vertexRegion = "";
     try {
         const ctx = window.SillyTavern?.getContext?.() || {};
         const oai = ctx.chatCompletionSettings || {};
-        source = String(reqBody?.chat_completion_source || oai.chat_completion_source || "").toLowerCase();
-        customUrl = String(reqBody?.custom_url || oai.custom_url || url || "").toLowerCase();
+        source = String(reqBody?.chat_completion_source || (isDirectExternalUrl ? "" : oai.chat_completion_source) || "").toLowerCase();
+        customUrl = String(reqBody?.custom_url || (isDirectExternalUrl ? url : oai.custom_url) || url || "").toLowerCase();
         vertexRegion = String(oai.vertexai_region || "").trim();
     } catch { /* ignore */ }
 
-    const uLower = String(url || "").toLowerCase();
     const combinedUrl = `${customUrl} ${uLower}`;
 
     let provider = "기본 연결";
     let isVertex = false;
+    let isAiStudio = false;
+    let isOllama = false;
+    let isOpenRouter = false;
+    let isCopilot = false;
     if (source === "vertexai" || combinedUrl.includes("aiplatform.googleapis.com")) {
         provider = source === "custom" ? "Vertex (직결)" : "Vertex AI";
         isVertex = true;
     } else if (source === "makersuite" || combinedUrl.includes("generativelanguage.googleapis.com")) {
         provider = source === "custom" ? "AI Studio (직결)" : "AI Studio";
+        isAiStudio = true;
     } else if (source === "openrouter" || combinedUrl.includes("openrouter.ai")) {
         provider = "OpenRouter";
+        isOpenRouter = true;
+    } else if (hasCopilotUsage || source.includes("copilot") || combinedUrl.includes("githubcopilot") || combinedUrl.includes("copilot")) {
+        provider = "Copilot";
+        isCopilot = true;
+    } else if (source.includes("ollama") || combinedUrl.includes("ollama")) {
+        const isCloudOllama = combinedUrl.includes("ollama.com");
+        provider = isCloudOllama ? "Ollama Cloud" : "Ollama (로컬)";
+        isOllama = !isCloudOllama;
+    } else if (source === "deepseek" || combinedUrl.includes("api.deepseek.com")) {
+        provider = "DeepSeek";
+    } else if (source === "claude" || combinedUrl.includes("api.anthropic.com")) {
+        provider = "Anthropic";
+    } else if (source === "openai" || combinedUrl.includes("api.openai.com")) {
+        provider = "OpenAI";
     } else if (source === "custom") {
         if (hasTrafficType) {
             provider = "Vertex (중계)";
@@ -944,48 +1114,65 @@ function detectCurrentStConnection(url = "", reqBody = null, settings = null, ha
         regionLabel = vertexRegion && vertexRegion.toLowerCase() !== "global" ? vertexRegion : "글로벌";
     }
 
-    return { provider, regionLabel, isVertex };
+    let reqSource = source;
+    if (!reqSource) {
+        if (isVertex) reqSource = "vertexai";
+        else if (isAiStudio) reqSource = "makersuite";
+        else if (isOpenRouter) reqSource = "openrouter";
+        else if (combinedUrl.includes("api.deepseek.com")) reqSource = "deepseek";
+        else if (combinedUrl.includes("api.anthropic.com")) reqSource = "claude";
+        else if (combinedUrl.includes("api.openai.com")) reqSource = "openai";
+        else if (isCopilot) reqSource = "custom";
+    }
+
+    return { provider, regionLabel, reqSource, isVertex, isAiStudio, isOllama, isOpenRouter, isCopilot };
 }
 
-function resolveTierPricingDecision(settings, requestedFlex, responseTier, isCustomPricing = false, isVertex = false) {
+function resolveTierPricingDecision(settings, requestedFlex, responseTier, isCustomPricing = false, isVertex = false, isGeminiModel = true) {
     const mode = settings?.serviceTierMode || "auto";
     let isFlex = false;
     let flexStatus = "";
-    if (mode === "flex") {
-        isFlex = true;
-        flexStatus = responseTier === "flex" ? "verified" : "manual";
-    } else if (mode === "standard") {
-        isFlex = false;
-        flexStatus = "";
-    } else {
-        if (responseTier === "flex") {
+    if (isGeminiModel) {
+        if (mode === "flex") {
             isFlex = true;
-            flexStatus = "verified";
-        } else if (responseTier || isVertex) {
+            flexStatus = responseTier === "flex" ? "verified" : "manual";
+        } else if (mode === "standard") {
             isFlex = false;
-            flexStatus = requestedFlex ? "rejected" : "";
-        } else if (requestedFlex) {
-            isFlex = true;
-            flexStatus = "requested";
+            flexStatus = "";
+        } else {
+            if (responseTier === "flex") {
+                isFlex = true;
+                flexStatus = "verified";
+            } else if (responseTier || isVertex) {
+                isFlex = false;
+                flexStatus = requestedFlex ? "rejected" : "";
+            } else if (requestedFlex) {
+                isFlex = true;
+                flexStatus = "requested";
+            }
         }
     }
-    const regionalMult = isFlex ? 1 : getRegionalMultiplier(settings, isCustomPricing);
+    const regionalMult = isFlex ? 1 : getRegionalMultiplier(settings, isCustomPricing, isGeminiModel);
     const tierMult = isFlex ? 0.5 : 1;
-    return { isFlex, flexStatus, tierMult, regionalMult, effectiveMult: regionalMult * tierMult };
+    const proxyMult = getProxyMultiplier(settings);
+    return { isFlex, flexStatus, tierMult, regionalMult, proxyMult, effectiveMult: regionalMult * tierMult * proxyMult };
 }
 
-function getEstimateTierState(settings, isCustomPricing = false) {
+function getEstimateTierState(settings, isCustomPricing = false, isGeminiModel = true) {
     const mode = settings?.serviceTierMode || "auto";
     let isFlex = false;
-    if (mode === "flex") {
-        isFlex = true;
-    } else if (mode === "auto") {
-        const snap = loadLastConnectionSnapshot();
-        if (snap && snap.isFlex === true) isFlex = true;
+    if (isGeminiModel) {
+        if (mode === "flex") {
+            isFlex = true;
+        } else if (mode === "auto") {
+            const snap = loadLastConnectionSnapshot();
+            if (snap && snap.isFlex === true) isFlex = true;
+        }
     }
-    const regionalMult = isFlex ? 1 : getRegionalMultiplier(settings, isCustomPricing);
+    const regionalMult = isFlex ? 1 : getRegionalMultiplier(settings, isCustomPricing, isGeminiModel);
     const tierMult = isFlex ? 0.5 : 1;
-    return { isFlex, regionalMult, tierMult, effectiveMult: regionalMult * tierMult };
+    const proxyMult = getProxyMultiplier(settings);
+    return { isFlex, regionalMult, tierMult, proxyMult, effectiveMult: regionalMult * tierMult * proxyMult };
 }
 
 /**
@@ -1100,30 +1287,97 @@ function updateSettings(partial) {
 /**
  * 요청/응답의 모델 문자열로부터 자동으로 단가 프리셋 매칭
  */
-function resolveModelPricing(modelName, settings) {
+function resolveModelPricing(modelName, settings, connInfo = null) {
     const raw = String(modelName || "").trim();
     const lower = raw.toLowerCase();
 
     if (settings.autoModelPricing && lower) {
+        // 1순위: 사용자가 커스텀 프리셋에 지정한 자동 인식 키워드 매칭
+        const customs = Array.isArray(settings.customPresets) ? settings.customPresets : [];
+        for (const c of customs) {
+            if (!c || !c.keywords) continue;
+            const kws = String(c.keywords).split(",").map(k => k.trim().toLowerCase()).filter(Boolean);
+            if (kws.some(kw => lower.includes(kw))) {
+                return {
+                    key: c.id,
+                    shortLabel: c.label,
+                    pricing: {
+                        tierThreshold: c.tierThreshold ?? 200000,
+                        inBase: c.inBase, cacheBase: c.cacheBase, outBase: c.outBase,
+                        inHigh: c.inHigh ?? c.inBase, cacheHigh: c.cacheHigh ?? c.cacheBase, outHigh: c.outHigh ?? c.outBase,
+                    },
+                    matched: true,
+                    isCustom: true,
+                    isGemini: false,
+                };
+            }
+        }
+
+        // 2순위: 내장 Gemini 6종 (타사 브랜드명 포함 시 Gemini 3.5/3.8 오매칭 방지)
+        const isOtherVendorBrand = lower.includes("claude") || lower.includes("gpt") || lower.includes("deepseek") || lower.includes("glm") || lower.includes("gemma");
         if (lower.includes("carbon") || lower.includes("argon")) {
             const key = "gemini-4-carbon-std";
             const eff = getEffectivePresetPricing(key, PRESETS[key]);
-            return { key, shortLabel: eff.shortLabel, pricing: eff, matched: true };
+            return { key, shortLabel: eff.shortLabel, pricing: eff, matched: true, isGemini: true };
         }
         if (lower.includes("hydrogen")) {
-            return { key: "gemini-4-hydrogen", shortLabel: PRESETS["gemini-4-hydrogen"].shortLabel, pricing: PRESETS["gemini-4-hydrogen"], matched: true };
+            return { key: "gemini-4-hydrogen", shortLabel: PRESETS["gemini-4-hydrogen"].shortLabel, pricing: PRESETS["gemini-4-hydrogen"], matched: true, isGemini: true };
         }
         if (lower.includes("neon")) {
-            return { key: "gemini-4-neon", shortLabel: PRESETS["gemini-4-neon"].shortLabel, pricing: PRESETS["gemini-4-neon"], matched: true };
+            return { key: "gemini-4-neon", shortLabel: PRESETS["gemini-4-neon"].shortLabel, pricing: PRESETS["gemini-4-neon"], matched: true, isGemini: true };
         }
-        if (lower.includes("3.8") || lower.includes("3-8")) {
-            return { key: "gemini-3.8-flash", shortLabel: PRESETS["gemini-3.8-flash"].shortLabel, pricing: PRESETS["gemini-3.8-flash"], matched: true };
+        if (!isOtherVendorBrand && (lower.includes("3.8") || lower.includes("3-8"))) {
+            return { key: "gemini-3.8-flash", shortLabel: PRESETS["gemini-3.8-flash"].shortLabel, pricing: PRESETS["gemini-3.8-flash"], matched: true, isGemini: true };
         }
-        if (lower.includes("flash-lite") || lower.includes("flash_lite") || lower.includes("3.5")) {
-            return { key: "gemini-3.5-flash-lite", shortLabel: PRESETS["gemini-3.5-flash-lite"].shortLabel, pricing: PRESETS["gemini-3.5-flash-lite"], matched: true };
+        if (!isOtherVendorBrand && (lower.includes("flash-lite") || lower.includes("flash_lite") || lower.includes("3.5"))) {
+            return { key: "gemini-3.5-flash-lite", shortLabel: PRESETS["gemini-3.5-flash-lite"].shortLabel, pricing: PRESETS["gemini-3.5-flash-lite"], matched: true, isGemini: true };
         }
-        if (lower.includes("3.1-pro") || lower.includes("3.1_pro")) {
-            return { key: "gemini-3.1-pro", shortLabel: PRESETS["gemini-3.1-pro"].shortLabel, pricing: PRESETS["gemini-3.1-pro"], matched: true };
+        if (!isOtherVendorBrand && (lower.includes("3.1-pro") || lower.includes("3.1_pro"))) {
+            return { key: "gemini-3.1-pro", shortLabel: PRESETS["gemini-3.1-pro"].shortLabel, pricing: PRESETS["gemini-3.1-pro"], matched: true, isGemini: true };
+        }
+
+        // 3순위: 내장 타사 최신 모델 10종 (Claude · GPT · DeepSeek · GLM · Gemma)
+        if (lower.includes("opus") && (lower.includes("claude") || lower.includes("5.5") || lower.includes("5-5"))) {
+            const p = PRESETS["claude-opus-5.5"];
+            return { key: "claude-opus-5.5", shortLabel: p.shortLabel, pricing: p, matched: true, isGemini: false };
+        }
+        if (lower.includes("sonnet") && (lower.includes("claude") || lower.includes("5.5") || lower.includes("5-5"))) {
+            const p = PRESETS["claude-sonnet-5.5"];
+            return { key: "claude-sonnet-5.5", shortLabel: p.shortLabel, pricing: p, matched: true, isGemini: false };
+        }
+        if (lower.includes("astra") && (lower.includes("gpt") || lower.includes("6.2") || lower.includes("6-2") || lower.includes("6"))) {
+            const p = PRESETS["gpt-6.2-astra"];
+            return { key: "gpt-6.2-astra", shortLabel: p.shortLabel, pricing: p, matched: true, isGemini: false };
+        }
+        if (/\bsol\b|[-_.]sol\b|6[.-][12][-_.]?sol/.test(lower) && (lower.includes("gpt") || lower.includes("6.2") || lower.includes("6.1") || lower.includes("6-2") || lower.includes("6-1"))) {
+            const p = PRESETS["gpt-6.2-sol"];
+            return { key: "gpt-6.2-sol", shortLabel: p.shortLabel, pricing: p, matched: true, isGemini: false };
+        }
+        if (lower.includes("deepseek")) {
+            if (lower.includes("flash") || lower.includes("v4-f") || lower.includes("v4.1") || lower.includes("v4-1")) {
+                const p = PRESETS["deepseek-v4.1-flash"];
+                return { key: "deepseek-v4.1-flash", shortLabel: p.shortLabel, pricing: p, matched: true, isGemini: false };
+            }
+            if (lower.includes("v4") || lower.includes("pro") || lower.includes("reasoner")) {
+                const p = PRESETS["deepseek-v4-pro"];
+                return { key: "deepseek-v4-pro", shortLabel: p.shortLabel, pricing: p, matched: true, isGemini: false };
+            }
+        }
+        if (lower.includes("glm")) {
+            if (lower.includes("flash")) {
+                const p = PRESETS["glm-5.3-flash"];
+                return { key: "glm-5.3-flash", shortLabel: p.shortLabel, pricing: p, matched: true, isGemini: false };
+            }
+            if (lower.includes("5.4") || lower.includes("5-4") || lower.includes("5.3") || lower.includes("5-3") || lower.includes("5.2") || lower.includes("5-2")) {
+                const p = PRESETS["glm-5.4"];
+                return { key: "glm-5.4", shortLabel: p.shortLabel, pricing: p, matched: true, isGemini: false };
+            }
+        }
+        if (lower.includes("gemma")) {
+            const isFreeGemma = Boolean(connInfo?.isAiStudio) || Boolean(connInfo?.isOllama) || lower.includes(":free");
+            const gKey = isFreeGemma ? "gemma-ais" : "gemma-paid";
+            const p = PRESETS[gKey];
+            return { key: gKey, shortLabel: p.shortLabel, pricing: p, matched: true, isGemini: false };
         }
     }
 
@@ -1136,12 +1390,15 @@ function resolveModelPricing(modelName, settings) {
         shortLabel: fallbackLabel.length > 22 ? fallbackLabel.slice(0, 22) + "…" : fallbackLabel,
         pricing: settings,
         matched: false,
+        isCustom: settings.preset === "custom" || Boolean(activePresetObj?.isCustom),
+        isGemini: isGeminiPresetKey(settings.preset),
     };
 }
 
-function calcTurnCostUsd(normalInput, cacheTokens, outTokens, thinkTokens, totalInput, pricing, multiplier = 1) {
+function calcTurnCostUsd(normalInput, cacheTokens, outTokens, thinkTokens, totalInput, pricing, multiplier = 1, cacheWriteTokens = 0) {
     const safeNorm = Number(normalInput) || 0;
     const safeCache = Number(cacheTokens) || 0;
+    const safeCacheWrite = Number(cacheWriteTokens) || 0;
     const safeOut = Number(outTokens) || 0;
     const safeThink = Number(thinkTokens) || 0;
     const safeTot = Number(totalInput) || 0;
@@ -1152,7 +1409,8 @@ function calcTurnCostUsd(normalInput, cacheTokens, outTokens, thinkTokens, total
     const pOut = (isHighTier ? (pricing?.outHigh ?? pricing?.outBase ?? 0) : (pricing?.outBase ?? 0)) * safeMult;
 
     const thinkCostUsd = (safeThink * pOut) / 1_000_000;
-    const costUsd = ((safeNorm * pIn) + (safeCache * pCache) + ((safeOut + safeThink) * pOut)) / 1_000_000;
+    // 캐시 쓰기(Claude 5.5 · GPT-6 등)는 기본 입력 단가의 1.25배 (캐시 쓰기 토큰이 0이면 기존과 완전히 동일)
+    const costUsd = ((safeNorm * pIn) + (safeCache * pCache) + (safeCacheWrite * pIn * 1.25) + ((safeOut + safeThink) * pOut)) / 1_000_000;
     return { costUsd, thinkCostUsd, isHighTier };
 }
 
@@ -1167,7 +1425,7 @@ function getCurrentChatId() {
     return "";
 }
 
-function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, costUsd, costKrw, thinkCostUsd = 0, thinkCostKrw = 0, savedUsd = 0, savedKrw = 0, normalInput, cacheTokens, outTokens, thinkTokens, isEstimated, exchangeRate, isFlex = false, flexStatus = "", prefixHash = "" }) {
+function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, costUsd, costKrw, thinkCostUsd = 0, thinkCostKrw = 0, savedUsd = 0, savedKrw = 0, normalInput, cacheTokens, cacheWriteTokens = 0, outTokens, thinkTokens, isEstimated, costSource = "", reqSource = "", providerLabel = "", exchangeRate, isFlex = false, flexStatus = "", prefixHash = "" }) {
     const stats = loadDailyStats();
     const today = getTodayKey();
 
@@ -1212,8 +1470,8 @@ function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, c
 
     saveDailyStats(stats);
 
-    // 크레딧 지갑 자동 차감 (활성 지갑 또는 ST 연결 프로필 매칭 지갑)
-    const { walletId, walletDeducted } = deductFromWallet(costUsd, costKrw);
+    // 크레딧 지갑 자동 차감 (호출된 제공사 키 이름 최우선 매칭 → 프로필 → 활성 지갑)
+    const { walletId, walletDeducted } = deductFromWallet(costUsd, costKrw, reqSource, providerLabel);
 
     const logs = loadRecentLogs();
     logs.unshift({
@@ -1236,11 +1494,13 @@ function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, c
         walletId,
         walletDeducted,
         exchangeRate: exchangeRate || getSettings().exchangeRate,
-        totalInput: normalInput + cacheTokens,
+        totalInput: normalInput + cacheTokens + (cacheWriteTokens || 0),
         cacheTokens,
+        cacheWriteTokens: cacheWriteTokens || 0,
         outTokens,
         thinkTokens,
         isEstimated,
+        costSource: costSource || "",
         isFlex: Boolean(isFlex),
         flexStatus: flexStatus || "",
         prefixHash: prefixHash || "",
@@ -1253,7 +1513,7 @@ function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, c
     // [v2.3.0] 캐시 풀 미스(0%) 실시간 알림 (사용자가 ⚙ 확장 설정에서 켠 경우에만)
     try {
         const curS = getSettings();
-        const totalIn = (normalInput || 0) + (cacheTokens || 0);
+        const totalIn = (normalInput || 0) + (cacheTokens || 0) + (cacheWriteTokens || 0);
         const minTok = getMinCacheTokens(modelLabel || modelKey || "");
         if (curS.notifyCacheMiss && window.toastr && category === "main" && isEstimated === false && totalIn >= minTok && (cacheTokens || 0) === 0) {
             toastr.warning(
@@ -1777,12 +2037,29 @@ function extractUsageFromPayload(data) {
     const u = data.usageMetadata || data.usage || data.message?.usage || data.response?.usageMetadata || data.response?.usage;
     if (!u) return null;
 
-    const totalInput = u.promptTokenCount ?? u.prompt_tokens ?? u.input_tokens ?? 0;
-    const cacheTokens = u.cachedContentTokenCount
+    const cacheTokens = Number(
+        u.cachedContentTokenCount
         ?? u.prompt_tokens_details?.cached_tokens
+        ?? u.input_tokens_details?.cached_tokens
         ?? u.cached_tokens
         ?? u.cache_read_input_tokens
-        ?? 0;
+        ?? 0
+    ) || 0;
+
+    const cacheWriteTokens = Number(
+        u.cache_creation_input_tokens
+        ?? u.input_tokens_details?.cache_write_tokens
+        ?? u.prompt_tokens_details?.cache_write_tokens
+        ?? 0
+    ) || 0;
+
+    // Anthropic 네이티브 포맷은 input_tokens에 캐시 읽기/쓰기가 포함되지 않고 별도 분리됨
+    const isAnthropicNative = (u.cache_creation_input_tokens !== undefined || u.cache_read_input_tokens !== undefined)
+        && u.prompt_tokens === undefined
+        && u.promptTokenCount === undefined;
+    const totalInput = isAnthropicNative
+        ? ((Number(u.input_tokens) || 0) + cacheTokens + cacheWriteTokens)
+        : (Number(u.promptTokenCount ?? u.prompt_tokens ?? u.input_tokens ?? 0) || 0);
 
     let outTokens = 0;
     let thinkTokens = 0;
@@ -1792,11 +2069,12 @@ function extractUsageFromPayload(data) {
         outTokens = Number(u.candidatesTokenCount) || 0;
         thinkTokens = Number(u.thoughtsTokenCount) || 0;
     } else {
-        // OpenAI / OpenRouter / Responses API 호환 포맷
+        // OpenAI / OpenRouter / Anthropic / Responses API 호환 포맷
         const rawOut = Number(u.completion_tokens ?? u.output_tokens ?? 0) || 0;
         const rawThink = Number(
             u.completion_tokens_details?.reasoning_tokens
             ?? u.output_tokens_details?.reasoning_tokens
+            ?? u.reasoning_tokens
             ?? u.thoughtsTokenCount
             ?? 0
         ) || 0;
@@ -1814,8 +2092,69 @@ function extractUsageFromPayload(data) {
         }
     }
 
-    if (totalInput === 0 && outTokens === 0 && thinkTokens === 0) return null;
-    return { totalInput, cacheTokens, outTokens, thinkTokens };
+    // OpenRouter 실측 청구 달러(usage.cost / BYOK upstream_inference_cost) 및 GitHub Copilot 실측(copilot_usage) 추출
+    // - BYOK는 플랫폼 수수료(u.cost)와 실제 추론비(upstream_inference_cost)가 분리되므로 우선 합산
+    // - :free 무료 모델은 u.cost === 0(비-BYOK)으로 내려오므로 정확히 0원 처리
+    // - Copilot은 1 AIU = $0.01 (1 USD = 1e11 nano-AIU) 기준으로 total_nano_aiu 또는 token_details 합산
+    const hasCostField = u.cost !== undefined && u.cost !== null;
+    const rawCost = hasCostField ? Number(u.cost) : NaN;
+    const rawUpstreamCost = Number(u.cost_details?.upstream_inference_cost);
+    let exactCostUsd = null;
+    let exactCostSource = "";
+    if (u.is_byok && Number.isFinite(rawUpstreamCost) && rawUpstreamCost > 0) {
+        exactCostUsd = rawUpstreamCost + (Number.isFinite(rawCost) && rawCost > 0 ? rawCost : 0);
+        exactCostSource = "openrouter";
+    } else if (Number.isFinite(rawCost) && rawCost > 0) {
+        exactCostUsd = rawCost;
+        exactCostSource = "openrouter";
+    } else if (hasCostField && rawCost === 0 && !u.is_byok) {
+        exactCostUsd = 0;
+        exactCostSource = "openrouter";
+    }
+
+    const copilotUsage = data.copilot_usage || data.response?.copilot_usage || null;
+    let extraCacheWrite = cacheWriteTokens;
+    if (copilotUsage && typeof copilotUsage === "object") {
+        if (Array.isArray(copilotUsage.token_details) && extraCacheWrite === 0) {
+            const cwItem = copilotUsage.token_details.find(d => d && d.token_type === "cache_write");
+            if (cwItem) extraCacheWrite = Number(cwItem.token_count) || 0;
+        }
+        if (exactCostUsd === null) {
+            const nanoAiu = Number(copilotUsage.total_nano_aiu);
+            if (copilotUsage.total_nano_aiu !== undefined && copilotUsage.total_nano_aiu !== null && Number.isFinite(nanoAiu) && nanoAiu >= 0) {
+                exactCostUsd = nanoAiu / 1e11;
+                exactCostSource = "copilot";
+            } else if (Array.isArray(copilotUsage.token_details) && copilotUsage.token_details.length > 0) {
+                let sumUsd = 0;
+                let hasValid = false;
+                for (const d of copilotUsage.token_details) {
+                    const tc = Number(d?.token_count) || 0;
+                    const bs = Number(d?.batch_size) || 1_000_000;
+                    const cpb = Number(d?.cost_per_batch);
+                    if (Number.isFinite(cpb) && bs > 0) {
+                        sumUsd += (tc / bs) * (cpb / 1e11);
+                        hasValid = true;
+                    }
+                }
+                if (hasValid) {
+                    exactCostUsd = sumUsd;
+                    exactCostSource = "copilot";
+                }
+            }
+        }
+    }
+
+    if (totalInput === 0 && outTokens === 0 && thinkTokens === 0 && exactCostUsd === null) return null;
+    return {
+        totalInput,
+        cacheTokens,
+        cacheWriteTokens: extraCacheWrite,
+        outTokens,
+        thinkTokens,
+        exactCostUsd,
+        exactCostSource,
+        isCopilotUsage: Boolean(copilotUsage),
+    };
 }
 
 /**
@@ -1992,21 +2331,26 @@ function installFetchInterceptor() {
                 }
 
                 const curSettings = getSettings();
-                const resolved = resolveModelPricing(respModel, curSettings);
+                const connInfo = detectCurrentStConnection(url, reqBody, curSettings, hasTrafficType, Boolean(usage?.isCopilotUsage));
+                const resolved = resolveModelPricing(respModel, curSettings, connInfo);
 
                 let totalInput = 0;
                 let cacheTokens = 0;
+                let cacheWriteTokens = 0;
                 let normalInput = 0;
                 let outTokens = 0;
                 let thinkTokens = 0;
                 let isEstimated = true;
+                let exactCostUsd = null;
 
                 if (curSettings.autoCache && usage) {
                     totalInput = usage.totalInput;
                     cacheTokens = usage.cacheTokens;
-                    normalInput = Math.max(0, totalInput - cacheTokens);
+                    cacheWriteTokens = usage.cacheWriteTokens || 0;
+                    normalInput = Math.max(0, totalInput - cacheTokens - cacheWriteTokens);
                     outTokens = usage.outTokens;
                     thinkTokens = usage.thinkTokens;
+                    exactCostUsd = usage.exactCostUsd ?? null;
                     isEstimated = false;
                 } else {
                     // API가 usage 실측도 안 주고 출력·생각 텍스트도 0글자면 스트림 내부 429/연결 실패로 판단해 0원(무시) 처리
@@ -2037,19 +2381,28 @@ function installFetchInterceptor() {
                     thinkTokens = accumulatedThinkText ? await getTokenCountAsync(accumulatedThinkText) : 0;
                 }
 
-                if (totalInput === 0 && outTokens === 0) return;
+                if (totalInput === 0 && outTokens === 0 && exactCostUsd === null) return;
 
-                const isCustomPricing = !resolved.matched && (curSettings.preset === "custom" || Boolean(findPresetByKey(curSettings.preset, curSettings)?.isCustom));
-                const connInfo = detectCurrentStConnection(url, reqBody, curSettings, hasTrafficType);
-                const tierDecision = resolveTierPricingDecision(curSettings, requestedFlex, responseTier, isCustomPricing, connInfo.isVertex);
-                const { costUsd, thinkCostUsd, isHighTier } = calcTurnCostUsd(
-                    normalInput, cacheTokens, outTokens, thinkTokens, totalInput, resolved.pricing, tierDecision.effectiveMult
+                const isCustomPricing = Boolean(resolved.isCustom) || (!resolved.matched && (curSettings.preset === "custom" || Boolean(findPresetByKey(curSettings.preset, curSettings)?.isCustom)));
+                const isGeminiModel = resolved.isGemini !== false;
+                const tierDecision = resolveTierPricingDecision(curSettings, requestedFlex, responseTier, isCustomPricing, connInfo.isVertex, isGeminiModel);
+                const calcRes = calcTurnCostUsd(
+                    normalInput, cacheTokens, outTokens, thinkTokens, totalInput, resolved.pricing, tierDecision.effectiveMult, cacheWriteTokens
                 );
+                const isExactProviderCost = exactCostUsd !== null;
+                const costSource = isExactProviderCost
+                    ? (usage?.exactCostSource || "openrouter")
+                    : (!resolved.matched && respModel ? "fallback" : "");
+                const costUsd = isExactProviderCost ? (exactCostUsd * tierDecision.proxyMult) : calcRes.costUsd;
+                const thinkCostUsd = isExactProviderCost && calcRes.costUsd > 0 && thinkTokens > 0
+                    ? costUsd * (calcRes.thinkCostUsd / calcRes.costUsd)
+                    : calcRes.thinkCostUsd;
+                const isHighTier = calcRes.isHighTier;
                 const costKrw = costUsd * curSettings.exchangeRate;
                 const thinkCostKrw = thinkCostUsd * curSettings.exchangeRate;
-                const { savedUsd, savedKrw } = calcCacheSaved(
-                    cacheTokens, totalInput, resolved.pricing, curSettings.exchangeRate, tierDecision.effectiveMult
-                );
+                const { savedUsd, savedKrw } = (exactCostUsd === 0)
+                    ? { savedUsd: 0, savedKrw: 0 }
+                    : calcCacheSaved(cacheTokens, totalInput, resolved.pricing, curSettings.exchangeRate, tierDecision.effectiveMult);
 
                 const curChatId = category === "main" ? getCurrentChatId() : "";
                 const prefixHash = (category === "main" && lastPromptPrefixHash && (!lastPromptPrefixChatId || lastPromptPrefixChatId === curChatId))
@@ -2064,11 +2417,15 @@ function installFetchInterceptor() {
                     modelLabel: resolved.shortLabel,
                     normalInput,
                     cacheTokens,
+                    cacheWriteTokens,
                     outTokens,
                     thinkTokens,
                     totalInput,
                     isHighTier,
                     isEstimated,
+                    costSource,
+                    reqSource: connInfo.reqSource || "",
+                    providerLabel: connInfo.provider || "",
                     costUsd,
                     costKrw,
                     thinkCostUsd,
@@ -2254,7 +2611,7 @@ async function onMessageReceived(messageId) {
 
     const resolved = resolveModelPricing("", settings);
     const isCustomPricing = settings.preset === "custom" || Boolean(findPresetByKey(settings.preset, settings)?.isCustom);
-    const tierState = getEstimateTierState(settings, isCustomPricing);
+    const tierState = getEstimateTierState(settings, isCustomPricing, isGeminiPresetKey(settings.preset));
     const { costUsd, thinkCostUsd, isHighTier } = calcTurnCostUsd(
         normalInput, cacheTokens, outTokens, thinkTokens, totalInput, resolved.pricing, tierState.effectiveMult
     );
@@ -2691,7 +3048,7 @@ async function openCostModal(upToIndex = null, defaultTab = "chat") {
         const maxContextLimit = getEffectiveMaxContext();
         const minCacheTokens = getMinCacheTokens(settings.preset);
         const isCurrentCustom = settings.preset === "custom" || Boolean(findPresetByKey(settings.preset, settings)?.isCustom);
-        const activeTierState = getEstimateTierState(settings, isCurrentCustom);
+        const activeTierState = getEstimateTierState(settings, isCurrentCustom, isGeminiPresetKey(settings.preset));
         const activeRegionalMult = activeTierState.effectiveMult;
         let runningContext = Math.max(0, Number(basePromptInfo.tokens) || 0);
         let prevContextForCache = 0;
@@ -2866,6 +3223,8 @@ function buildWalletCardHtml(settings) {
         ? `약 ${Math.round(bal * settings.exchangeRate).toLocaleString()}원`
         : "";
     const dday = getWalletDdayLabel(current.expiresAt);
+    const provLabel = resolveWalletProviderLabel(current);
+    const provTag = provLabel ? `<span class="gcost-wallet-pill gcost-wallet-pill-prov">${escapeHtml(provLabel)}</span>` : "";
     const ddayTag = dday ? `<span class="gcost-wallet-pill">${escapeHtml(dday)}</span>` : "";
     let autoTag = "";
     if (matchedBy === "keyLabel") {
@@ -2900,6 +3259,7 @@ function buildWalletCardHtml(settings) {
                     ${krwSub ? `<span class="gcost-wallet-krw">${escapeHtml(krwSub)}</span>` : ""}
                 </div>
                 <div class="gcost-wallet-meta">
+                    ${provTag}
                     ${autoTag}
                     ${ddayTag}
                     ${init > 0 ? `<span class="gcost-wallet-pct">${pctRaw}% (${escapeHtml(initStr)})</span>` : ""}
@@ -3201,7 +3561,8 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8) {
         }
         const totalIn = l.totalInput || 0;
         const cacheIn = l.cacheTokens || 0;
-        const normalIn = Math.max(0, totalIn - cacheIn);
+        const cacheWriteIn = l.cacheWriteTokens || 0;
+        const normalIn = Math.max(0, totalIn - cacheIn - cacheWriteIn);
         const outT = l.outTokens || 0;
         const thinkT = l.thinkTokens || 0;
         const hitPct = totalIn > 0 ? Math.round((cacheIn / totalIn) * 100) : 0;
@@ -3210,12 +3571,20 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8) {
         const gapLine = gapMs !== undefined ? `직전 메인 호출 후 ${formatElapsedMs(gapMs)} 경과 · 캐시 ${hitPct}%` : `캐시 ${hitPct}%`;
         const savedLine = savedKrw >= 1 ? ` (약 ${Math.round(savedKrw).toLocaleString()}원 절약)` : "";
         const thinkCostLine = (l.thinkCostKrw && l.thinkCostKrw >= 1) ? ` · 추론비 약 ${Math.round(l.thinkCostKrw).toLocaleString()}원` : "";
+        const sourceTag = l.costSource === "copilot"
+            ? "Copilot 실측"
+            : (l.costSource === "openrouter"
+                ? "OpenRouter 실측"
+                : (l.isEstimated ? "로컬 추정" : "API 실측"));
+        const fallbackNote = l.costSource === "fallback" ? "단가 미등록 모델 → 기본 프리셋 단가 적용" : "";
+        const cacheWritePart = cacheWriteIn > 0 ? ` / 쓰기 ${cacheWriteIn.toLocaleString()}t` : "";
         const logTip = [
-            `[${l.isEstimated ? "로컬 추정" : "API 실측"}] ${l.modelLabel} (${l.date || ""} ${l.time || ""})`,
-            `입력 ${totalIn.toLocaleString()}t (캐시 ${cacheIn.toLocaleString()}t / 일반 ${normalIn.toLocaleString()}t)`,
+            `[${sourceTag}] ${l.modelLabel} (${l.date || ""} ${l.time || ""})`,
+            `입력 ${totalIn.toLocaleString()}t (캐시 ${cacheIn.toLocaleString()}t${cacheWritePart} / 일반 ${normalIn.toLocaleString()}t)`,
             `출력 ${outT.toLocaleString()}t (생각 ${thinkT.toLocaleString()}t 포함${thinkCostLine})`,
             `${gapLine}${savedLine}`,
             flexNote,
+            fallbackNote,
         ].filter(Boolean).join("\n");
         return `
             <div class="gcost-compare-row gcost-log-row" title="${escapeHtml(logTip)}">
@@ -3537,10 +3906,13 @@ function buildPresetMetaHtml(presetKey, settings) {
 function buildPriceTablePopoverHtml(settings) {
     const tierState = getEstimateTierState(settings, false);
     const mult = tierState.effectiveMult;
-    const activeTag = tierState.isFlex
-        ? `<span class="gcost-pt-tag flex">Flex -50% 적용</span>`
-        : (tierState.regionalMult > 1 ? `<span class="gcost-pt-tag">리전 +10% 적용</span>` : "");
-    const rows = Object.entries(PRESETS).map(([key, p]) => {
+    const activeTagParts = [];
+    if (tierState.isFlex) activeTagParts.push(`<span class="gcost-pt-tag flex">Flex -50%</span>`);
+    else if (tierState.regionalMult > 1) activeTagParts.push(`<span class="gcost-pt-tag">리전 +10%</span>`);
+    if (tierState.proxyMult !== 1) activeTagParts.push(`<span class="gcost-pt-tag">중계 ×${tierState.proxyMult}</span>`);
+    const activeTag = activeTagParts.join(" ");
+
+    const renderPresetTableRow = ([key, p], rowMult) => {
         const eff = getEffectivePresetPricing(key, p);
         const isPromoNow = (key === "gemini-4-carbon-std" && Date.now() < CARBON_PROMO_END_TS);
         const hasHigh = (eff.inHigh > eff.inBase) || (eff.outHigh > eff.outBase);
@@ -3548,29 +3920,39 @@ function buildPriceTablePopoverHtml(settings) {
         const baseRow = `
             <tr>
                 <td class="gcost-pt-name">${escapeHtml(p.label)}${nameSuffix}</td>
-                <td>${formatUsdRate(eff.inBase * mult)}</td>
-                <td>${formatUsdRate(eff.cacheBase * mult)}</td>
-                <td>${formatUsdRate(eff.outBase * mult)}</td>
+                <td>${formatUsdRate(eff.inBase * rowMult)}</td>
+                <td>${formatUsdRate(eff.cacheBase * rowMult)}</td>
+                <td>${formatUsdRate(eff.outBase * rowMult)}</td>
             </tr>
         `;
         const highRow = hasHigh ? `
             <tr class="gcost-pt-subrow">
                 <td class="gcost-pt-name">└ 200k 토큰 초과 구간</td>
-                <td>${formatUsdRate(eff.inHigh * mult)}</td>
-                <td>${formatUsdRate(eff.cacheHigh * mult)}</td>
-                <td>${formatUsdRate(eff.outHigh * mult)}</td>
+                <td>${formatUsdRate(eff.inHigh * rowMult)}</td>
+                <td>${formatUsdRate(eff.cacheHigh * rowMult)}</td>
+                <td>${formatUsdRate(eff.outHigh * rowMult)}</td>
             </tr>
         ` : "";
         return baseRow + highRow;
-    }).join("");
+    };
+
+    const geminiRows = Object.entries(PRESETS)
+        .filter(([, p]) => p.group === "gemini")
+        .map(entry => renderPresetTableRow(entry, mult))
+        .join("");
+    const otherEntries = Object.entries(PRESETS).filter(([, p]) => p.group === "other");
+    const otherRows = otherEntries
+        .map(entry => renderPresetTableRow(entry, tierState.proxyMult))
+        .join("");
 
     return `
         <div class="gcost-price-popover" role="tooltip">
             <div class="gcost-pt-head">
                 <strong>모델별 단가표 (1M 토큰당 USD)</strong>
-                ${activeTag}
+                <span>${activeTag}</span>
             </div>
-            <table class="gcost-pt-table">
+            <table class="gcost-pt-table" style="table-layout:fixed;width:100%;">
+                <colgroup><col style="width:46%;"><col style="width:18%;"><col style="width:18%;"><col style="width:18%;"></colgroup>
                 <thead>
                     <tr>
                         <th>모델</th>
@@ -3579,35 +3961,55 @@ function buildPriceTablePopoverHtml(settings) {
                         <th>출력·생각</th>
                     </tr>
                 </thead>
-                <tbody>${rows}</tbody>
+                <tbody>${geminiRows}</tbody>
             </table>
-            <div class="gcost-pt-foot">현재 설정 단가 반영 · Flex(-50%)는 AI Studio · OpenRouter 등 지원 (Vertex 미지원)</div>
+            <details class="gcost-pt-other-details">
+                <summary>타사 모델 단가 보기 (${otherEntries.length}종 · Claude · GPT · DeepSeek · GLM · Gemma)</summary>
+                <table class="gcost-pt-table gcost-pt-other-table" style="table-layout:fixed;width:100%;">
+                    <colgroup><col style="width:46%;"><col style="width:18%;"><col style="width:18%;"><col style="width:18%;"></colgroup>
+                    <tbody>${otherRows}</tbody>
+                </table>
+            </details>
+            <div class="gcost-pt-foot">Gemini Flex(-50%) · Vertex(+10%)는 Gemini 모델에만 적용 · 중계 배수 전체 반영</div>
         </div>
     `;
 }
 
+function buildPresetSelectOptionsHtml(selectedKey, customs = []) {
+    const geminiOpts = Object.entries(PRESETS)
+        .filter(([, p]) => p.group === "gemini")
+        .map(([key, p]) => `<option value="${key}" ${selectedKey === key ? "selected" : ""}>${escapeHtml(p.label)}</option>`)
+        .join("");
+    const otherOpts = Object.entries(PRESETS)
+        .filter(([, p]) => p.group === "other")
+        .map(([key, p]) => `<option value="${key}" ${selectedKey === key ? "selected" : ""}>${escapeHtml(p.label)}</option>`)
+        .join("");
+    const customOpts = customs.map(c =>
+        `<option value="${escapeHtml(c.id)}" ${selectedKey === c.id ? "selected" : ""}>${escapeHtml(c.label)} (커스텀)</option>`
+    ).join("");
+    return `<optgroup label="Gemini 모델">${geminiOpts}</optgroup>`
+        + `<optgroup label="타사 모델 (Claude · GPT · DeepSeek · GLM · Gemma)">${otherOpts}</optgroup>`
+        + (customOpts ? `<optgroup label="내 커스텀 · 중계 프리셋">${customOpts}</optgroup>` : "")
+        + `<option value="custom" ${selectedKey === "custom" ? "selected" : ""}>직접 입력 (Custom)</option>`;
+}
+
 function buildModalSettingsHtml(settings, basePromptInfo = null, cacheRateInfo = null) {
     const customs = Array.isArray(settings.customPresets) ? settings.customPresets : [];
-    const presetOptions = Object.entries(PRESETS).map(([key, p]) => {
-        const sel = settings.preset === key ? "selected" : "";
-        return `<option value="${key}" ${sel}>${escapeHtml(p.label)}</option>`;
-    }).join("")
-        + customs.map(c => {
-            const sel = settings.preset === c.id ? "selected" : "";
-            return `<option value="${escapeHtml(c.id)}" ${sel}>${escapeHtml(c.label)} (커스텀)</option>`;
-        }).join("")
-        + `<option value="custom" ${settings.preset === "custom" ? "selected" : ""}>직접 입력 (Custom)</option>`;
+    const presetOptions = buildPresetSelectOptionsHtml(settings.preset, customs);
 
     const savedCustomListHtml = customs.length > 0 ? `
         <div class="gcost-custom-saved-list">
             <div class="gcost-custom-saved-title">저장된 커스텀 프리셋 (${customs.length})</div>
-            ${customs.map(c => `
-                <div class="gcost-custom-saved-row">
-                    <span class="gcost-custom-saved-name" title="${escapeHtml(c.label)}">${escapeHtml(c.label)}</span>
-                    <span class="gcost-custom-saved-price">$${c.inBase} / $${c.cacheBase} / $${c.outBase}</span>
-                    <button type="button" class="gcost-log-del-btn gcost-custom-del-btn" data-custom-id="${escapeHtml(c.id)}" title="이 커스텀 프리셋 삭제">×</button>
-                </div>
-            `).join("")}
+            ${customs.map(c => {
+                const kwBadge = c.keywords ? ` <small class="gcost-custom-kw-tag" title="자동 매칭 키워드: ${escapeHtml(c.keywords)}">키워드:${escapeHtml(c.keywords)}</small>` : "";
+                return `
+                    <div class="gcost-custom-saved-row">
+                        <span class="gcost-custom-saved-name" title="${escapeHtml(c.label)}">${escapeHtml(c.label)}${kwBadge}</span>
+                        <span class="gcost-custom-saved-price">$${c.inBase} / $${c.cacheBase} / $${c.outBase}</span>
+                        <button type="button" class="gcost-log-del-btn gcost-custom-del-btn" data-custom-id="${escapeHtml(c.id)}" title="이 커스텀 프리셋 삭제">×</button>
+                    </div>
+                `;
+            }).join("")}
         </div>
     ` : "";
 
@@ -3639,21 +4041,57 @@ function buildModalSettingsHtml(settings, basePromptInfo = null, cacheRateInfo =
                 const isActive = wallets.activeId === w.id;
                 const balStr = formatWalletAmount(w.balance, w.currency);
                 const dday = getWalletDdayLabel(w.expiresAt);
+                const wProv = resolveWalletProviderLabel(w);
+                const wProvTag = wProv ? `<span class="gcost-wallet-prov-badge">${escapeHtml(wProv)}</span>` : "";
                 const subTags = [
                     w.profileName ? `매칭:${w.profileName}` : "",
                     dday,
                 ].filter(Boolean).join(" · ");
                 return `
                     <div class="gcost-wallet-saved-row ${isActive ? "active" : ""}">
-                        <button type="button" class="gcost-wallet-pick-btn" data-wallet-id="${escapeHtml(w.id)}" title="이 지갑을 기본 활성 지갑으로 선택">
-                            <span class="gcost-wallet-dot ${isActive ? "on" : ""}"></span>
-                            <span class="gcost-wallet-pick-name">${escapeHtml(w.name)}${subTags ? ` <small>(${escapeHtml(subTags)})</small>` : ""}</span>
-                        </button>
-                        <span class="gcost-custom-saved-price">${escapeHtml(balStr)}</span>
-                        <button type="button" class="gcost-inline-auto-btn gcost-wallet-keys-btn" data-wallet-id="${escapeHtml(w.id)}" title="이 지갑에 연결할 API 키 이름(쉼표 구분) 수정">키</button>
-                        <button type="button" class="gcost-inline-auto-btn gcost-wallet-topup-btn" data-wallet-id="${escapeHtml(w.id)}" title="크레딧 추가 충전">+충전</button>
-                        <button type="button" class="gcost-inline-auto-btn gcost-wallet-sync-btn" data-wallet-id="${escapeHtml(w.id)}" title="실제 콘솔 잔액과 맞추기">보정</button>
-                        <button type="button" class="gcost-log-del-btn gcost-wallet-del-btn" data-wallet-id="${escapeHtml(w.id)}" title="이 지갑 삭제">×</button>
+                        <div class="gcost-wallet-row-top">
+                            <button type="button" class="gcost-wallet-pick-btn" data-wallet-id="${escapeHtml(w.id)}" title="이 지갑을 기본 활성 지갑으로 선택">
+                                <span class="gcost-wallet-dot ${isActive ? "on" : ""}"></span>
+                                ${wProvTag}
+                                <span class="gcost-wallet-pick-name">${escapeHtml(w.name)}</span>
+                            </button>
+                            <span class="gcost-custom-saved-price">${escapeHtml(balStr)}</span>
+                        </div>
+                        <div class="gcost-wallet-row-bot">
+                            <span class="gcost-wallet-sub-meta" title="${escapeHtml(subTags)}">${subTags ? escapeHtml(subTags) : "기본 활성 선택 가능"}</span>
+                            <div class="gcost-wallet-row-actions">
+                                <button type="button" class="gcost-inline-auto-btn gcost-wallet-edit-btn" data-wallet-id="${escapeHtml(w.id)}" title="지갑 이름 · 키 매칭 · 만료일 · 제공사 라벨 편집">편집</button>
+                                <button type="button" class="gcost-inline-auto-btn gcost-wallet-topup-btn" data-wallet-id="${escapeHtml(w.id)}" title="크레딧 추가 충전">+충전</button>
+                                <button type="button" class="gcost-inline-auto-btn gcost-wallet-sync-btn" data-wallet-id="${escapeHtml(w.id)}" title="실제 콘솔 잔액과 맞추기">보정</button>
+                                <button type="button" class="gcost-log-del-btn gcost-wallet-del-btn" data-wallet-id="${escapeHtml(w.id)}" title="이 지갑 삭제">×</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="gcost-wallet-edit-box" data-wallet-edit-id="${escapeHtml(w.id)}" style="display:none;">
+                        <div class="gcost-mset-grid2">
+                            <div class="gcost-mset-row">
+                                <label class="gcost-mset-label">지갑 이름</label>
+                                <input type="text" maxlength="24" class="gcost-mset-input gcost-we-name" value="${escapeHtml(w.name)}" />
+                            </div>
+                            <div class="gcost-mset-row">
+                                <label class="gcost-mset-label">제공사 라벨 (선택 · 비우면 자동)</label>
+                                <input type="text" maxlength="20" class="gcost-mset-input gcost-we-provider" placeholder="예: Vertex AI, AI Studio, Copilot" value="${escapeHtml(w.customProvider || "")}" />
+                            </div>
+                        </div>
+                        <div class="gcost-mset-grid2" style="margin-top:6px;">
+                            <div class="gcost-mset-row">
+                                <label class="gcost-mset-label">API 키 이름 매칭 (쉼표 구분)</label>
+                                <input type="text" maxlength="120" class="gcost-mset-input gcost-we-keys" placeholder="예: 버텍스1, 보조키" value="${escapeHtml(w.profileName || "")}" />
+                            </div>
+                            <div class="gcost-mset-row">
+                                <label class="gcost-mset-label">만료일 (선택)</label>
+                                <input type="date" class="gcost-mset-input gcost-we-expires" value="${escapeHtml(w.expiresAt || "")}" />
+                            </div>
+                        </div>
+                        <div class="gcost-wallet-edit-actions">
+                            <button type="button" class="gcost-btn gcost-btn-xs gcost-we-cancel-btn">취소</button>
+                            <button type="button" class="gcost-btn gcost-btn-primary gcost-btn-xs gcost-we-save-btn" data-wallet-id="${escapeHtml(w.id)}">저장</button>
+                        </div>
                     </div>
                 `;
             }).join("")}
@@ -3747,11 +4185,46 @@ function buildModalSettingsHtml(settings, basePromptInfo = null, cacheRateInfo =
                         <button type="button" class="gcost-filter-chip gcost-tier-chip ${settings.serviceTierMode === "flex" ? "active" : ""}" data-tier="flex">Flex -50%</button>
                     </div>
                 </div>
+                <div class="gcost-proxy-mult-row">
+                    <div class="gcost-mset-label" style="margin-bottom:6px;">
+                        <span>중계 단가 배수</span>
+                    </div>
+                    ${(() => {
+                        const curM = getProxyMultiplier(settings);
+                        const presetMults = [0.5, 0.7, 1, 1.055, 1.1];
+                        const isCustomMult = !presetMults.some(m => Math.abs(curM - m) < 0.0005);
+                        const chipsHtml = presetMults.map(m => {
+                            const act = !isCustomMult && Math.abs(curM - m) < 0.0005 ? "active" : "";
+                            return `<button type="button" class="gcost-rate-chip gcost-proxy-chip ${act}" data-mult="${m}">×${m}</button>`;
+                        }).join("");
+                        return `
+                            <div class="gcost-proxy-pills">
+                                ${chipsHtml}
+                                <button type="button" id="gcost_modal_proxy_custom_btn" class="gcost-rate-chip gcost-proxy-custom-btn ${isCustomMult ? "active" : ""}">직접 설정</button>
+                            </div>
+                            <div class="gcost-proxy-footer">
+                                <span id="gcost_modal_proxy_mult_val" class="gcost-proxy-status-badge ${curM !== 1 ? "is-modified" : ""}">적용 ×${curM}</span>
+                                <span class="gcost-proxy-hint">공식 API는 ×1 유지 · 할인·수수료 중계 시에만 조정</span>
+                            </div>
+                            <div id="gcost_modal_proxy_custom_tray" class="gcost-proxy-custom-tray" style="${isCustomMult ? "" : "display:none;"}">
+                                <label for="gcost_modal_proxy_mult" class="gcost-proxy-custom-label">배수 직접 입력</label>
+                                <input id="gcost_modal_proxy_mult" type="number" step="0.05" min="0.05" max="10" class="gcost-mset-input gcost-proxy-mult-input" value="${curM}" />
+                                <span class="gcost-proxy-custom-unit">배 (0.05 ~ 10)</span>
+                            </div>
+                        `;
+                    })()}
+                </div>
             </div>
             <div id="gcost_modal_custom_box" class="gcost-mset-custom-box" style="${settings.preset === "custom" ? "" : "display:none;"}">
-                <div class="gcost-mset-row">
-                    <label class="gcost-mset-label" for="gcost_modal_custom_name">직접 입력 단가 이름</label>
-                    <input id="gcost_modal_custom_name" type="text" maxlength="30" class="gcost-mset-input" placeholder="예: 내 커스텀 모델" value="${escapeHtml(settings.customName || "직접 입력")}" />
+                <div class="gcost-mset-grid2">
+                    <div class="gcost-mset-row">
+                        <label class="gcost-mset-label" for="gcost_modal_custom_name">직접 입력 단가 이름</label>
+                        <input id="gcost_modal_custom_name" type="text" maxlength="30" class="gcost-mset-input" placeholder="예: 중계 평균 / 내 모델" value="${escapeHtml(settings.customName || "직접 입력")}" />
+                    </div>
+                    <div class="gcost-mset-row">
+                        <label class="gcost-mset-label" for="gcost_modal_custom_keywords">자동 인식 키워드 (선택 · 쉼표 구분)</label>
+                        <input id="gcost_modal_custom_keywords" type="text" maxlength="100" class="gcost-mset-input" placeholder="예: claude-4, grok, my-proxy" value="" />
+                    </div>
                 </div>
                 <div class="gcost-mset-grid3">
                     <div class="gcost-mset-row">
@@ -4487,17 +4960,24 @@ function openExtensionSettingsModal(onChanged) {
 function getConnectionSummaryData(settings) {
     const snap = loadLastConnectionSnapshot();
     const liveConn = detectCurrentStConnection("", null, settings, false);
-    const isCustomPricing = settings.preset === "custom" || Boolean(findPresetByKey(settings.preset, settings)?.isCustom);
-    const tierState = getEstimateTierState(settings, isCustomPricing);
+    const activePresetObj = findPresetByKey(settings.preset, settings);
+    const activeModelKey = snap?.modelKey || settings.preset;
+    const isGeminiActive = isGeminiPresetKey(activeModelKey);
+    const isCustomActive = activeModelKey === "custom" || Boolean(findPresetByKey(activeModelKey, settings)?.isCustom);
+    const activeTierState = getEstimateTierState(settings, isCustomActive, isGeminiActive);
+    const proxyMult = activeTierState.proxyMult;
 
     const provider = snap?.provider === "중계 · 프록시" ? "프록시" : (snap?.provider || liveConn.provider);
-    const rawRegion = tierState.isFlex
+    const rawRegion = (!isGeminiActive || isCustomActive || activeTierState.isFlex)
         ? ""
         : (settings.vertexRegionalMarkup ? "리전 +10%" : (snap?.regionLabel === "비글로벌 (+10%)" ? "리전 +10%" : (snap?.regionLabel || liveConn.regionLabel)));
 
     let tierBadgeHtml = `<span class="gcost-conn-pill">Standard</span>`;
     let noteText = snap ? "직전 메인 호출 기준 · 정가 적용" : "호출 대기 중 · 기본 프리셋 적용";
-    if (settings.serviceTierMode === "flex") {
+    if (!isGeminiActive) {
+        tierBadgeHtml = `<span class="gcost-conn-pill">${isCustomActive ? "커스텀" : "타사 · 기본"}</span>`;
+        noteText = snap ? "직전 메인 호출 기준 · 타사/커스텀 단가 적용" : "타사/커스텀 프리셋 단가 적용";
+    } else if (settings.serviceTierMode === "flex") {
         tierBadgeHtml = `<span class="gcost-conn-pill flex">Flex -50%</span>`;
         noteText = "Flex 50% 할인 수동 고정 (AI Studio · OpenRouter 등 · Vertex 미지원)";
     } else if (settings.serviceTierMode === "standard") {
@@ -4517,41 +4997,59 @@ function getConnectionSummaryData(settings) {
     const regionPillHtml = rawRegion
         ? `<span class="gcost-conn-pill ${settings.vertexRegionalMarkup ? "region" : ""}">${escapeHtml(rawRegion)}</span>`
         : "";
-
-    const activePresetObj = findPresetByKey(settings.preset, settings);
+    const proxyPillHtml = proxyMult !== 1
+        ? `<span class="gcost-conn-pill region">중계 ×${proxyMult}</span>`
+        : "";
     const modelLabel = snap?.modelLabel
         || (settings.preset === "custom" ? (settings.customName?.trim() || "직접 입력") : (activePresetObj?.shortLabel || "기본"));
     const pricingSrc = (snap?.modelKey && PRESETS[snap.modelKey])
         ? getEffectivePresetPricing(snap.modelKey, PRESETS[snap.modelKey])
-        : settings;
-    const mult = tierState.effectiveMult;
+        : (findPresetByKey(activeModelKey, settings) || settings);
+    const mult = activeTierState.effectiveMult;
     const inRate = (pricingSrc.inBase ?? settings.inBase ?? 0) * mult;
     const cacheRate = (pricingSrc.cacheBase ?? settings.cacheBase ?? 0) * mult;
     const outRate = (pricingSrc.outBase ?? settings.outBase ?? 0) * mult;
+
+    const walletsData = loadWallets();
+    const activeWalletRes = resolveTargetWalletWithReason(walletsData, liveConn.reqSource || "");
+    const activeWallet = activeWalletRes.wallet;
+    const activeWalletLabel = activeWallet
+        ? `${activeWallet.name} (${formatWalletAmount(activeWallet.balance, activeWallet.currency)})`
+        : "";
+    const activeWalletProv = activeWallet ? resolveWalletProviderLabel(activeWallet) : "";
 
     return {
         snap,
         provider,
         rawRegion,
         modelLabel,
-        regionPillHtml,
+        proxyMult,
+        activeWalletLabel,
+        activeWalletProv,
+        regionPillHtml: `${regionPillHtml}${proxyPillHtml}`,
         tierBadgeHtml,
         inRate,
         cacheRate,
         outRate,
-        noteText,
-        isWarn: (settings.serviceTierMode || "auto") === "auto" && snap?.flexStatus === "rejected",
+        noteText: proxyMult !== 1 ? `중계 배수 ×${proxyMult} 적용 중 · ${noteText}` : noteText,
+        isWarn: isGeminiActive && (settings.serviceTierMode || "auto") === "auto" && snap?.flexStatus === "rejected",
     };
 }
 
 function buildConnectionPopoverHtml(connData) {
     const priceText = `${formatUsdRate(connData.inRate)} / ${formatUsdRate(connData.cacheRate)} / ${formatUsdRate(connData.outRate)}`;
+    const walletRowHtml = connData.activeWalletLabel ? `
+            <div class="gcost-conn-pop-row">
+                <span class="gcost-conn-pop-k">차감 지갑</span>
+                <span class="gcost-conn-pop-v">${connData.activeWalletProv ? `<span class="gcost-wallet-prov-badge">${escapeHtml(connData.activeWalletProv)}</span> ` : ""}${escapeHtml(connData.activeWalletLabel)}</span>
+            </div>` : "";
     return `
         <div id="gcost_conn_bar" class="gcost-conn-popover gcost-hidden" role="dialog" aria-label="현재 연결 및 단가 상태">
             <div class="gcost-conn-pop-row">
                 <span class="gcost-conn-pop-k">연결 · 모델</span>
                 <span class="gcost-conn-pop-v">${escapeHtml(connData.provider)} · ${escapeHtml(connData.modelLabel)}</span>
             </div>
+            ${walletRowHtml}
             <div class="gcost-conn-pop-row">
                 <span class="gcost-conn-pop-k">적용 티어</span>
                 <span class="gcost-conn-pop-pills">${connData.regionPillHtml}${connData.tierBadgeHtml}</span>
@@ -4581,15 +5079,46 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
             ? `전체 · AI ${result.aiTurnCount}턴`
             : `#${result.maxIdx}까지 · AI ${result.aiTurnCount}턴`;
 
-        const compareEntries = Object.entries(PRESETS).map(([key, preset]) => ({
-            key,
-            label: preset.label,
-            pricing: getEffectivePresetPricing(key, preset),
-        }));
+        // 타사 모델은 기본 접힘, 사용자가 선택했거나 직전 호출에서 감지된 타사 모델 1개만 맨 위에 자동 노출
+        const lastSnapForCompare = loadLastConnectionSnapshot();
+        const pinnedOtherKey = (PRESETS[settings.preset]?.group === "other")
+            ? settings.preset
+            : ((settings.autoModelPricing && lastSnapForCompare?.modelKey && PRESETS[lastSnapForCompare.modelKey]?.group === "other")
+                ? lastSnapForCompare.modelKey
+                : "");
+
+        const primaryEntries = Object.entries(PRESETS)
+            .filter(([, preset]) => preset.group === "gemini")
+            .map(([key, preset]) => ({
+                key,
+                label: preset.label,
+                pricing: getEffectivePresetPricing(key, preset),
+                isGemini: true,
+            }));
+
+        if (pinnedOtherKey && PRESETS[pinnedOtherKey]) {
+            const p = PRESETS[pinnedOtherKey];
+            primaryEntries.unshift({
+                key: pinnedOtherKey,
+                label: p.label,
+                pricing: p,
+                isGemini: false,
+                isPinnedOther: true,
+            });
+        }
+
+        const otherCompareEntries = Object.entries(PRESETS)
+            .filter(([key, preset]) => preset.group === "other" && key !== pinnedOtherKey)
+            .map(([key, preset]) => ({
+                key,
+                label: preset.label,
+                pricing: preset,
+                isGemini: false,
+            }));
 
         const savedCustoms = Array.isArray(settings.customPresets) ? settings.customPresets : [];
         savedCustoms.forEach(c => {
-            compareEntries.push({
+            primaryEntries.push({
                 key: c.id,
                 label: `${c.label} (커스텀)`,
                 pricing: {
@@ -4601,20 +5130,22 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
                     cacheHigh: c.cacheHigh ?? c.cacheBase,
                     outHigh: c.outHigh ?? c.outBase,
                 },
+                isGemini: false,
             });
         });
 
         if (settings.preset === "custom") {
-            compareEntries.unshift({
+            primaryEntries.unshift({
                 key: "custom",
                 label: `${customLabel} (직접 입력)`,
                 pricing: settings,
+                isGemini: false,
             });
         }
 
-        const compareRows = compareEntries.map(({ key, label, pricing }) => {
+        const renderCompareRow = ({ key, label, pricing, isGemini, isPinnedOther }) => {
             const isCustomRow = key === "custom" || key.startsWith("custom_");
-            const rowMult = getEstimateTierState(settings, isCustomRow).effectiveMult;
+            const rowMult = getEstimateTierState(settings, isCustomRow, isGemini).effectiveMult;
             let modelUsd = 0;
             result.turnRecords.forEach(t => {
                 const { costUsd } = calcTurnCostUsd(
@@ -4623,15 +5154,25 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
                 modelUsd += costUsd;
             });
             const modelKrw = Math.round(modelUsd * settings.exchangeRate).toLocaleString();
-            const activeClass = settings.preset === key ? "gcost-active-row" : "";
+            const isActiveRow = settings.preset === key || Boolean(isPinnedOther);
+            const activeClass = isActiveRow ? "gcost-active-row" : "";
+            const otherTag = isPinnedOther ? `<span class="gcost-other-pin-tag">타사</span>` : "";
             return `
                 <div class="gcost-compare-row ${activeClass}">
-                    <span class="gcost-model-name">${escapeHtml(label)}</span>
+                    <span class="gcost-model-name">${otherTag}<span class="gcost-model-label">${escapeHtml(label)}</span></span>
                     <span class="gcost-model-usd">$${modelUsd.toFixed(4)}</span>
                     <span class="gcost-model-krw">약 ${modelKrw}원</span>
                 </div>
             `;
-        }).join("");
+        };
+
+        const compareRows = primaryEntries.map(renderCompareRow).join("");
+        const otherCompareHtml = otherCompareEntries.length > 0 ? `
+            <details class="gcost-other-models-details">
+                <summary>타사 모델 비교 펼쳐보기 (${otherCompareEntries.length}종 · Claude · GPT · DeepSeek · GLM · Gemma)</summary>
+                <div class="gcost-compare-list gcost-other-compare-list">${otherCompareEntries.map(renderCompareRow).join("")}</div>
+            </details>
+        ` : "";
 
         const thisTurn = result.turnRecords.length > 0
             ? result.turnRecords[result.turnRecords.length - 1]
@@ -4723,6 +5264,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
                 <span class="gcost-compare-note">이 작업은 AI를 호출하지 않아요</span>
             </div>
             <div class="gcost-compare-list">${compareRows}</div>
+            ${otherCompareHtml}
         `;
     }
 
@@ -4758,6 +5300,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
                         <button type="button" id="gcost_toggle_conn_btn" class="gcost-conn-toggle-btn" title="현재 연결 상태 및 적용 단가 확인" aria-expanded="false">
                             <span class="${dotClass}"></span>
                             <span class="gcost-conn-trigger-label">${escapeHtml(connData.modelLabel)}</span>
+                            ${connData.proxyMult !== 1 ? `<span class="gcost-conn-mult-chip">×${connData.proxyMult}</span>` : ""}
                             <span class="gcost-conn-caret">▾</span>
                         </button>
                         <button type="button" id="gcost_open_extset_btn" class="${gearErrClass}" title="${escapeHtml(gearTitle)}" aria-label="확장 설정"><i class="fa-solid fa-gear"></i></button>
@@ -4941,19 +5484,39 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         }
     });
 
-    modalHtml.on("click", ".gcost-wallet-keys-btn", function () {
+    modalHtml.on("click", ".gcost-wallet-edit-btn", function () {
         const wId = String($(this).data("wallet-id") || "");
+        const $box = modalHtml.find(`.gcost-wallet-edit-box[data-wallet-edit-id="${wId}"]`);
+        const willOpen = !$box.is(":visible");
+        modalHtml.find(".gcost-wallet-edit-box").slideUp(120);
+        if (willOpen) {
+            $box.slideDown(140, () => {
+                $box.find(".gcost-we-name").trigger("focus");
+            });
+        }
+    });
+
+    modalHtml.on("click", ".gcost-we-cancel-btn", function () {
+        $(this).closest(".gcost-wallet-edit-box").slideUp(120);
+    });
+
+    modalHtml.on("click", ".gcost-we-save-btn", function () {
+        const wId = String($(this).data("wallet-id") || "");
+        const $box = $(this).closest(".gcost-wallet-edit-box");
         const wData = loadWallets();
         const target = wData.items.find(w => w.id === wId);
         if (!target) return;
-        const curKey = getActiveSecretLabels()[0] || "";
-        const hint = curKey ? `\n(현재 활성 API 키 이름: ${curKey})` : "";
-        const raw = prompt(
-            `[${target.name}]에 연결할 API 키 이름을 쉼표(,)로 입력해 주세요.${hint}`,
-            target.profileName || ""
-        );
-        if (raw === null) return;
-        const nextNames = parseWalletMatchNames(raw);
+
+        const nextName = String($box.find(".gcost-we-name").val() || "").trim();
+        const nextProvider = String($box.find(".gcost-we-provider").val() || "").trim();
+        const rawKeys = String($box.find(".gcost-we-keys").val() || "").trim();
+        const nextExpires = String($box.find(".gcost-we-expires").val() || "").trim();
+
+        if (!nextName) {
+            if (window.toastr) toastr.warning("지갑 이름을 입력해 주세요.");
+            return;
+        }
+        const nextNames = parseWalletMatchNames(rawKeys);
         const conflicts = findDuplicateWalletKeys(wData, nextNames, target.id);
         if (conflicts.length > 0) {
             const detail = conflicts.map(c => `'${c.keyName}' → [${c.walletName}]`).join("\n");
@@ -4962,11 +5525,14 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
             );
             if (!proceed) return;
         }
+        target.name = nextName;
+        target.customProvider = nextProvider;
         target.profileName = nextNames.join(", ");
+        target.expiresAt = nextExpires;
         target.updatedAt = Date.now();
         saveWallets(wData);
         renderStatsUI();
-        if (window.toastr) toastr.success(`[${target.name}] 키 이름 매칭을 저장했습니다.`);
+        if (window.toastr) toastr.success(`[${target.name}] 지갑 정보를 저장했습니다.`);
         openCostModal(upToIndex, "settings");
     });
 
@@ -5044,19 +5610,22 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
     });
 
     // 모델별 기본 단가표 ? 팝오버 (모달 레이아웃·스크롤에 영향 없는 fixed 배치: ? 바로 위, 모바일/좁은 화면 자동 클램핑)
+    let lastPriceHelpBtn = null;
     const positionPricePopover = (btnEl) => {
         const popEl = $pricePopover[0];
-        if (!popEl || !btnEl) return;
-        const rect = btnEl.getBoundingClientRect();
+        const anchor = btnEl || lastPriceHelpBtn;
+        if (!popEl || !anchor) return;
+        lastPriceHelpBtn = anchor;
+        const rect = anchor.getBoundingClientRect();
         const vw = window.innerWidth || document.documentElement.clientWidth || 390;
         const vh = window.innerHeight || document.documentElement.clientHeight || 700;
+        popEl.style.setProperty("max-height", `${Math.max(180, vh - 24)}px`, "important");
         const popW = popEl.offsetWidth || Math.min(410, vw - 24);
-        const popH = popEl.offsetHeight || 260;
+        const popH = Math.min(popEl.scrollHeight || popEl.offsetHeight || 260, vh - 24);
 
         // 기본: ? 아이콘 바로 위쪽에 배치 (아래 모델별 비용 비교표와 동시에 볼 수 있게)
         let top = rect.top - popH - 10;
         if (top < 12) {
-            // 위 공간이 부족한 소형/모바일 화면에서는 상단 12px에 안전 고정
             top = 12;
         }
         if (top + popH > vh - 12) {
@@ -5072,7 +5641,14 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
 
         popEl.style.setProperty("top", `${Math.round(top)}px`, "important");
         popEl.style.setProperty("left", `${Math.round(left)}px`, "important");
+        popEl.style.setProperty("max-height", `${Math.max(160, vh - Math.round(top) - 12)}px`, "important");
     };
+
+    $pricePopover.find(".gcost-pt-other-details").on("toggle", () => {
+        if ($pricePopover.hasClass("is-visible")) {
+            positionPricePopover(lastPriceHelpBtn);
+        }
+    });
 
     modalHtml.on("mouseenter", ".gcost-price-help", function () {
         $pricePopover.addClass("is-visible");
@@ -5107,11 +5683,12 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         modalHtml.find(".gcost-live-inner").html(buildLiveStatsHtml(modalLogFilter, modalLogLimit));
     });
 
-    // 모달 내 설정 탭 이벤트 바인딩
-    modalHtml.find(".gcost-rate-chip").on("click", function () {
+    // 모달 내 설정 탭 이벤트 바인딩 (환율 칩 전용: [data-rate] 한정해 중계 배수 칩과 충돌 방지)
+    modalHtml.find(".gcost-rate-chip[data-rate]").on("click", function () {
         const rate = parseFloat($(this).data("rate"));
+        if (!Number.isFinite(rate) || rate <= 0) return;
         modalHtml.find("#gcost_modal_exchange_rate").val(rate);
-        modalHtml.find(".gcost-rate-chip").removeClass("active");
+        modalHtml.find(".gcost-rate-chip[data-rate]").removeClass("active");
         $(this).addClass("active");
     });
 
@@ -5232,8 +5809,41 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
     });
 
     // 커스텀 프리셋 목록에 추가 버튼
+    // 중계 단가 배수 빠른 칩 · 직접 설정 토글 · 입력 연동
+    const syncProxyMultBadge = (multVal) => {
+        const $badge = modalHtml.find("#gcost_modal_proxy_mult_val");
+        $badge.text(`적용 ×${multVal}`).toggleClass("is-modified", Math.abs(multVal - 1) >= 0.0005);
+    };
+    modalHtml.find(".gcost-proxy-chip").on("click", function () {
+        const multVal = parseFloat($(this).data("mult"));
+        if (!Number.isFinite(multVal) || multVal <= 0) return;
+        modalHtml.find("#gcost_modal_proxy_mult").val(multVal);
+        syncProxyMultBadge(multVal);
+        modalHtml.find(".gcost-proxy-chip, #gcost_modal_proxy_custom_btn").removeClass("active");
+        $(this).addClass("active");
+        modalHtml.find("#gcost_modal_proxy_custom_tray").slideUp(140);
+    });
+    modalHtml.find("#gcost_modal_proxy_custom_btn").on("click", function () {
+        const $tray = modalHtml.find("#gcost_modal_proxy_custom_tray");
+        if ($tray.is(":visible")) {
+            $tray.slideUp(140);
+            return;
+        }
+        modalHtml.find(".gcost-proxy-chip").removeClass("active");
+        $(this).addClass("active");
+        $tray.slideDown(150, () => {
+            modalHtml.find("#gcost_modal_proxy_mult").trigger("focus").trigger("select");
+        });
+    });
+    modalHtml.find("#gcost_modal_proxy_mult").on("input", function () {
+        const multVal = parseFloat($(this).val());
+        const disp = Number.isFinite(multVal) && multVal > 0 ? Math.min(10, Math.max(0.05, Math.round(multVal * 1000) / 1000)) : 1;
+        syncProxyMultBadge(disp);
+    });
+
     modalHtml.find("#gcost_modal_add_custom_btn").on("click", () => {
         const cName = String(modalHtml.find("#gcost_modal_custom_name").val() || "").trim();
+        const cKeywords = String(modalHtml.find("#gcost_modal_custom_keywords").val() || "").trim();
         const cIn = parseFloat(modalHtml.find("#gcost_modal_in_base").val());
         const cCache = parseFloat(modalHtml.find("#gcost_modal_cache_base").val());
         const cOut = parseFloat(modalHtml.find("#gcost_modal_out_base").val());
@@ -5253,6 +5863,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         list.push({
             id: newId,
             label: cName,
+            keywords: cKeywords,
             tierThreshold: 200000,
             inBase: cIn,
             cacheBase: cCache,
@@ -5312,12 +5923,18 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         const newDailyBudget = parseInt(modalHtml.find("#gcost_modal_daily_budget").val(), 10);
         const newMonthlyBudget = parseInt(modalHtml.find("#gcost_modal_monthly_budget").val(), 10);
         const newVertexRegional = modalHtml.find("#gcost_modal_vertex_regional").is(":checked");
+        const newProxyMult = parseFloat(modalHtml.find("#gcost_modal_proxy_mult").val());
 
         const patch = {
             autoBasePrompt: modalAutoBasePrompt,
             autoCacheRate: modalAutoCacheRate,
             vertexRegionalMarkup: newVertexRegional,
         };
+        if (Number.isFinite(newProxyMult) && newProxyMult > 0) {
+            patch.proxyRateMultiplier = Math.min(10, Math.max(0.05, Math.round(newProxyMult * 1000) / 1000));
+        } else {
+            patch.proxyRateMultiplier = 1;
+        }
         if (!isNaN(newRate) && newRate > 0) patch.exchangeRate = newRate;
         if (!isNaN(newCache)) patch.cacheRate = newCache;
         if (!isNaN(newBasePrompt) && newBasePrompt >= 0) patch.basePromptTokens = newBasePrompt;
@@ -5535,16 +6152,23 @@ function renderAllBadges() {
 
         const safeTotalIn = Number(info.totalInput) || 0;
         const safeCacheIn = Number(info.cacheTokens) || 0;
+        const safeCacheWriteIn = Number(info.cacheWriteTokens) || 0;
         const safeNormalIn = Number(info.normalInput) || 0;
         const safeOut = Number(info.outTokens) || 0;
         const safeThink = Number(info.thinkTokens) || 0;
         const safeRate = Number(info.exchangeRate) || settings.exchangeRate || 1400;
+        const badgeSourceText = info.costSource === "copilot"
+            ? "Copilot 실측"
+            : (info.costSource === "openrouter"
+                ? "OpenRouter 실측"
+                : (info.isEstimated ? "추정치" : "API 실측"));
+        const writePart = safeCacheWriteIn > 0 ? ` / 쓰기 ${safeCacheWriteIn.toLocaleString()}` : "";
 
         const tooltipLines = [
             `[모델] ${info.modelLabel || "기본"}${info.isFlex ? " (Flex -50%)" : ""}`,
-            `[입력] 총 ${safeTotalIn.toLocaleString()} (캐시 ${safeCacheIn.toLocaleString()} / 일반 ${safeNormalIn.toLocaleString()})`,
+            `[입력] 총 ${safeTotalIn.toLocaleString()} (캐시 ${safeCacheIn.toLocaleString()}${writePart} / 일반 ${safeNormalIn.toLocaleString()})`,
             `[출력] ${safeOut.toLocaleString()} (생각 ${safeThink.toLocaleString()} 포함)`,
-            `[기준] ${info.isEstimated ? "추정치" : "API 실측"} | 환율 ${safeRate}원`,
+            `[기준] ${badgeSourceText} | 환율 ${safeRate}원`,
         ];
         if (rerollCount > 0) {
             tooltipLines.push(`[리롤] ${rerollCount}회 숨은 비용 +${Math.round(rerollExtraKrw).toLocaleString()}원 (이 턴 총 ${Math.round(turnTotalKrw).toLocaleString()}원)`);
@@ -5697,13 +6321,7 @@ function syncDrawerPresetOptions(cfg) {
     const $sel = $("#gcost_preset");
     if (!$sel.length) return;
     const customs = Array.isArray(cfg?.customPresets) ? cfg.customPresets : [];
-    const optionsHtml = Object.entries(PRESETS).map(([key, p]) =>
-        `<option value="${key}">${escapeHtml(p.label)}</option>`
-    ).join("")
-        + customs.map(c =>
-            `<option value="${escapeHtml(c.id)}">${escapeHtml(c.label)} (커스텀)</option>`
-        ).join("")
-        + `<option value="custom">직접 입력 (Custom)</option>`;
+    const optionsHtml = buildPresetSelectOptionsHtml(cfg?.preset || "gemini-4-carbon-std", customs);
     $sel.html(optionsHtml);
     $sel.val(cfg?.preset || "gemini-4-carbon-std");
 }

@@ -253,6 +253,12 @@
     box-sizing: border-box !important;
 }
 
+/* 메인 4탭 모달만 모든 탭에서 동일한 세로 높이 유지 (확장 설정 · 오류 확인 · 영수증 서브 모달은 기존 내용 크기 유지) */
+.gcost-modal:not(.gcost-diag-modal):not(.gcost-receipt-modal) {
+    height: min(720px, 84vh) !important;
+    height: min(720px, 84dvh) !important;
+}
+
 .gcost-modal-header {
     display: flex !important;
     flex-direction: row !important;
@@ -1694,8 +1700,14 @@
     }
 
     .gcost-modal {
-        max-height: 88vh;
+        max-height: 88vh !important;
+        max-height: 88dvh !important;
         border-radius: 12px;
+    }
+
+    .gcost-modal:not(.gcost-diag-modal):not(.gcost-receipt-modal) {
+        height: 86vh !important;
+        height: 86dvh !important;
     }
 
     .gcost-modal-header {
@@ -2607,14 +2619,19 @@ body.gcost-theme-dark .gcost-preset-meta-tag {
     color: var(--gcost-d-text-3) !important;
 }
 
-/* 라이트 모드 슬림 스크롤바 (애플 스타일 5px 반투명 필) */
+/* 라이트 모드 슬림 스크롤바 (애플 스타일 6px 반투명 필 · 가로 밀림 방지) */
 .gcost-modal-body {
-    scrollbar-width: thin !important;
-    scrollbar-color: rgba(100, 116, 139, 0.28) transparent !important;
+    scrollbar-gutter: stable !important;
 }
 
 .gcost-modal-body::-webkit-scrollbar {
-    width: 5px !important;
+    width: 6px !important;
+}
+
+.gcost-modal-body::-webkit-scrollbar-button {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
 }
 
 .gcost-modal-body::-webkit-scrollbar-track {
@@ -3550,6 +3567,400 @@ body.gcost-theme-dark .gcost-cal-chip.is-max {
 }
 
 /* =========================================================
+   [v3.1.0] 타사 모델 접기/상단 고정 · 중계 단가 배수 · 키워드 태그
+   ========================================================= */
+.gcost-other-models-details {
+    margin-top: 8px;
+    border: 1px dashed #cbd5e1;
+    border-radius: 10px;
+    background: #f8fafc;
+}
+
+.gcost-other-models-details > summary {
+    padding: 9px 12px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #475569;
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    user-select: none;
+}
+
+.gcost-other-models-details > summary::-webkit-details-marker {
+    display: none;
+}
+
+.gcost-other-models-details > summary::after {
+    content: "▾";
+    font-size: 11px;
+    color: currentColor;
+    opacity: 0.72;
+    flex-shrink: 0;
+    transition: transform 0.16s ease;
+}
+
+.gcost-other-models-details[open] > summary::after {
+    transform: rotate(180deg);
+}
+
+.gcost-other-compare-list {
+    padding: 0 8px 8px;
+}
+
+.gcost-other-compare-list .gcost-compare-row:hover {
+    background: #eef2f6 !important;
+}
+
+.gcost-model-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.gcost-other-pin-tag {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: #e0e7ff;
+    color: #3730a3;
+    font-size: 10px;
+    font-weight: 700;
+    flex-shrink: 0;
+    vertical-align: middle;
+}
+
+.gcost-conn-mult-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 5px;
+    border-radius: 999px;
+    background: #eef2ff;
+    border: 1px solid #c7d2fe;
+    color: #3730a3;
+    font-size: 10px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.gcost-wallet-prov-badge,
+.gcost-wallet-pill-prov {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    color: #334155;
+    font-size: 10px;
+    font-weight: 700;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+body.gcost-theme-dark .gcost-wallet-prov-badge,
+body.gcost-theme-dark .gcost-wallet-pill-prov {
+    background: var(--gcost-d-elev2) !important;
+    border-color: var(--gcost-d-border-strong) !important;
+    color: var(--gcost-d-text-1) !important;
+}
+
+.gcost-wallet-edit-box {
+    margin: 4px 0 8px;
+    padding: 10px 11px;
+    border-radius: 10px;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+}
+
+.gcost-wallet-saved-row {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 5px !important;
+    padding: 8px 10px !important;
+}
+
+.gcost-wallet-row-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+}
+
+.gcost-wallet-row-bot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+    padding-left: 14px;
+}
+
+.gcost-wallet-sub-meta {
+    font-size: 11px;
+    color: #64748b;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.gcost-wallet-row-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+body.gcost-theme-dark .gcost-wallet-sub-meta {
+    color: var(--gcost-d-text-3) !important;
+}
+
+.gcost-wallet-edit-actions {
+    margin-top: 8px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+}
+
+body.gcost-theme-dark .gcost-wallet-edit-box {
+    background: var(--gcost-d-elev1) !important;
+    border-color: var(--gcost-d-border-strong) !important;
+}
+
+.gcost-pt-other-details {
+    margin-top: 6px;
+    border-top: 1px dashed #e2e8f0;
+    padding-top: 5px;
+}
+
+.gcost-pt-other-details > summary {
+    font-size: 11px;
+    font-weight: 700;
+    color: #475569;
+    cursor: pointer;
+    padding: 3px 2px;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.gcost-pt-other-details > summary::-webkit-details-marker {
+    display: none;
+}
+
+.gcost-pt-other-details > summary::after {
+    content: "▾";
+    font-size: 10px;
+    color: currentColor;
+    opacity: 0.72;
+    flex-shrink: 0;
+}
+
+.gcost-pt-other-details[open] > summary::after {
+    transform: rotate(180deg);
+}
+
+.gcost-pt-other-table {
+    margin-top: 4px;
+}
+
+.gcost-proxy-mult-row {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px dashed #e2e8f0;
+}
+
+.gcost-proxy-pills {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+}
+
+.gcost-proxy-pills .gcost-rate-chip {
+    padding: 5px 10px !important;
+    font-size: 11.5px !important;
+    font-variant-numeric: tabular-nums;
+}
+
+.gcost-proxy-custom-btn {
+    border-style: dashed !important;
+}
+
+.gcost-proxy-custom-btn.active {
+    border-style: solid !important;
+}
+
+.gcost-proxy-footer {
+    margin-top: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.gcost-proxy-status-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    color: #334155;
+    font-size: 11px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.gcost-proxy-status-badge.is-modified {
+    background: #eef2ff;
+    border-color: #c7d2fe;
+    color: #3730a3;
+}
+
+.gcost-proxy-hint {
+    font-size: 11px;
+    color: #64748b;
+    line-height: 1.4;
+}
+
+.gcost-proxy-custom-tray {
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.gcost-proxy-custom-label {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #334155;
+    margin: 0;
+}
+
+.gcost-proxy-mult-input {
+    width: 78px !important;
+    height: 30px !important;
+    padding: 3px 8px !important;
+    flex: 0 0 auto;
+    text-align: center;
+    font-size: 12.5px !important;
+    font-weight: 700 !important;
+    font-variant-numeric: tabular-nums;
+}
+
+.gcost-proxy-custom-unit {
+    font-size: 11px;
+    color: #64748b;
+}
+
+.gcost-custom-kw-tag {
+    display: inline-block;
+    margin-left: 5px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: #e2e8f0;
+    color: #334155;
+    font-size: 10px;
+    font-weight: 600;
+    max-width: 130px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+/* 다크 모드 대응 */
+body.gcost-theme-dark .gcost-other-models-details {
+    background: var(--gcost-d-elev1) !important;
+    border-color: var(--gcost-d-border-strong) !important;
+}
+
+body.gcost-theme-dark .gcost-other-compare-list .gcost-compare-row:hover {
+    background: var(--gcost-d-elev2) !important;
+}
+
+body.gcost-theme-dark .gcost-conn-mult-chip {
+    background: rgba(129, 140, 248, 0.2) !important;
+    border-color: rgba(129, 140, 248, 0.4) !important;
+    color: #c7d2fe !important;
+}
+
+body.gcost-theme-dark .gcost-other-models-details > summary,
+body.gcost-theme-dark .gcost-pt-other-details > summary {
+    color: var(--gcost-d-text-2);
+}
+
+body.gcost-theme-dark .gcost-other-pin-tag {
+    background: rgba(129, 140, 248, 0.2);
+    color: #c7d2fe;
+}
+
+body.gcost-theme-dark .gcost-pt-other-details,
+body.gcost-theme-dark .gcost-proxy-mult-row {
+    border-color: var(--gcost-d-border);
+}
+
+body.gcost-theme-dark .gcost-proxy-status-badge {
+    background: var(--gcost-d-elev1);
+    border-color: var(--gcost-d-border-strong);
+    color: var(--gcost-d-text-2);
+}
+
+body.gcost-theme-dark .gcost-proxy-status-badge.is-modified {
+    background: rgba(129, 140, 248, 0.2);
+    border-color: rgba(129, 140, 248, 0.4);
+    color: #c7d2fe;
+}
+
+body.gcost-theme-dark .gcost-proxy-hint,
+body.gcost-theme-dark .gcost-proxy-custom-unit {
+    color: var(--gcost-d-text-3);
+}
+
+body.gcost-theme-dark .gcost-proxy-custom-tray {
+    background: var(--gcost-d-elev1);
+    border-color: var(--gcost-d-border-strong);
+}
+
+body.gcost-theme-dark .gcost-proxy-custom-label {
+    color: var(--gcost-d-text-1);
+}
+
+body.gcost-theme-dark .gcost-custom-kw-tag {
+    background: var(--gcost-d-elev2);
+    color: var(--gcost-d-text-2);
+}
+
+@media (max-width: 480px) {
+    .gcost-proxy-pills .gcost-rate-chip {
+        padding: 4px 8px !important;
+        font-size: 11px !important;
+    }
+    .gcost-proxy-mult-input {
+        width: 70px !important;
+    }
+    .gcost-other-models-details > summary {
+        font-size: 11.5px;
+        padding: 8px 10px;
+    }
+}
+
+/* =========================================================
    실리태번 커스텀 테마 격리 보강 (아이콘·버튼 글로우/투명화/색상 덮어쓰기 차단)
    ========================================================= */
 .gcost-modal i,
@@ -3583,6 +3994,7 @@ body.gcost-theme-dark .gcost-cal-chip.is-max {
 .gcost-modal span,
 .gcost-modal strong,
 .gcost-modal label,
+.gcost-modal summary,
 .gcost-modal th,
 .gcost-modal td {
     text-shadow: none !important;

@@ -918,7 +918,7 @@
         <div class="side-title">Gemini Cost Calculator</div>
         <div class="side-meta mono">
           <span class="side-dot"></span>
-          <span>SillyTavern Extension · v3.0.2</span>
+          <span>SillyTavern Extension · v3.1.0</span>
         </div>
       </div>
 
@@ -998,12 +998,26 @@
               <div class="f-group">
                 <label for="simModel">모델 선택</label>
                 <select id="simModel">
-                  <option value="carbon">Gemini 4 Carbon / Argon</option>
-                  <option value="hydrogen">Gemini 4 Hydrogen</option>
-                  <option value="neon">Gemini 4 Neon</option>
-                  <option value="flash38">Gemini 3.8 Flash (~12/31)</option>
-                  <option value="flash35">Gemini 3.5 Flash-Lite</option>
-                  <option value="pro31">Gemini 3.1 Pro Preview (200k)</option>
+                  <optgroup label="Gemini 모델 (6종)">
+                    <option value="carbon">Gemini 4 Carbon / Argon</option>
+                    <option value="hydrogen">Gemini 4 Hydrogen</option>
+                    <option value="neon">Gemini 4 Neon</option>
+                    <option value="flash38">Gemini 3.8 Flash (~12/31)</option>
+                    <option value="flash35">Gemini 3.5 Flash-Lite</option>
+                    <option value="pro31">Gemini 3.1 Pro Preview (200k)</option>
+                  </optgroup>
+                  <optgroup label="타사 최신 모델 (10종)">
+                    <option value="opus55">Claude Opus 5.5</option>
+                    <option value="sonnet55">Claude Sonnet 5.5</option>
+                    <option value="gpt62astra">GPT-6.2 Astra</option>
+                    <option value="gpt62sol">GPT-6.2 / 6.1 Sol</option>
+                    <option value="dsv4pro">DeepSeek-V4-Pro (피크)</option>
+                    <option value="dsv41flash">DeepSeek-V4.1-Flash (피크)</option>
+                    <option value="glm54">GLM-5.4 / 5.3 / 5.2</option>
+                    <option value="glm53flash">GLM-5.3-Flash</option>
+                    <option value="gemmaAis">Gemma 4 / 3 (AI Studio · 로컬 무료)</option>
+                    <option value="gemmaPaid">Gemma 4 31B (유료 · 클라우드 참고)</option>
+                  </optgroup>
                 </select>
               </div>
 
@@ -1223,8 +1237,16 @@
 
         <div class="usage-list">
           <div class="usage-item">
-            <strong>크레딧 지갑 등록하기</strong>
-            [비용 설정] 탭에서 보유 중인 크레딧 잔액과 API 키 이름(라벨)을 등록하면 호출 시 통장처럼 자동 차감됩니다.
+            <strong>크레딧 지갑 등록 · 제공사 분리 &amp; [편집]</strong>
+            [비용 설정] 탭에서 보유 중인 크레딧 잔액과 API 키 이름을 등록하면 제공사별로 자동 분리 차감됩니다. 지갑별 제공사 배지가 자동 표시되며, <strong>[편집]</strong> 버튼으로 이름·제공사 라벨·키 매칭·만료일을 한 번에 수정할 수 있습니다.
+          </div>
+          <div class="usage-item">
+            <strong>타사 모델 10종 &amp; OpenRouter · Copilot 실측</strong>
+            Claude·GPT·DeepSeek·GLM·Gemma 10종을 자동 인식하며(평소엔 접힘, 사용 시 상단 노출), OpenRouter(<code>usage.cost</code>)와 GitHub Copilot(<code>copilot_usage</code>)은 서버 실측 청구액을 최우선 기록합니다.
+          </div>
+          <div class="usage-item">
+            <strong>중계 단가 배수 &amp; 커스텀 키워드 자동 매칭</strong>
+            할인·수수료 중계 사이트 이용 시 [비용 설정]의 <strong>중계 단가 배수</strong>(<code>×0.5</code>·<code>×0.7</code>·<code>×1.055</code>·<code>×1.1</code>·<code>직접 설정</code>)로 한 번에 보정할 수 있습니다. <em>(공식 API 사용자는 기본값 <code>×1</code> 유지)</em> 커스텀 프리셋에 키워드를 적으면 자동 전환도 됩니다.
           </div>
           <div class="usage-item">
             <strong>테마 · 메뉴 위치 · 배지 설정</strong>
@@ -1244,13 +1266,13 @@
       <!-- 05. 공식 단가표 -->
       <section id="pricing" class="section-card">
         <span class="sec-eyebrow mono">05 · PRICING REFERENCE</span>
-        <h2 class="sec-h2">내장 Gemini 모델 단가표 (1M 토큰당 USD)</h2>
-        <p class="sec-lead">공식 정가 기준이며, 커스텀 프리셋을 직접 추가하거나 Vertex 비글로벌 리전 +10% 할증을 원클릭으로 적용할 수 있습니다.</p>
+        <h2 class="sec-h2">내장 모델 단가표 (Gemini 6종 + 타사 10종 · 1M 토큰당 USD)</h2>
+        <p class="sec-lead">공식 정가 기준이며, 타사 모델은 평소 접혀 있다가 선택·호출 시 맨 위에 자동 노출됩니다. 커스텀 프리셋(키워드 자동 매칭) 및 중계 단가 배수도 지원합니다.</p>
 
         <div class="tbl-box mono">
           <table>
             <thead>
-              <tr><th>모델 프리셋</th><th>일반 입력</th><th>캐시 입력</th><th>출력 · 생각</th></tr>
+              <tr><th>Gemini 모델 프리셋 (6종)</th><th>일반 입력</th><th>캐시 입력</th><th>출력 · 생각</th></tr>
             </thead>
             <tbody>
               <tr><td><strong>Gemini 4 Carbon / Argon</strong></td><td>$4.00</td><td>$0.20</td><td>$20.00</td></tr>
@@ -1262,6 +1284,32 @@
             </tbody>
           </table>
         </div>
+
+        <details class="acc" style="margin-top:12px;">
+          <summary><span>타사 최신 모델 단가표 펼쳐보기 (10종 · Claude · GPT · DeepSeek · GLM · Gemma)</span><span class="acc-arrow">▼</span></summary>
+          <div class="acc-body" style="padding-top:10px;">
+            <div class="tbl-box mono" style="margin-top:0;">
+              <table>
+                <thead>
+                  <tr><th>타사 모델 프리셋 (10종)</th><th>일반 입력</th><th>캐시 읽기</th><th>출력 · 생각</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td><strong>Claude Opus 5.5</strong> (캐시 쓰기 1.25×)</td><td>$4.00</td><td>$0.20</td><td>$20.00</td></tr>
+                  <tr><td><strong>Claude Sonnet 5.5</strong> (캐시 쓰기 1.25×)</td><td>$2.00</td><td>$0.10</td><td>$10.00</td></tr>
+                  <tr><td><strong>GPT-6.2 Astra</strong> (캐시 쓰기 1.25×)</td><td>$8.00</td><td>$0.40</td><td>$40.00</td></tr>
+                  <tr><td><strong>GPT-6.2 / 6.1 Sol</strong> (캐시 쓰기 1.25×)</td><td>$2.00</td><td>$0.10</td><td>$10.00</td></tr>
+                  <tr><td><strong>DeepSeek-V4-Pro</strong> (피크 기준)</td><td>$1.32</td><td>$0.044</td><td>$3.96</td></tr>
+                  <tr><td><strong>DeepSeek-V4.1-Flash</strong> (피크 기준)</td><td>$0.30</td><td>$0.006</td><td>$1.20</td></tr>
+                  <tr><td><strong>GLM-5.4 / 5.3 / 5.2</strong></td><td>$1.40</td><td>$0.26</td><td>$4.40</td></tr>
+                  <tr><td><strong>GLM-5.3-Flash</strong></td><td>$0.15</td><td>$0.03</td><td>$0.50</td></tr>
+                  <tr><td><strong>Gemma 4 / 3</strong> (AI Studio · 로컬 무료)</td><td>$0.00</td><td>$0.00</td><td>$0.00</td></tr>
+                  <tr><td><strong>Gemma 4 31B</strong> (유료 · 클라우드 참고)</td><td>$0.20</td><td>$0.05</td><td>$0.40</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p style="font-size:12px;color:var(--ink-3);margin:8px 0 0;">※ OpenRouter(<code>usage.cost</code>)와 GitHub Copilot(<code>copilot_usage</code>) 연결 시 위 정적 단가표보다 서버가 내려주는 실제 청구액이 최우선 반영됩니다.</p>
+          </div>
+        </details>
       </section>
 
       <!-- 06. 꼼꼼한 FAQ (8종) -->
@@ -1347,19 +1395,46 @@
         <h2 class="sec-h2">업데이트 로그</h2>
         <p class="sec-lead">최근 버전부터 이전 아카이브까지 모든 변경 이력을 확인할 수 있습니다.</p>
 
+        <div class="log-card" style="border-color:var(--ink);border-left:4px solid var(--ink);background:#f8fafc;margin-bottom:14px;">
+          <div class="log-head">
+            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · v3.1.0에서 달라지는 핵심 5가지</strong></div>
+          </div>
+          <p style="font-size:13.5px;color:var(--ink-2);margin:6px 0 10px;">
+            확장 설정에 익숙하지 않으셔도 괜찮습니다. 이번 <strong>v3.1.0</strong>은 제미나이뿐 아니라 타사 모델이나 중계 사이트를 함께 쓰시는 분들도 별도 세팅 없이 바로 정확한 비용을 보실 수 있도록 개편했습니다.
+          </p>
+          <ul>
+            <li><strong>타사 모델 10종 자동 계산 (평소엔 접힘):</strong> Claude(Opus·Sonnet 5.5), GPT-6.2(Astra·Sol), DeepSeek(V4-Pro·V4.1-Flash), GLM(5.4·5.3-Flash), Gemma(AI Studio·로컬 무료 / 유료·클라우드 참고)를 자동 인식합니다. 평소엔 접혀 있어 화면이 길어지지 않고, 타사 모델을 쓰면 그 모델 1개만 맨 위에 자동으로 뜹니다.</li>
+            <li><strong>오픈라우터 · 깃허브 코파일럿 실제 청구액 그대로:</strong> 응답의 <code>usage.cost</code> · <code>copilot_usage</code>를 직접 읽어 어떤 모델로 바꿔 쳐도 오차 없이 기록합니다.</li>
+            <li><strong>중계 단가 배수 &amp; 커스텀 키워드:</strong> 할인 중계(<code>×0.5</code>·<code>×0.7</code>)나 수수료 중계(<code>×1.055</code>·<code>×1.1</code>) 이용 시 버튼 하나로 전체 모델에 일괄 적용됩니다. <em>(AI Studio·Vertex AI 공식 API 사용자는 기본값 <code>×1</code> 그대로 두시면 됩니다!)</em></li>
+            <li><strong>여러 제공사 지갑 자동 분리 &amp; [편집]:</strong> AI Studio·DeepSeek·Copilot 등 여러 지갑을 등록해도 호출한 제공사 지갑에서만 차감되며, 제공사 배지 표시와 <strong>[편집]</strong>으로 이름·라벨·키·만료일을 한 번에 수정할 수 있습니다.</li>
+            <li><strong>4개 탭 세로 높이 통일 &amp; 스크롤 밀림 제거:</strong> 탭 전환·목록 펼침 시 화면 덜컹거림을 없앴습니다.</li>
+          </ul>
+        </div>
+
         <div class="log-timeline">
           <div class="log-card latest">
             <div class="log-head">
-              <div><span class="tag tag-dark mono">v3.0.2</span><strong>로컬 추정 기본 캐시 적중률 보수적 변경 (80% → 0%)</strong></div>
+              <div><span class="tag tag-dark mono">v3.1.0</span><strong>멀티 모델 10종 접기/상단 노출 · OpenRouter 실측 · 커스텀 키워드 · 중계 배수</strong></div>
               <span class="tag mono" style="margin:0;">최신</span>
+            </div>
+            <ul>
+              <li><strong>타사 최신 모델 10종 추가 (기본 접힘 · 선택/감지 시 상단 고정):</strong> Claude Opus/Sonnet 5.5, GPT-6.2 Astra/Sol, DeepSeek V4-Pro/V4.1-Flash, GLM-5.4/5.3-Flash, Gemma(AI Studio·로컬 무료 / 유료·클라우드 참고)를 내장하고, Gemini 전용 Flex/Vertex(+10%) 옵션은 타사 모델에서 자동 격리했습니다.</li>
+              <li><strong>OpenRouter(<code>usage.cost</code>) · GitHub Copilot(<code>copilot_usage</code>) 실측 비용 최우선 연동:</strong> 응답의 실제 청구 달러 및 <code>total_nano_aiu</code>·<code>reasoning_tokens</code>를 직접 읽어 프리셋에 없는 모델이나 하위 프로바이더 가격 차이도 정확히 기록합니다.</li>
+              <li><strong>커스텀 키워드 자동 매칭 · 중계 단가 배수 · Copilot 연결 감지 · 캐시 쓰기(1.25×):</strong> 중계·다중 모델 스위칭 환경에 맞춰 키워드 자동 인식, 배수 보정, 캐시 쓰기 요금 반영을 지원합니다.</li>
+            </ul>
+          </div>
+
+          <div class="log-card">
+            <div class="log-head">
+              <div><span class="tag mono">v3.0.2</span><strong>로컬 추정 기본 캐시 적중률 보수적 변경 (80% → 0%)</strong></div>
             </div>
             <ul>
               <li>Vertex AI 스트리밍 등 API 실측(<code>usage</code>)이 전달되지 않아 로컬 추정으로 계산될 때, 실제 캐시 적중률이 낮은 환경에서 계산기가 실제 청구액보다 과소 표시되지 않도록 실측 대기 시 기본 캐시율을 <strong>0%</strong>로 조정했습니다.</li>
               <li>API 실측이 정상 수신되는 환경은 기존과 동일하게 실측값 및 자동 맞춤이 적용되며, 사용자가 직접 수동 지정한 캐시율도 유지됩니다.</li>
             </ul>
-          </article>
+          </div>
 
-          <article class="log-item">
+          <div class="log-card">
             <div class="log-head">
               <div><span class="tag mono">v3.0.1</span><strong>QR(/gen) 메인 오분류 · 커스텀 테마 아이콘 격리 핫픽스</strong></div>
             </div>
@@ -1383,98 +1458,14 @@
             </ul>
           </div>
 
-          <div class="log-card">
-            <div class="log-head">
-              <div><span class="tag mono">v2.5.1</span><strong>QR 태그 오탐 · 확장 독립 호출 · 확장/번역 오분류 핫픽스</strong></div>
-            </div>
-            <ul>
-              <li>특정 편의 확장의 전역 네트워크 래퍼 때문에 일반 전송이나 타 확장 호출에도 QR 태그가 잘못 붙던 현상을 수정하고, QR 입력 팝업 응답 인식 구간을 보강했습니다.</li>
-              <li>메인 채팅 생성 없이 <code>generateRaw()</code>를 직접 호출하는 외부 확장의 AI 요청이 메인이 아닌 확장 · 부가기능으로 정확히 분류되도록 수정했습니다.</li>
-              <li>확장 이름이 특정된 호출은 프롬프트 본문 키워드로 번역·요약에 오분류되지 않고 <strong>확장</strong>으로 정확히 집계되도록 개선했으며, 기존 오분류 기록도 1회 자동 보정합니다.</li>
-            </ul>
-            <div style="margin-top:14px;">
-              <div style="font-size:12px;font-weight:700;color:var(--ink);margin-bottom:6px;">API 호출 자동 분류 구조 (v2.5.1 기준)</div>
-              <div class="tbl-box tbl-text" style="margin-top:0;">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>순서</th>
-                      <th>감지 조건</th>
-                      <th>최종 분류</th>
-                      <th>표시 라벨</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td><strong>1. 투명 래퍼 제외</strong></td>
-                      <td>중간에서 네트워크만 감시하는 래퍼 확장은 건너뛰고 원본 호출자 추적</td>
-                      <td>—</td>
-                      <td>원본 확장명 유지</td>
-                    </tr>
-                    <tr>
-                      <td><strong>2. 메인 채팅</strong></td>
-                      <td>실리태번 코어(<code>GENERATION_STARTED</code>, 일반 생성)로 발생한 본 채팅</td>
-                      <td><strong>메인</strong></td>
-                      <td>일반: 메인 / QR: 메인 + QR</td>
-                    </tr>
-                    <tr>
-                      <td><strong>3. 확장 독립 호출</strong></td>
-                      <td>메인 생성 신호 없이 <code>generateRaw()</code> 또는 <code>quiet</code> 모드로 호출</td>
-                      <td><strong>부가</strong></td>
-                      <td>확장명 있으면 4번 적용, 없으면 확장 · 부가기능</td>
-                    </tr>
-                    <tr>
-                      <td><strong>4. 특정 확장 호출</strong></td>
-                      <td>호출 스택에서 확장 폴더명이 특정된 경우 (상태창·유틸·번역·요약 등)</td>
-                      <td><strong>번역 / 요약 / 확장</strong></td>
-                      <td>URL·확장명 기준 판별 후 확장명 그대로 표시</td>
-                    </tr>
-                    <tr>
-                      <td><strong>5. 출처 미상 폴백</strong></td>
-                      <td>확장명을 잡지 못한 경우에만 URL·프롬프트 키워드로 보조 판별</td>
-                      <td><strong>번역 / 요약 / 부가 / 확장</strong></td>
-                      <td>번역 · 요약 · 부가기능 · 외부 API</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-
-          <div class="log-card">
-            <div class="log-head">
-              <div><span class="tag mono">v2.5.0</span><strong>정가 일원화 · 진입 메뉴 선택 · QR 구분 · ? 단가표 팝오버</strong></div>
-            </div>
-            <ul>
-              <li>12/1 Carbon · Argon 프로모션 종료 정식 반영 및 기존 11월 기록 보존</li>
-              <li>⚙ 확장 설정에서 진입 메뉴 버튼 위치 선택(마법봉 / 햄버거 / 둘 다) 신설</li>
-              <li>일반 Send vs QR 생성 구분 태그 및 용도별 사용량 메인 하위 QR 집계 추가</li>
-              <li>현재 채팅 · 비용 설정 ? 단가표 팝오버, 프리셋 하단 단가 캡션, 라이트 모드 슬림 스크롤바 적용</li>
-            </ul>
-          </div>
-
-          <div class="log-card">
-            <div class="log-head">
-              <div><span class="tag mono">v2.4.3</span><strong>비스트리밍 · QR 응답 비용 배지 즉시 표시 핫픽스</strong></div>
-            </div>
-            <ul>
-              <li>스트리밍 없이 한 번에 출력되는 응답(QR 포함) 및 과거 메시지 더 불러오기 시 렌더링 완료를 감지해 배지가 즉시 표시되도록 수정</li>
-            </ul>
-          </div>
-
-          <div class="log-card">
-            <div class="log-head">
-              <div><span class="tag mono">v2.4.2</span><strong>외부 확장 호출 라벨 오인 핫픽스</strong></div>
-            </div>
-            <ul>
-              <li>특정 편의·테마 확장의 네트워크 감시·투명 래퍼를 제외 목록에 추가해 확장별 집계 정확도 보강</li>
-            </ul>
-          </div>
-
           <details class="acc">
-            <summary><span>v2.x 아카이브 (v2.0.0 ~ v2.4.1)</span><span class="acc-arrow">▼</span></summary>
+            <summary><span>v2.x 아카이브 (v2.0.0 ~ v2.5.1)</span><span class="acc-arrow">▼</span></summary>
             <div class="acc-body">
               <ul>
+                <li><strong>v2.5.1:</strong> QR 태그 오탐 수정·팝업 인식 보강, 외부 확장 독립 호출(<code>generateRaw</code>) 분리, 확장/번역 오분류 수정 및 1회 자동 보정</li>
+                <li><strong>v2.5.0:</strong> 12/1 Carbon · Argon 프로모션 종료 정식 반영(기존 11월 기록 보존), ⚙ 확장 설정 진입 메뉴 위치 선택, 일반 Send vs QR 구분, ? 단가표 팝오버 및 슬림 스크롤바</li>
+                <li><strong>v2.4.3:</strong> 비스트리밍·QR 응답 및 과거 메시지 불러오기 시 비용 배지 즉시 표시 핫픽스</li>
+                <li><strong>v2.4.2:</strong> 특정 편의·테마 확장의 네트워크 감시·투명 래퍼 제외 목록 추가</li>
                 <li><strong>v2.4.1:</strong> 생각 토큰 중복·800ms 이중 차감·빈 에러 스트림 차단, 최종 전송 배열 기준 고정 프롬프트 자동 측정 개편 및 상세 툴팁</li>
                 <li><strong>v2.4.0:</strong> 라이트/다크 슬레이트 테마 전환 신설, 말풍선 배지 디자인 개편, 장기 채팅·전송·네트워크 성능 최적화 6종</li>
                 <li><strong>v2.3.0:</strong> 다음 1턴 미적중 예상액 병기, 캐시 풀 미스(0%) 실시간 알림, 2027/1/12 참고 시뮬레이터, Vertex 비글로벌(+10%) 원클릭 지원</li>
@@ -1482,6 +1473,53 @@
                 <li><strong>v2.1.0 ~ v2.1.1:</strong> 선불 크레딧 지갑(다계정 자동 차감 · API 키 이름 다중 매칭 · 자동 환불 · D-Day) 신설</li>
                 <li><strong>v2.0.0:</strong> 캐싱 분석 전용 탭(4탭 구조) 신설, 공식 암묵적 캐싱 최소 토큰 임계값 적용</li>
               </ul>
+              <div style="margin-top:14px;">
+                <div style="font-size:12px;font-weight:700;color:var(--ink);margin-bottom:6px;">API 호출 자동 분류 구조 (v2.5.1 기준)</div>
+                <div class="tbl-box tbl-text" style="margin-top:0;">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>순서</th>
+                        <th>감지 조건</th>
+                        <th>최종 분류</th>
+                        <th>표시 라벨</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td><strong>1. 투명 래퍼 제외</strong></td>
+                        <td>중간에서 네트워크만 감시하는 래퍼 확장은 건너뛰고 원본 호출자 추적</td>
+                        <td>—</td>
+                        <td>원본 확장명 유지</td>
+                      </tr>
+                      <tr>
+                        <td><strong>2. 메인 채팅</strong></td>
+                        <td>실리태번 코어(<code>GENERATION_STARTED</code>, 일반 생성)로 발생한 본 채팅</td>
+                        <td><strong>메인</strong></td>
+                        <td>일반: 메인 / QR: 메인 + QR</td>
+                      </tr>
+                      <tr>
+                        <td><strong>3. 확장 독립 호출</strong></td>
+                        <td>메인 생성 신호 없이 <code>generateRaw()</code> 또는 <code>quiet</code> 모드로 호출</td>
+                        <td><strong>부가</strong></td>
+                        <td>확장명 있으면 4번 적용, 없으면 확장 · 부가기능</td>
+                      </tr>
+                      <tr>
+                        <td><strong>4. 특정 확장 호출</strong></td>
+                        <td>호출 스택에서 확장 폴더명이 특정된 경우 (상태창·유틸·번역·요약 등)</td>
+                        <td><strong>번역 / 요약 / 확장</strong></td>
+                        <td>URL·확장명 기준 판별 후 확장명 그대로 표시</td>
+                      </tr>
+                      <tr>
+                        <td><strong>5. 출처 미상 폴백</strong></td>
+                        <td>확장명을 잡지 못한 경우에만 URL·프롬프트 키워드로 보조 판별</td>
+                        <td><strong>번역 / 요약 / 부가 / 확장</strong></td>
+                        <td>번역 · 요약 · 부가기능 · 외부 API</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </div>
           </details>
 
@@ -1537,12 +1575,22 @@
 
       // 3. 실시간 비용 시뮬레이터
       const MODELS = {
-        carbon:   { i: 4.00, c: 0.20,  o: 20.00, ih: 4.00, ch: 0.20, oh: 20.00 },
-        hydrogen: { i: 1.50, c: 0.075, o: 7.50,  ih: 1.50, ch: 0.075, oh: 7.50 },
-        neon:     { i: 3.00, c: 0.15,  o: 15.00, ih: 3.00, ch: 0.15, oh: 15.00 },
-        flash38:  { i: 0.75, c: 0.075, o: 3.75,  ih: 0.75, ch: 0.075, oh: 3.75 },
-        flash35:  { i: 0.30, c: 0.03,  o: 2.50,  ih: 0.30, ch: 0.03, oh: 2.50 },
-        pro31:    { i: 2.00, c: 0.20,  o: 12.00, ih: 4.00, ch: 0.40, oh: 18.00 }
+        carbon:     { i: 4.00, c: 0.20,  o: 20.00, ih: 4.00, ch: 0.20,  oh: 20.00, isGemini: true },
+        hydrogen:   { i: 1.50, c: 0.075, o: 7.50,  ih: 1.50, ch: 0.075, oh: 7.50,  isGemini: true },
+        neon:       { i: 3.00, c: 0.15,  o: 15.00, ih: 3.00, ch: 0.15,  oh: 15.00, isGemini: true },
+        flash38:    { i: 0.75, c: 0.075, o: 3.75,  ih: 0.75, ch: 0.075, oh: 3.75,  isGemini: true },
+        flash35:    { i: 0.30, c: 0.03,  o: 2.50,  ih: 0.30, ch: 0.03,  oh: 2.50,  isGemini: true },
+        pro31:      { i: 2.00, c: 0.20,  o: 12.00, ih: 4.00, ch: 0.40,  oh: 18.00, isGemini: true },
+        opus55:     { i: 4.00, c: 0.20,  o: 20.00, ih: 4.00, ch: 0.20,  oh: 20.00, isGemini: false },
+        sonnet55:   { i: 2.00, c: 0.10,  o: 10.00, ih: 2.00, ch: 0.10,  oh: 10.00, isGemini: false },
+        gpt62astra: { i: 8.00, c: 0.40,  o: 40.00, ih: 8.00, ch: 0.40,  oh: 40.00, isGemini: false },
+        gpt62sol:   { i: 2.00, c: 0.10,  o: 10.00, ih: 2.00, ch: 0.10,  oh: 10.00, isGemini: false },
+        dsv4pro:    { i: 1.32, c: 0.044, o: 3.96,  ih: 1.32, ch: 0.044, oh: 3.96,  isGemini: false },
+        dsv41flash: { i: 0.30, c: 0.006, o: 1.20,  ih: 0.30, ch: 0.006, oh: 1.20,  isGemini: false },
+        glm54:      { i: 1.40, c: 0.26,  o: 4.40,  ih: 1.40, ch: 0.26,  oh: 4.40,  isGemini: false },
+        glm53flash: { i: 0.15, c: 0.03,  o: 0.50,  ih: 0.15, ch: 0.03,  oh: 0.50,  isGemini: false },
+        gemmaAis:   { i: 0.00, c: 0.00,  o: 0.00,  ih: 0.00, ch: 0.00,  oh: 0.00,  isGemini: false },
+        gemmaPaid:  { i: 0.20, c: 0.05,  o: 0.40,  ih: 0.20, ch: 0.05,  oh: 0.40,  isGemini: false }
       };
 
       const simIds = ["simModel", "simIn", "simOut", "simRate", "simCache", "simReg", "simFlex"];
@@ -1559,12 +1607,28 @@
         if (e && e.target === regEl && regEl.checked) flexEl.checked = false;
 
         const p = MODELS[document.getElementById("simModel").value] || MODELS.carbon;
+        const isGem = Boolean(p.isGemini);
+        if (!isGem) {
+          regEl.checked = false;
+          flexEl.checked = false;
+        }
+        regEl.disabled = !isGem;
+        flexEl.disabled = !isGem;
+        if (regEl.closest(".chk-row")) {
+          regEl.closest(".chk-row").style.opacity = isGem ? "1" : "0.45";
+          regEl.closest(".chk-row").style.cursor = isGem ? "pointer" : "not-allowed";
+        }
+        if (flexEl.closest(".chk-row")) {
+          flexEl.closest(".chk-row").style.opacity = isGem ? "1" : "0.45";
+          flexEl.closest(".chk-row").style.cursor = isGem ? "pointer" : "not-allowed";
+        }
         const tot = Math.max(0, Number(document.getElementById("simIn").value) || 0);
         const out = Math.max(0, Number(document.getElementById("simOut").value) || 0);
         const rate = Math.max(1, Number(document.getElementById("simRate").value) || 1400);
         const pct = Number(document.getElementById("simCache").value) || 0;
-        const isFlex = flexEl.checked;
-        const mult = isFlex ? 0.5 : (regEl.checked ? 1.1 : 1);
+        const isFlex = isGem && flexEl.checked;
+        const isReg = isGem && !isFlex && regEl.checked;
+        const mult = isFlex ? 0.5 : (isReg ? 1.1 : 1);
 
         document.getElementById("simCacheVal").textContent = pct + "%";
         const hi = tot > 200000;
