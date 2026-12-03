@@ -918,7 +918,7 @@
         <div class="side-title">Gemini Cost Calculator</div>
         <div class="side-meta mono">
           <span class="side-dot"></span>
-          <span>SillyTavern Extension · v3.1.0</span>
+          <span>SillyTavern Extension · v3.1.1</span>
         </div>
       </div>
 
@@ -1414,8 +1414,18 @@
         <div class="log-timeline">
           <div class="log-card latest">
             <div class="log-head">
-              <div><span class="tag tag-dark mono">v3.1.0</span><strong>멀티 모델 10종 접기/상단 노출 · OpenRouter 실측 · 커스텀 키워드 · 중계 배수</strong></div>
+              <div><span class="tag tag-dark mono">v3.1.1</span><strong>타 제공사 지갑 오차감 자동 차단 · 지갑별 개별 중계 배율(×N)</strong></div>
               <span class="tag mono" style="margin:0;">최신</span>
+            </div>
+            <ul>
+              <li><strong>타 제공사 지갑 오차감 자동 차단:</strong> 코파일럿(본문) + 딥시크(요약)처럼 여러 제공사를 함께 쓸 때, API 키 매칭이 설정된 전용 지갑에 다른 제공사 호출 비용이 잘못 차감되지 않도록 호출 제공사 버킷 기준으로 엄격히 격리했습니다. <em>(키 매칭 없이 수동 지갑 1개만 쓰는 기존 환경은 그대로 유지됩니다.)</em></li>
+              <li><strong>지갑별 개별 중계·대행 배율(×N):</strong> 크레딧 지갑 <strong>[편집]</strong>에서 지갑마다 개별 배율을 지정할 수 있습니다. 개별 배율이 설정된 지갑은 전체 배율보다 우선 적용되며, 비워두면 기존 전체 배율을 따릅니다.</li>
+            </ul>
+          </div>
+
+          <div class="log-card">
+            <div class="log-head">
+              <div><span class="tag mono">v3.1.0</span><strong>멀티 모델 10종 접기/상단 노출 · OpenRouter 실측 · 커스텀 키워드 · 중계 배수</strong></div>
             </div>
             <ul>
               <li><strong>타사 최신 모델 10종 추가 (기본 접힘 · 선택/감지 시 상단 고정):</strong> Claude Opus/Sonnet 5.5, GPT-6.2 Astra/Sol, DeepSeek V4-Pro/V4.1-Flash, GLM-5.4/5.3-Flash, Gemma(AI Studio·로컬 무료 / 유료·클라우드 참고)를 내장하고, Gemini 전용 Flex/Vertex(+10%) 옵션은 타사 모델에서 자동 격리했습니다.</li>

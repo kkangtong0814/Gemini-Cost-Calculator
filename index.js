@@ -3,7 +3,7 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.1.0";
+const EXT_VERSION = "3.1.1";
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
 const STATS_STORAGE_KEY = "gemini_cost_daily_stats_v2";
 const RECENT_LOGS_KEY = "gemini_cost_recent_logs_v2";
@@ -569,7 +569,7 @@ function getActiveConnectionProfileName() {
  * SillyTavern 다중 API 키 관리에서 현재 활성화된 '키 이름(label)' 목록만 안전하게 조회
  * (API 키 원문은 단 한 글자도 읽거나 저장하지 않음)
  */
-function getActiveSecretLabels(preferredSource = "") {
+function getActiveSecretLabels(preferredSource = "", strictSource = false) {
     const labels = [];
     try {
         const state = cachedSecretState;
@@ -590,9 +590,11 @@ function getActiveSecretLabels(preferredSource = "") {
 
         const orderedKeys = [];
         if (sourceToSecretKey[source]) orderedKeys.push(sourceToSecretKey[source]);
-        Object.keys(state).forEach(k => {
-            if (!orderedKeys.includes(k)) orderedKeys.push(k);
-        });
+        if (!strictSource || !sourceToSecretKey[source]) {
+            Object.keys(state).forEach(k => {
+                if (!orderedKeys.includes(k)) orderedKeys.push(k);
+            });
+        }
 
         for (const sKey of orderedKeys) {
             const arr = state[sKey];
@@ -606,6 +608,43 @@ function getActiveSecretLabels(preferredSource = "") {
         }
     } catch { /* ignore */ }
     return labels;
+}
+
+function inferWalletSourceBucket(wallet) {
+    if (!wallet) return "";
+    try {
+        const names = parseWalletMatchNames(wallet.profileName).map(n => n.toLowerCase());
+        if (names.length > 0 && cachedSecretState && typeof cachedSecretState === "object") {
+            const keyToSource = {
+                api_key_vertexai: "vertexai",
+                api_key_makersuite: "makersuite",
+                api_key_openrouter: "openrouter",
+                api_key_deepseek: "deepseek",
+                api_key_claude: "claude",
+                api_key_openai: "openai",
+                api_key_xai: "xai",
+                api_key_custom: "custom",
+            };
+            for (const [sKey, src] of Object.entries(keyToSource)) {
+                const arr = cachedSecretState[sKey];
+                if (!Array.isArray(arr)) continue;
+                if (arr.some(e => e && typeof e.label === "string" && names.includes(e.label.trim().toLowerCase()))) {
+                    return src;
+                }
+            }
+        }
+    } catch { /* ignore */ }
+    const prov = String(wallet.customProvider || wallet.lastProvider || "").toLowerCase();
+    if (!prov) return "";
+    if (prov.includes("vertex")) return "vertexai";
+    if (prov.includes("ai studio") || prov.includes("makersuite")) return "makersuite";
+    if (prov.includes("openrouter")) return "openrouter";
+    if (prov.includes("deepseek")) return "deepseek";
+    if (prov.includes("anthropic") || prov.includes("claude")) return "claude";
+    if (prov.includes("openai")) return "openai";
+    if (prov.includes("xai") || prov.includes("grok")) return "xai";
+    if (prov.includes("copilot") || prov.includes("프록시") || prov.includes("중계") || prov.includes("custom")) return "custom";
+    return "";
 }
 
 /**
@@ -650,8 +689,18 @@ function resolveTargetWalletWithReason(walletsData, preferredSource = "") {
     const items = Array.isArray(walletsData?.items) ? walletsData.items : [];
     if (items.length === 0 || walletsData?.paused) return { wallet: null, matchedBy: "", matchedName: "" };
 
+    const normSource = String(preferredSource || "").toLowerCase().trim();
+    const isSourceBoundMismatch = (w) => {
+        if (!normSource || !w) return false;
+        const hasKeyBinding = parseWalletMatchNames(w.profileName).length > 0;
+        if (!hasKeyBinding) return false;
+        const wBucket = inferWalletSourceBucket(w);
+        return Boolean(wBucket && wBucket !== normSource);
+    };
+
     // 1. 현재 호출된 제공사(preferredSource)의 활성 API 키 이름(label) 최우선 매칭 (지갑 등록 순서 무관)
-    const activeLabels = getActiveSecretLabels(preferredSource);
+    // preferredSource가 명확한 호출은 해당 제공사 버킷의 키만 엄격히 매칭해 타 제공사 오차감 방지
+    const activeLabels = getActiveSecretLabels(normSource, Boolean(normSource));
     if (activeLabels.length > 0) {
         for (const lbl of activeLabels) {
             const lblLower = lbl.toLowerCase();
@@ -664,22 +713,25 @@ function resolveTargetWalletWithReason(walletsData, preferredSource = "") {
         }
     }
 
-    // 2. SillyTavern 연결 프로필 이름 매칭
+    // 2. SillyTavern 연결 프로필 이름 매칭 (다른 제공사 키에 묶인 전용 지갑은 제외)
     const activeProfile = getActiveConnectionProfileName();
     if (activeProfile) {
         const lowerProf = activeProfile.toLowerCase();
         for (const w of items) {
             const names = parseWalletMatchNames(w.profileName);
             if (names.some(n => n.toLowerCase() === lowerProf)) {
+                if (isSourceBoundMismatch(w)) continue;
                 return { wallet: w, matchedBy: "profile", matchedName: activeProfile };
             }
         }
     }
 
-    // 3. 수동 선택 활성 지갑
+    // 3. 수동 선택 활성 지갑 (키 매칭으로 다른 제공사에 묶인 전용 지갑이면 오차감 방지를 위해 건너뜀)
     if (walletsData.activeId) {
         const byId = items.find(w => w.id === walletsData.activeId);
-        if (byId) return { wallet: byId, matchedBy: "manual", matchedName: "" };
+        if (byId && !isSourceBoundMismatch(byId)) {
+            return { wallet: byId, matchedBy: "manual", matchedName: "" };
+        }
     }
     return { wallet: null, matchedBy: "", matchedName: "" };
 }
@@ -950,10 +1002,17 @@ function isGeminiPresetKey(key) {
     return Boolean(key && PRESETS[key] && PRESETS[key].group === "gemini");
 }
 
-function getProxyMultiplier(settings) {
-    const raw = Number(settings?.proxyRateMultiplier);
-    if (!Number.isFinite(raw) || raw <= 0) return 1;
-    return Math.min(10, Math.max(0.05, Math.round(raw * 1000) / 1000));
+function normalizeProxyMultiplier(raw) {
+    const num = Number(raw);
+    if (!Number.isFinite(num) || num <= 0) return null;
+    return Math.min(10, Math.max(0.05, Math.round(num * 1000) / 1000));
+}
+
+function getProxyMultiplier(settings, targetWallet = null) {
+    const walletMult = targetWallet ? normalizeProxyMultiplier(targetWallet.proxyMultiplier) : null;
+    if (walletMult !== null) return walletMult;
+    const globalMult = normalizeProxyMultiplier(settings?.proxyRateMultiplier);
+    return globalMult !== null ? globalMult : 1;
 }
 
 function getRegionalMultiplier(settings, isCustomPricing = false, isGeminiModel = true) {
@@ -1128,7 +1187,7 @@ function detectCurrentStConnection(url = "", reqBody = null, settings = null, ha
     return { provider, regionLabel, reqSource, isVertex, isAiStudio, isOllama, isOpenRouter, isCopilot };
 }
 
-function resolveTierPricingDecision(settings, requestedFlex, responseTier, isCustomPricing = false, isVertex = false, isGeminiModel = true) {
+function resolveTierPricingDecision(settings, requestedFlex, responseTier, isCustomPricing = false, isVertex = false, isGeminiModel = true, targetWallet = null) {
     const mode = settings?.serviceTierMode || "auto";
     let isFlex = false;
     let flexStatus = "";
@@ -1154,11 +1213,11 @@ function resolveTierPricingDecision(settings, requestedFlex, responseTier, isCus
     }
     const regionalMult = isFlex ? 1 : getRegionalMultiplier(settings, isCustomPricing, isGeminiModel);
     const tierMult = isFlex ? 0.5 : 1;
-    const proxyMult = getProxyMultiplier(settings);
+    const proxyMult = getProxyMultiplier(settings, targetWallet);
     return { isFlex, flexStatus, tierMult, regionalMult, proxyMult, effectiveMult: regionalMult * tierMult * proxyMult };
 }
 
-function getEstimateTierState(settings, isCustomPricing = false, isGeminiModel = true) {
+function getEstimateTierState(settings, isCustomPricing = false, isGeminiModel = true, targetWallet = undefined) {
     const mode = settings?.serviceTierMode || "auto";
     let isFlex = false;
     if (isGeminiModel) {
@@ -1169,9 +1228,18 @@ function getEstimateTierState(settings, isCustomPricing = false, isGeminiModel =
             if (snap && snap.isFlex === true) isFlex = true;
         }
     }
+    let resolvedWallet = targetWallet;
+    if (resolvedWallet === undefined) {
+        try {
+            const liveConn = detectCurrentStConnection("", null, settings, false);
+            resolvedWallet = resolveTargetWallet(loadWallets(), liveConn.reqSource || "");
+        } catch {
+            resolvedWallet = null;
+        }
+    }
     const regionalMult = isFlex ? 1 : getRegionalMultiplier(settings, isCustomPricing, isGeminiModel);
     const tierMult = isFlex ? 0.5 : 1;
-    const proxyMult = getProxyMultiplier(settings);
+    const proxyMult = getProxyMultiplier(settings, resolvedWallet);
     return { isFlex, regionalMult, tierMult, proxyMult, effectiveMult: regionalMult * tierMult * proxyMult };
 }
 
@@ -2385,7 +2453,8 @@ function installFetchInterceptor() {
 
                 const isCustomPricing = Boolean(resolved.isCustom) || (!resolved.matched && (curSettings.preset === "custom" || Boolean(findPresetByKey(curSettings.preset, curSettings)?.isCustom)));
                 const isGeminiModel = resolved.isGemini !== false;
-                const tierDecision = resolveTierPricingDecision(curSettings, requestedFlex, responseTier, isCustomPricing, connInfo.isVertex, isGeminiModel);
+                const callTargetWallet = resolveTargetWallet(loadWallets(), connInfo.reqSource || "");
+                const tierDecision = resolveTierPricingDecision(curSettings, requestedFlex, responseTier, isCustomPricing, connInfo.isVertex, isGeminiModel, callTargetWallet);
                 const calcRes = calcTurnCostUsd(
                     normalInput, cacheTokens, outTokens, thinkTokens, totalInput, resolved.pricing, tierDecision.effectiveMult, cacheWriteTokens
                 );
@@ -4043,8 +4112,10 @@ function buildModalSettingsHtml(settings, basePromptInfo = null, cacheRateInfo =
                 const dday = getWalletDdayLabel(w.expiresAt);
                 const wProv = resolveWalletProviderLabel(w);
                 const wProvTag = wProv ? `<span class="gcost-wallet-prov-badge">${escapeHtml(wProv)}</span>` : "";
+                const wMult = normalizeProxyMultiplier(w.proxyMultiplier);
                 const subTags = [
                     w.profileName ? `매칭:${w.profileName}` : "",
+                    wMult !== null ? `배율 ×${wMult}` : "",
                     dday,
                 ].filter(Boolean).join(" · ");
                 return `
@@ -4087,6 +4158,10 @@ function buildModalSettingsHtml(settings, basePromptInfo = null, cacheRateInfo =
                                 <label class="gcost-mset-label">만료일 (선택)</label>
                                 <input type="date" class="gcost-mset-input gcost-we-expires" value="${escapeHtml(w.expiresAt || "")}" />
                             </div>
+                        </div>
+                        <div class="gcost-mset-row" style="margin-top:6px;">
+                            <label class="gcost-mset-label">개별 중계 배율 (선택 · 비우면 전체 배율 따름)</label>
+                            <input type="number" step="0.005" min="0.05" max="10" class="gcost-mset-input gcost-we-mult" placeholder="비우면 전체 설정 적용 (예: 0.5, 1, 1.1)" value="${wMult !== null ? escapeHtml(String(wMult)) : ""}" />
                         </div>
                         <div class="gcost-wallet-edit-actions">
                             <button type="button" class="gcost-btn gcost-btn-xs gcost-we-cancel-btn">취소</button>
@@ -4960,11 +5035,14 @@ function openExtensionSettingsModal(onChanged) {
 function getConnectionSummaryData(settings) {
     const snap = loadLastConnectionSnapshot();
     const liveConn = detectCurrentStConnection("", null, settings, false);
+    const walletsData = loadWallets();
+    const activeWalletRes = resolveTargetWalletWithReason(walletsData, liveConn.reqSource || "");
+    const activeWallet = activeWalletRes.wallet;
     const activePresetObj = findPresetByKey(settings.preset, settings);
     const activeModelKey = snap?.modelKey || settings.preset;
     const isGeminiActive = isGeminiPresetKey(activeModelKey);
     const isCustomActive = activeModelKey === "custom" || Boolean(findPresetByKey(activeModelKey, settings)?.isCustom);
-    const activeTierState = getEstimateTierState(settings, isCustomActive, isGeminiActive);
+    const activeTierState = getEstimateTierState(settings, isCustomActive, isGeminiActive, activeWallet);
     const proxyMult = activeTierState.proxyMult;
 
     const provider = snap?.provider === "중계 · 프록시" ? "프록시" : (snap?.provider || liveConn.provider);
@@ -5010,9 +5088,6 @@ function getConnectionSummaryData(settings) {
     const cacheRate = (pricingSrc.cacheBase ?? settings.cacheBase ?? 0) * mult;
     const outRate = (pricingSrc.outBase ?? settings.outBase ?? 0) * mult;
 
-    const walletsData = loadWallets();
-    const activeWalletRes = resolveTargetWalletWithReason(walletsData, liveConn.reqSource || "");
-    const activeWallet = activeWalletRes.wallet;
     const activeWalletLabel = activeWallet
         ? `${activeWallet.name} (${formatWalletAmount(activeWallet.balance, activeWallet.currency)})`
         : "";
@@ -5511,9 +5586,15 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         const nextProvider = String($box.find(".gcost-we-provider").val() || "").trim();
         const rawKeys = String($box.find(".gcost-we-keys").val() || "").trim();
         const nextExpires = String($box.find(".gcost-we-expires").val() || "").trim();
+        const rawMult = String($box.find(".gcost-we-mult").val() || "").trim();
+        const parsedMult = rawMult ? normalizeProxyMultiplier(rawMult) : null;
 
         if (!nextName) {
             if (window.toastr) toastr.warning("지갑 이름을 입력해 주세요.");
+            return;
+        }
+        if (rawMult && parsedMult === null) {
+            if (window.toastr) toastr.warning("개별 배율은 0.05 ~ 10 사이의 숫자로 입력해 주세요.");
             return;
         }
         const nextNames = parseWalletMatchNames(rawKeys);
@@ -5529,6 +5610,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         target.customProvider = nextProvider;
         target.profileName = nextNames.join(", ");
         target.expiresAt = nextExpires;
+        target.proxyMultiplier = parsedMult;
         target.updatedAt = Date.now();
         saveWallets(wData);
         renderStatsUI();
