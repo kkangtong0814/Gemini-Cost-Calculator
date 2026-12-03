@@ -253,7 +253,7 @@
     box-sizing: border-box !important;
 }
 
-/* 메인 4탭 모달만 모든 탭에서 동일한 세로 높이 유지 (확장 설정 · 오류 확인 · 영수증 서브 모달은 기존 내용 크기 유지) */
+/* 메인 4탭 모달은 모든 탭에서 동일한 세로 높이 유지 (확장 설정 · 오류 확인 서브 모달은 내용 크기, 영수증 모달은 별도 고정 높이) */
 .gcost-modal:not(.gcost-diag-modal):not(.gcost-receipt-modal) {
     height: min(720px, 84vh) !important;
     height: min(720px, 84dvh) !important;
@@ -2083,7 +2083,8 @@ body.gcost-theme-dark #gcost_w_currency,
 body.gcost-theme-dark #gcost_w_amount,
 body.gcost-theme-dark #gcost_w_expires,
 body.gcost-theme-dark #gcost_w_profile,
-body.gcost-theme-dark #gcost_live_wallet_select {
+body.gcost-theme-dark #gcost_live_wallet_select,
+body.gcost-theme-dark #gcost_ext_long_chat_toast {
     background: #151921 !important;
     background-color: #151921 !important;
     background-image: none !important;
@@ -3066,6 +3067,8 @@ body.gcost-theme-dark .gcost-tier-mode-row {
 
 .gcost-receipt-modal {
     max-width: 500px !important;
+    height: min(720px, 84vh) !important;
+    height: min(720px, 84dvh) !important;
 }
 
 .gcost-rcpt-nav {
@@ -3538,6 +3541,11 @@ body.gcost-theme-dark .gcost-cal-chip.is-max {
 }
 
 @media (max-width: 520px) {
+    .gcost-receipt-modal {
+        height: 86vh !important;
+        height: 86dvh !important;
+    }
+
     .gcost-receipt-paper {
         padding: 12px 10px !important;
     }

@@ -918,7 +918,7 @@
         <div class="side-title">Gemini Cost Calculator</div>
         <div class="side-meta mono">
           <span class="side-dot"></span>
-          <span>SillyTavern Extension · v3.1.1</span>
+          <span>SillyTavern Extension · v3.1.2</span>
         </div>
       </div>
 
@@ -1006,7 +1006,7 @@
                     <option value="flash35">Gemini 3.5 Flash-Lite</option>
                     <option value="pro31">Gemini 3.1 Pro Preview (200k)</option>
                   </optgroup>
-                  <optgroup label="타사 최신 모델 (10종)">
+                  <optgroup label="타사 최신 모델 (12종)">
                     <option value="opus55">Claude Opus 5.5</option>
                     <option value="sonnet55">Claude Sonnet 5.5</option>
                     <option value="gpt62astra">GPT-6.2 Astra</option>
@@ -1015,6 +1015,8 @@
                     <option value="dsv41flash">DeepSeek-V4.1-Flash (피크)</option>
                     <option value="glm54">GLM-5.4 / 5.3 / 5.2</option>
                     <option value="glm53flash">GLM-5.3-Flash</option>
+                    <option value="mimo26pro">MiMo-V2.6-Pro</option>
+                    <option value="mimo26flash">MiMo-V2.6-Flash</option>
                     <option value="gemmaAis">Gemma 4 / 3 (AI Studio · 로컬 무료)</option>
                     <option value="gemmaPaid">Gemma 4 31B (유료 · 클라우드 참고)</option>
                   </optgroup>
@@ -1241,8 +1243,8 @@
             [비용 설정] 탭에서 보유 중인 크레딧 잔액과 API 키 이름을 등록하면 제공사별로 자동 분리 차감됩니다. 지갑별 제공사 배지가 자동 표시되며, <strong>[편집]</strong> 버튼으로 이름·제공사 라벨·키 매칭·만료일을 한 번에 수정할 수 있습니다.
           </div>
           <div class="usage-item">
-            <strong>타사 모델 10종 &amp; OpenRouter · Copilot 실측</strong>
-            Claude·GPT·DeepSeek·GLM·Gemma 10종을 자동 인식하며(평소엔 접힘, 사용 시 상단 노출), OpenRouter(<code>usage.cost</code>)와 GitHub Copilot(<code>copilot_usage</code>)은 서버 실측 청구액을 최우선 기록합니다.
+            <strong>타사 모델 12종 &amp; OpenRouter · Copilot · NanoGPT 지원</strong>
+            Claude·GPT·DeepSeek·GLM·MiMo·Gemma 12종을 자동 인식하며(평소엔 접힘, 사용 시 상단 노출), OpenRouter(<code>usage.cost</code>)와 GitHub Copilot(<code>copilot_usage</code>) 실측 및 NanoGPT 라우팅을 지원합니다.
           </div>
           <div class="usage-item">
             <strong>중계 단가 배수 &amp; 커스텀 키워드 자동 매칭</strong>
@@ -1266,7 +1268,7 @@
       <!-- 05. 공식 단가표 -->
       <section id="pricing" class="section-card">
         <span class="sec-eyebrow mono">05 · PRICING REFERENCE</span>
-        <h2 class="sec-h2">내장 모델 단가표 (Gemini 6종 + 타사 10종 · 1M 토큰당 USD)</h2>
+        <h2 class="sec-h2">내장 모델 단가표 (Gemini 6종 + 타사 12종 · 1M 토큰당 USD)</h2>
         <p class="sec-lead">공식 정가 기준이며, 타사 모델은 평소 접혀 있다가 선택·호출 시 맨 위에 자동 노출됩니다. 커스텀 프리셋(키워드 자동 매칭) 및 중계 단가 배수도 지원합니다.</p>
 
         <div class="tbl-box mono">
@@ -1286,12 +1288,12 @@
         </div>
 
         <details class="acc" style="margin-top:12px;">
-          <summary><span>타사 최신 모델 단가표 펼쳐보기 (10종 · Claude · GPT · DeepSeek · GLM · Gemma)</span><span class="acc-arrow">▼</span></summary>
+          <summary><span>타사 최신 모델 단가표 펼쳐보기 (12종 · Claude · GPT · DeepSeek · GLM · MiMo · Gemma)</span><span class="acc-arrow">▼</span></summary>
           <div class="acc-body" style="padding-top:10px;">
             <div class="tbl-box mono" style="margin-top:0;">
               <table>
                 <thead>
-                  <tr><th>타사 모델 프리셋 (10종)</th><th>일반 입력</th><th>캐시 읽기</th><th>출력 · 생각</th></tr>
+                  <tr><th>타사 모델 프리셋 (12종)</th><th>일반 입력</th><th>캐시 읽기</th><th>출력 · 생각</th></tr>
                 </thead>
                 <tbody>
                   <tr><td><strong>Claude Opus 5.5</strong> (캐시 쓰기 1.25×)</td><td>$4.00</td><td>$0.20</td><td>$20.00</td></tr>
@@ -1302,6 +1304,8 @@
                   <tr><td><strong>DeepSeek-V4.1-Flash</strong> (피크 기준)</td><td>$0.30</td><td>$0.006</td><td>$1.20</td></tr>
                   <tr><td><strong>GLM-5.4 / 5.3 / 5.2</strong></td><td>$1.40</td><td>$0.26</td><td>$4.40</td></tr>
                   <tr><td><strong>GLM-5.3-Flash</strong></td><td>$0.15</td><td>$0.03</td><td>$0.50</td></tr>
+                  <tr><td><strong>MiMo-V2.6-Pro</strong></td><td>$0.435</td><td>$0.0036</td><td>$0.87</td></tr>
+                  <tr><td><strong>MiMo-V2.6-Flash</strong></td><td>$0.14</td><td>$0.0028</td><td>$0.28</td></tr>
                   <tr><td><strong>Gemma 4 / 3</strong> (AI Studio · 로컬 무료)</td><td>$0.00</td><td>$0.00</td><td>$0.00</td></tr>
                   <tr><td><strong>Gemma 4 31B</strong> (유료 · 클라우드 참고)</td><td>$0.20</td><td>$0.05</td><td>$0.40</td></tr>
                 </tbody>
@@ -1397,25 +1401,37 @@
 
         <div class="log-card" style="border-color:var(--ink);border-left:4px solid var(--ink);background:#f8fafc;margin-bottom:14px;">
           <div class="log-head">
-            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · v3.1.0에서 달라지는 핵심 5가지</strong></div>
+            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · v3.1.x에서 달라지는 핵심 5가지</strong></div>
           </div>
           <p style="font-size:13.5px;color:var(--ink-2);margin:6px 0 10px;">
-            확장 설정에 익숙하지 않으셔도 괜찮습니다. 이번 <strong>v3.1.0</strong>은 제미나이뿐 아니라 타사 모델이나 중계 사이트를 함께 쓰시는 분들도 별도 세팅 없이 바로 정확한 비용을 보실 수 있도록 개편했습니다.
+            확장 설정에 익숙하지 않으셔도 괜찮습니다. 이번 <strong>v3.1.x (최신 v3.1.2)</strong>는 제미나이뿐 아니라 타사 모델이나 중계 사이트를 함께 쓰시는 분들도 별도 세팅 없이 바로 정확한 비용을 보실 수 있도록 개편했습니다.
           </p>
           <ul>
-            <li><strong>타사 모델 10종 자동 계산 (평소엔 접힘):</strong> Claude(Opus·Sonnet 5.5), GPT-6.2(Astra·Sol), DeepSeek(V4-Pro·V4.1-Flash), GLM(5.4·5.3-Flash), Gemma(AI Studio·로컬 무료 / 유료·클라우드 참고)를 자동 인식합니다. 평소엔 접혀 있어 화면이 길어지지 않고, 타사 모델을 쓰면 그 모델 1개만 맨 위에 자동으로 뜹니다.</li>
-            <li><strong>오픈라우터 · 깃허브 코파일럿 실제 청구액 그대로:</strong> 응답의 <code>usage.cost</code> · <code>copilot_usage</code>를 직접 읽어 어떤 모델로 바꿔 쳐도 오차 없이 기록합니다.</li>
-            <li><strong>중계 단가 배수 &amp; 커스텀 키워드:</strong> 할인 중계(<code>×0.5</code>·<code>×0.7</code>)나 수수료 중계(<code>×1.055</code>·<code>×1.1</code>) 이용 시 버튼 하나로 전체 모델에 일괄 적용됩니다. <em>(AI Studio·Vertex AI 공식 API 사용자는 기본값 <code>×1</code> 그대로 두시면 됩니다!)</em></li>
-            <li><strong>여러 제공사 지갑 자동 분리 &amp; [편집]:</strong> AI Studio·DeepSeek·Copilot 등 여러 지갑을 등록해도 호출한 제공사 지갑에서만 차감되며, 제공사 배지 표시와 <strong>[편집]</strong>으로 이름·라벨·키·만료일을 한 번에 수정할 수 있습니다.</li>
-            <li><strong>4개 탭 세로 높이 통일 &amp; 스크롤 밀림 제거:</strong> 탭 전환·목록 펼침 시 화면 덜컹거림을 없앴습니다.</li>
+            <li><strong>타사 모델 12종 자동 계산 (평소엔 접힘):</strong> Claude(Opus·Sonnet 5.5), GPT-6.2(Astra·Sol), DeepSeek(V4-Pro·V4.1-Flash), GLM(5.4·5.3-Flash), MiMo(V2.6-Pro·Flash), Gemma(AI Studio·로컬 무료 / 유료·클라우드 참고)를 자동 인식합니다. 평소엔 접혀 있어 화면이 길어지지 않고, 타사 모델을 쓰면 그 모델 1개만 맨 위에 자동으로 뜹니다.</li>
+            <li><strong>오픈라우터 · 깃허브 코파일럿 실측 &amp; NanoGPT 라우팅:</strong> OpenRouter(<code>usage.cost</code>) · Copilot(<code>copilot_usage</code>)은 서버 실제 청구액을 최우선 기록하고, NanoGPT 연결·지갑 분리까지 정식 지원합니다.</li>
+            <li><strong>중계 단가 배수 &amp; 지갑별 개별 배율:</strong> 할인 중계(<code>×0.5</code>·<code>×0.7</code>)나 수수료 중계(<code>×1.055</code>·<code>×1.1</code>)를 일괄 적용하거나, 지갑 <strong>[편집]</strong>에서 지갑마다 다른 배율을 지정할 수 있습니다. <em>(공식 API 사용자는 기본값 <code>×1</code> 그대로 두시면 됩니다!)</em></li>
+            <li><strong>여러 제공사 지갑 자동 분리 &amp; 오차감 차단:</strong> AI Studio·DeepSeek·Copilot·NanoGPT 등 여러 지갑을 등록해도 호출한 제공사 지갑에서만 차감되며, 타 제공사 오차감을 자동 차단합니다.</li>
+            <li><strong>탭·월간 리포트 높이 통일 &amp; 스마트 알림:</strong> 메인 4개 탭과 월간 리포트(목록·달력)의 세로 높이를 고정해 출렁임을 없앴고, 장기 채팅 알림도 실제로 오래 걸릴 때만 뜨도록 개선했습니다.</li>
           </ul>
         </div>
 
         <div class="log-timeline">
           <div class="log-card latest">
             <div class="log-head">
-              <div><span class="tag tag-dark mono">v3.1.1</span><strong>타 제공사 지갑 오차감 자동 차단 · 지갑별 개별 중계 배율(×N)</strong></div>
+              <div><span class="tag tag-dark mono">v3.1.2</span><strong>NanoGPT 라우팅 · MiMo-V2.6 2종 · 장기 채팅 알림 · 월간 리포트 고정 높이</strong></div>
               <span class="tag mono" style="margin:0;">최신</span>
+            </div>
+            <ul>
+              <li><strong>NanoGPT 공식 연결 · 지갑 라우팅 인식:</strong> 실리태번 내장 <code>NanoGPT</code> 소스(<code>nanogpt</code> · <code>api_key_nanogpt</code>) 및 <code>nano-gpt.com</code> 엔드포인트를 정식 인식해 지갑 자동 분리와 타 제공사 오차감 방지에 완벽 연동했습니다.</li>
+              <li><strong>Xiaomi <code>MiMo-V2.6</code> 2종 기본 프리셋 추가 (타사 10종 → 12종):</strong> <code>MiMo-V2.6-Pro</code>($0.435 / $0.0036 / $0.87) · <code>MiMo-V2.6-Flash</code>($0.14 / $0.0028 / $0.28)를 내장하고, DeepSeek 공식 API 캐시 적중 필드(<code>prompt_cache_hit_tokens</code>) 추출을 보강했습니다.</li>
+              <li><strong>장기 채팅 토큰 계산 알림 개선 · 기준 설정:</strong> 실제 계산이 0.35초 이상 걸릴 때만 지연 표시하고 모달 내 설정 새로고침 시에는 생략합니다. <code>⚙ 확장 설정</code>에서 알림 기준 메시지 수를 직접 지정하거나 <code>0</code>으로 끌 수 있습니다.</li>
+              <li><strong>월간 리포트 모달 고정 높이 · 내부 스크롤 적용:</strong> <code>목록</code> ↔ <code>달력으로 보기</code> 전환이나 월 이동 시 모달 크기가 커지거나 출렁이지 않고 내부 영역만 깔끔하게 스크롤됩니다.</li>
+            </ul>
+          </div>
+
+          <div class="log-card">
+            <div class="log-head">
+              <div><span class="tag mono">v3.1.1</span><strong>타 제공사 지갑 오차감 자동 차단 · 지갑별 개별 중계 배율(×N)</strong></div>
             </div>
             <ul>
               <li><strong>타 제공사 지갑 오차감 자동 차단:</strong> 코파일럿(본문) + 딥시크(요약)처럼 여러 제공사를 함께 쓸 때, API 키 매칭이 설정된 전용 지갑에 다른 제공사 호출 비용이 잘못 차감되지 않도록 호출 제공사 버킷 기준으로 엄격히 격리했습니다. <em>(키 매칭 없이 수동 지갑 1개만 쓰는 기존 환경은 그대로 유지됩니다.)</em></li>
@@ -1599,6 +1615,8 @@
         dsv41flash: { i: 0.30, c: 0.006, o: 1.20,  ih: 0.30, ch: 0.006, oh: 1.20,  isGemini: false },
         glm54:      { i: 1.40, c: 0.26,  o: 4.40,  ih: 1.40, ch: 0.26,  oh: 4.40,  isGemini: false },
         glm53flash: { i: 0.15, c: 0.03,  o: 0.50,  ih: 0.15, ch: 0.03,  oh: 0.50,  isGemini: false },
+        mimo26pro:  { i: 0.435, c: 0.0036, o: 0.87, ih: 0.435, ch: 0.0036, oh: 0.87, isGemini: false },
+        mimo26flash:{ i: 0.14,  c: 0.0028, o: 0.28, ih: 0.14,  ch: 0.0028, oh: 0.28, isGemini: false },
         gemmaAis:   { i: 0.00, c: 0.00,  o: 0.00,  ih: 0.00, ch: 0.00,  oh: 0.00,  isGemini: false },
         gemmaPaid:  { i: 0.20, c: 0.05,  o: 0.40,  ih: 0.20, ch: 0.05,  oh: 0.40,  isGemini: false }
       };
