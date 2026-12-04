@@ -3686,10 +3686,11 @@ body.gcost-theme-dark .gcost-wallet-pill-prov {
 }
 
 .gcost-wallet-saved-row {
+    display: flex !important;
     flex-direction: column !important;
     align-items: stretch !important;
-    gap: 5px !important;
-    padding: 8px 10px !important;
+    gap: 4px !important;
+    padding: 7px 10px !important;
 }
 
 .gcost-wallet-row-top {
@@ -3704,9 +3705,9 @@ body.gcost-theme-dark .gcost-wallet-pill-prov {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 6px;
     min-width: 0;
-    padding-left: 14px;
+    padding-left: 12px;
 }
 
 .gcost-wallet-sub-meta {
@@ -3918,6 +3919,120 @@ body.gcost-theme-dark .gcost-other-pin-tag {
     color: #c7d2fe;
 }
 
+/* [v3.2.0] 확장 탭 슬림 드로어 & 모델별 지원 플랫폼 배지 */
+.gcost-drawer-actions {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(148, 163, 184, 0.22);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.gcost-drawer-open-btn {
+    width: 100%;
+    padding: 8px 12px !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border-radius: 8px !important;
+}
+
+.gcost-drawer-hint {
+    font-size: 11px;
+    color: #64748b;
+    line-height: 1.45;
+}
+
+body.gcost-theme-dark .gcost-drawer-hint {
+    color: var(--gcost-d-text-3);
+}
+
+.gcost-platform-badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 6px;
+    flex-shrink: 0;
+}
+
+.gcost-platform-badge {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 9.5px;
+    font-weight: 600;
+    line-height: 1.55;
+    letter-spacing: 0.01em;
+    background: #ffffff;
+    color: #64748b;
+    border: 1px solid #d1d5db;
+    white-space: nowrap;
+}
+
+.gcost-active-row .gcost-platform-badge {
+    color: #475569;
+    border-color: #cbd5e1;
+    background: #ffffff;
+}
+
+.gcost-platform-badge.is-active,
+.gcost-active-row .gcost-platform-badge.is-active {
+    background: #f0fdf4;
+    border-color: #bbf7d0;
+    color: #166534;
+    font-weight: 700;
+}
+
+body.gcost-theme-dark .gcost-platform-badge {
+    background: rgba(148, 163, 184, 0.08);
+    color: #94a3b8;
+    border-color: rgba(148, 163, 184, 0.28);
+}
+
+body.gcost-theme-dark .gcost-active-row .gcost-platform-badge {
+    color: #cbd5e1;
+    border-color: rgba(148, 163, 184, 0.4);
+    background: rgba(148, 163, 184, 0.14);
+}
+
+body.gcost-theme-dark .gcost-platform-badge.is-active,
+body.gcost-theme-dark .gcost-active-row .gcost-platform-badge.is-active {
+    background: #182923;
+    border-color: #274c3e;
+    color: #86dfb2;
+}
+
+.gcost-we-plat-pills {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+}
+
+.gcost-we-plat-btn {
+    padding: 4px 10px !important;
+    font-size: 11.5px !important;
+}
+
+.gcost-we-plat-btn.active {
+    background: #f0fdf4 !important;
+    border-color: #bbf7d0 !important;
+    color: #166534 !important;
+    font-weight: 700;
+}
+
+body.gcost-theme-dark .gcost-we-plat-btn.active {
+    background: #182923 !important;
+    border-color: #274c3e !important;
+    color: #86dfb2 !important;
+}
+
 body.gcost-theme-dark .gcost-pt-other-details,
 body.gcost-theme-dark .gcost-proxy-mult-row {
     border-color: var(--gcost-d-border);
@@ -3955,6 +4070,14 @@ body.gcost-theme-dark .gcost-custom-kw-tag {
 }
 
 @media (max-width: 480px) {
+    .gcost-platform-badges {
+        gap: 3px;
+    }
+    .gcost-platform-badge {
+        font-size: 9px;
+        padding: 1px 6px;
+    }
+
     .gcost-proxy-pills .gcost-rate-chip {
         padding: 4px 8px !important;
         font-size: 11px !important;

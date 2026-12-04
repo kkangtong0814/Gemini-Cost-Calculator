@@ -3,7 +3,7 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.1.2";
+const EXT_VERSION = "3.2.0";
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
 const STATS_STORAGE_KEY = "gemini_cost_daily_stats_v2";
 const RECENT_LOGS_KEY = "gemini_cost_recent_logs_v2";
@@ -19,6 +19,8 @@ const PRESETS = {
         shortLabel: "Carbon",
         group: "gemini",
         provider: "Gemini",
+        platforms: "AIS / Vertex",
+        platformNote: "Google AI Studio 및 Vertex AI 지원 (Argon은 2026/12/15부터 AIS에서 Carbon으로 자동 라우팅)",
         tierThreshold: 200000,
         inBase: 4.00, cacheBase: 0.20, outBase: 20.00,
         inHigh: 4.00, cacheHigh: 0.20, outHigh: 20.00,
@@ -28,6 +30,7 @@ const PRESETS = {
         shortLabel: "Hydrogen",
         group: "gemini",
         provider: "Gemini",
+        platforms: "AIS / Vertex",
         tierThreshold: 200000,
         inBase: 1.50, cacheBase: 0.075, outBase: 7.50,
         inHigh: 1.50, cacheHigh: 0.075, outHigh: 7.50,
@@ -37,6 +40,7 @@ const PRESETS = {
         shortLabel: "Neon",
         group: "gemini",
         provider: "Gemini",
+        platforms: "AIS / Vertex",
         tierThreshold: 200000,
         inBase: 3.00, cacheBase: 0.15, outBase: 15.00,
         inHigh: 3.00, cacheHigh: 0.15, outHigh: 15.00,
@@ -46,6 +50,7 @@ const PRESETS = {
         shortLabel: "3.8 Flash",
         group: "gemini",
         provider: "Gemini",
+        platforms: "AIS / Vertex",
         tierThreshold: 200000,
         inBase: 0.75, cacheBase: 0.075, outBase: 3.75,
         inHigh: 0.75, cacheHigh: 0.075, outHigh: 3.75,
@@ -55,6 +60,7 @@ const PRESETS = {
         shortLabel: "3.5 Flash-Lite",
         group: "gemini",
         provider: "Gemini",
+        platforms: "AIS / Vertex",
         tierThreshold: 200000,
         inBase: 0.30, cacheBase: 0.03, outBase: 2.50,
         inHigh: 0.30, cacheHigh: 0.03, outHigh: 2.50,
@@ -64,9 +70,20 @@ const PRESETS = {
         shortLabel: "3.1 Pro",
         group: "gemini",
         provider: "Gemini",
+        platforms: "AIS / Vertex",
         tierThreshold: 200000,
         inBase: 2.00, cacheBase: 0.20, outBase: 12.00,
         inHigh: 4.00, cacheHigh: 0.40, outHigh: 18.00,
+    },
+    "gemini-3.1-flash-lite": {
+        label: "Gemini 3.1 Flash-Lite",
+        shortLabel: "3.1 Flash-Lite",
+        group: "gemini",
+        provider: "Gemini",
+        platforms: "AIS / Vertex",
+        tierThreshold: 200000,
+        inBase: 0.25, cacheBase: 0.025, outBase: 1.50,
+        inHigh: 0.25, cacheHigh: 0.025, outHigh: 1.50,
     },
     // 타사 최신 모델 12종 (기본 접힘 · 선택/감지 시 상단 자동 노출)
     "claude-opus-5.5": {
@@ -1221,6 +1238,34 @@ function detectCurrentStConnection(url = "", reqBody = null, settings = null, ha
     return { provider, regionLabel, reqSource, isVertex, isAiStudio, isOllama, isOpenRouter, isNanoGpt, isCopilot };
 }
 
+function detectActiveGeminiPlatform(settings) {
+    const s = settings || getSettings();
+    const conn = detectCurrentStConnection("", null, s);
+    if (conn.isVertex) return "vertex";
+    if (conn.isAiStudio) return "ais";
+
+    const snap = loadLastConnectionSnapshot();
+    if (snap && snap.provider) {
+        if (snap.isVertex || /vertex/i.test(snap.provider)) return "vertex";
+        if (/ai\s*studio|makersuite/i.test(snap.provider)) return "ais";
+    }
+
+    const wData = loadWallets();
+    const targetWallet = resolveTargetWallet(wData, conn.reqSource || "");
+    if (targetWallet) {
+        const pt = String(targetWallet.platformType || "").trim().toLowerCase();
+        if (pt === "vertex" || pt === "ais") return pt;
+        const cp = String(targetWallet.customProvider || "").trim().toLowerCase();
+        if (cp) {
+            if (cp.includes("vertex") || cp.includes("버텍스")) return "vertex";
+            if (cp.includes("ais") || cp.includes("ai studio") || cp.includes("makersuite")) return "ais";
+        }
+    }
+
+    if (s.vertexRegionalMarkup) return "vertex";
+    return "";
+}
+
 function resolveTierPricingDecision(settings, requestedFlex, responseTier, isCustomPricing = false, isVertex = false, isGeminiModel = true, targetWallet = null) {
     const mode = settings?.serviceTierMode || "auto";
     let isFlex = false;
@@ -1415,7 +1460,7 @@ function resolveModelPricing(modelName, settings, connInfo = null) {
             }
         }
 
-        // 2순위: 내장 Gemini 6종 (타사 브랜드명 포함 시 Gemini 3.5/3.8 오매칭 방지)
+        // 2순위: 내장 Gemini 7종 (타사 브랜드명 포함 시 Gemini 3.1/3.5/3.8 오매칭 방지)
         const isOtherVendorBrand = lower.includes("claude") || lower.includes("gpt") || lower.includes("deepseek") || lower.includes("glm") || lower.includes("mimo") || lower.includes("gemma");
         if (lower.includes("carbon") || lower.includes("argon")) {
             const key = "gemini-4-carbon-std";
@@ -1430,6 +1475,9 @@ function resolveModelPricing(modelName, settings, connInfo = null) {
         }
         if (!isOtherVendorBrand && (lower.includes("3.8") || lower.includes("3-8"))) {
             return { key: "gemini-3.8-flash", shortLabel: PRESETS["gemini-3.8-flash"].shortLabel, pricing: PRESETS["gemini-3.8-flash"], matched: true, isGemini: true };
+        }
+        if (!isOtherVendorBrand && (lower.includes("3.1-flash-lite") || lower.includes("3.1_flash_lite") || lower.includes("3-1-flash-lite") || ((lower.includes("3.1") || lower.includes("3-1")) && lower.includes("lite")))) {
+            return { key: "gemini-3.1-flash-lite", shortLabel: PRESETS["gemini-3.1-flash-lite"].shortLabel, pricing: PRESETS["gemini-3.1-flash-lite"], matched: true, isGemini: true };
         }
         if (!isOtherVendorBrand && (lower.includes("flash-lite") || lower.includes("flash_lite") || lower.includes("3.5"))) {
             return { key: "gemini-3.5-flash-lite", shortLabel: PRESETS["gemini-3.5-flash-lite"].shortLabel, pricing: PRESETS["gemini-3.5-flash-lite"], matched: true, isGemini: true };
@@ -3939,7 +3987,7 @@ function buildCacheAnalysisHtml() {
         `;
     }).join("");
 
-    // [v3.0.0] 최근 5턴 이내 캐시 0% 풀미스 원인 자동 구분 (앞부분 고정 프롬프트 지문 비교)
+    // [v3.2.0] 최근 5턴 이내 캐시 0% 풀미스 원인 자동 구분 (모델 변경 · 앞부분 고정 프롬프트 지문 비교)
     let prefixDiagHtml = "";
     const diagWindow = Math.min(eligibleLogs.length - 1, 5);
     for (let i = 0; i < diagWindow; i++) {
@@ -3947,14 +3995,23 @@ function buildCacheAnalysisHtml() {
         if ((cur.cacheTokens || 0) !== 0) continue;
         const prev = eligibleLogs[i + 1];
         if (cur.chatId && prev.chatId && cur.chatId !== prev.chatId) continue;
-        if (cur.prefixHash && prev.prefixHash) {
+        if (cur.modelKey && prev.modelKey && cur.modelKey !== prev.modelKey) {
+            const fromModel = escapeHtml(prev.modelLabel || prev.modelKey);
+            const toModel = escapeHtml(cur.modelLabel || cur.modelKey);
+            prefixDiagHtml = `
+                <div class="gcost-insight-bar ok">
+                    <span class="gcost-insight-label">최근 캐시 0% 진단 · <strong>모델 변경 감지</strong></span>
+                    <span class="gcost-insight-note">직전 턴(${fromModel})에서 ${toModel}(으)로 모델이 바뀌어 새 KV 캐시가 생성됐어요 (모델별 캐시 독립 유지 · 정상 동작)</span>
+                </div>
+            `;
+        } else if (cur.prefixHash && prev.prefixHash) {
             const changed = cur.prefixHash !== prev.prefixHash;
             prefixDiagHtml = `
                 <div class="gcost-insight-bar ${changed ? "warn" : "ok"}">
                     <span class="gcost-insight-label">최근 캐시 0% 진단 · <strong>${changed ? "앞부분 변경 감지" : "앞부분 동일"}</strong></span>
                     <span class="gcost-insight-note">${changed
                         ? "직전 턴 대비 앞부분 고정 블록이 바뀌어 캐시가 초기화됐어요 (시간·랜덤 매크로/동적 월드인포 위치 점검)"
-                        : "앞부분은 동일하므로 호출 간격(5분+) 경과 또는 구글 서버 일시 누락일 가능성이 높아요"}</span>
+                        : "앞부분은 동일하므로 호출 간격 경과, 리전 이동 또는 구글 서버 일시 누락일 가능성이 높아요"}</span>
                 </div>
             `;
         }
@@ -4000,7 +4057,8 @@ function buildCacheAnalysisHtml() {
             <ul>
                 <li><strong>최소 임계값:</strong> Gemini 2.5 계열 2,048t · Gemini 3.x / 4 계열 4,096t 이상</li>
                 <li><strong>유지 시간:</strong> 암묵적 캐싱은 고정 만료 시간이 없으며 서버 부하·빈도에 따라 동적 관리 (Vertex Durable 최대 24시간)</li>
-                <li><strong>Gemini 4 멀티턴:</strong> 신규 2,050t 이상 추가 시 직전 턴 전체 롤오버</li>
+                <li><strong>Gemini 4 멀티턴:</strong> 매 턴 뒤쪽 약 2,050t 재계산 · 신규 2,050t 이상 추가 시 직전 턴 전체 롤오버</li>
+                <li><strong>KV 캐시 격리 · 초기화:</strong> 모델별 캐시는 완전 분리되며, 도구(Tool) 선언 · 추론 강도 변경 시에도 캐시가 초기화됩니다</li>
             </ul>
         </div>
     `;
@@ -4213,9 +4271,19 @@ function buildModalSettingsHtml(settings, basePromptInfo = null, cacheRateInfo =
                                 <input type="date" class="gcost-mset-input gcost-we-expires" value="${escapeHtml(w.expiresAt || "")}" />
                             </div>
                         </div>
-                        <div class="gcost-mset-row" style="margin-top:6px;">
-                            <label class="gcost-mset-label">개별 중계 배율 (선택 · 비우면 전체 배율 따름)</label>
-                            <input type="number" step="0.005" min="0.05" max="10" class="gcost-mset-input gcost-we-mult" placeholder="비우면 전체 설정 적용 (예: 0.5, 1, 1.1)" value="${wMult !== null ? escapeHtml(String(wMult)) : ""}" />
+                        <div class="gcost-mset-grid2" style="margin-top:6px;">
+                            <div class="gcost-mset-row">
+                                <label class="gcost-mset-label">개별 중계 배율 (선택 · 비우면 전체 배율 따름)</label>
+                                <input type="number" step="0.005" min="0.05" max="10" class="gcost-mset-input gcost-we-mult" placeholder="비우면 전체 설정 적용 (예: 0.5, 1, 1.1)" value="${wMult !== null ? escapeHtml(String(wMult)) : ""}" />
+                            </div>
+                            <div class="gcost-mset-row">
+                                <label class="gcost-mset-label">연결 플랫폼 (프록시용 · 선택)</label>
+                                <div class="gcost-we-plat-pills" data-plat-value="${escapeHtml(w.platformType || "")}">
+                                    <button type="button" class="gcost-rate-chip gcost-we-plat-btn ${!w.platformType ? "active" : ""}" data-plat="">자동</button>
+                                    <button type="button" class="gcost-rate-chip gcost-we-plat-btn ${w.platformType === "ais" ? "active" : ""}" data-plat="ais">AIS</button>
+                                    <button type="button" class="gcost-rate-chip gcost-we-plat-btn ${w.platformType === "vertex" ? "active" : ""}" data-plat="vertex">Vertex</button>
+                                </div>
+                            </div>
                         </div>
                         <div class="gcost-wallet-edit-actions">
                             <button type="button" class="gcost-btn gcost-btn-xs gcost-we-cancel-btn">취소</button>
@@ -5242,6 +5310,8 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
                 label: preset.label,
                 pricing: getEffectivePresetPricing(key, preset),
                 isGemini: true,
+                platforms: preset.platforms || "",
+                platformNote: preset.platformNote || "",
             }));
 
         if (pinnedOtherKey && PRESETS[pinnedOtherKey]) {
@@ -5291,7 +5361,9 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
             });
         }
 
-        const renderCompareRow = ({ key, label, pricing, isGemini, isPinnedOther }) => {
+        const activeGeminiPlatform = detectActiveGeminiPlatform(settings);
+
+        const renderCompareRow = ({ key, label, pricing, isGemini, isPinnedOther, platforms, platformNote }) => {
             const isCustomRow = key === "custom" || key.startsWith("custom_");
             const rowMult = getEstimateTierState(settings, isCustomRow, isGemini).effectiveMult;
             let modelUsd = 0;
@@ -5305,9 +5377,20 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
             const isActiveRow = settings.preset === key || Boolean(isPinnedOther);
             const activeClass = isActiveRow ? "gcost-active-row" : "";
             const otherTag = isPinnedOther ? `<span class="gcost-other-pin-tag">타사</span>` : "";
+            const platformParts = Array.isArray(platforms)
+                ? platforms
+                : String(platforms || "").split("/").map(s => s.trim()).filter(Boolean);
+            const platformBadge = platformParts.length > 0
+                ? `<span class="gcost-platform-badges" title="${escapeHtml(platformNote || "Google AI Studio 및 Vertex AI 지원")}">${platformParts.map(p => {
+                    const pKey = p.toLowerCase();
+                    const isHit = (pKey === "vertex" && activeGeminiPlatform === "vertex")
+                        || (pKey === "ais" && activeGeminiPlatform === "ais");
+                    return `<span class="gcost-platform-badge${isHit ? " is-active" : ""}">${escapeHtml(p)}</span>`;
+                }).join("")}</span>`
+                : "";
             return `
                 <div class="gcost-compare-row ${activeClass}">
-                    <span class="gcost-model-name">${otherTag}<span class="gcost-model-label">${escapeHtml(label)}</span></span>
+                    <span class="gcost-model-name">${otherTag}<span class="gcost-model-label">${escapeHtml(label)}</span>${platformBadge}</span>
                     <span class="gcost-model-usd">$${modelUsd.toFixed(4)}</span>
                     <span class="gcost-model-krw">약 ${modelKrw}원</span>
                 </div>
@@ -5648,6 +5731,14 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         $(this).closest(".gcost-wallet-edit-box").slideUp(120);
     });
 
+    modalHtml.on("click", ".gcost-we-plat-btn", function () {
+        const $group = $(this).closest(".gcost-we-plat-pills");
+        const val = String($(this).data("plat") || "");
+        $group.attr("data-plat-value", val);
+        $group.find(".gcost-we-plat-btn").removeClass("active");
+        $(this).addClass("active");
+    });
+
     modalHtml.on("click", ".gcost-we-save-btn", function () {
         const wId = String($(this).data("wallet-id") || "");
         const $box = $(this).closest(".gcost-wallet-edit-box");
@@ -5661,6 +5752,8 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         const nextExpires = String($box.find(".gcost-we-expires").val() || "").trim();
         const rawMult = String($box.find(".gcost-we-mult").val() || "").trim();
         const parsedMult = rawMult ? normalizeProxyMultiplier(rawMult) : null;
+        const nextPlatRaw = String($box.find(".gcost-we-plat-pills").attr("data-plat-value") || "").trim().toLowerCase();
+        const nextPlatformType = (nextPlatRaw === "ais" || nextPlatRaw === "vertex") ? nextPlatRaw : "";
 
         if (!nextName) {
             if (window.toastr) toastr.warning("지갑 이름을 입력해 주세요.");
@@ -5684,6 +5777,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         target.profileName = nextNames.join(", ");
         target.expiresAt = nextExpires;
         target.proxyMultiplier = parsedMult;
+        target.platformType = nextPlatformType;
         target.updatedAt = Date.now();
         saveWallets(wData);
         renderStatsUI();
@@ -6510,6 +6604,7 @@ function bindSettingsUI() {
 
     syncInputs(s);
 
+    $("#gcost_open_modal_btn").on("click", () => openCostModal(null, "chat"));
     $("#gcost_calc_now_btn").on("click", () => openCostModal(null, "chat"));
     $("#gcost_open_live_btn").on("click", () => openCostModal(null, "live"));
 

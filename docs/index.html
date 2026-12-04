@@ -594,6 +594,20 @@
     .step-card h3 { margin: 0 0 5px 0; font-size: 14.5px; font-weight: 800; }
     .step-card p { margin: 0; font-size: 12.8px; color: var(--ink-2); }
 
+    .concept-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 16px;
+      transition: background-color 0.16s ease, border-color 0.16s ease;
+    }
+    .concept-card:hover {
+      background: var(--surface-2);
+      border-color: var(--line-strong);
+    }
+    .concept-card h3 { margin: 0 0 5px 0; font-size: 14.5px; font-weight: 800; color: var(--ink); }
+    .concept-card p { margin: 0; font-size: 12.8px; color: var(--ink-2); }
+
     .usage-list {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -918,7 +932,7 @@
         <div class="side-title">Gemini Cost Calculator</div>
         <div class="side-meta mono">
           <span class="side-dot"></span>
-          <span>SillyTavern Extension · v3.1.2</span>
+          <span>SillyTavern Extension · v3.2.0</span>
         </div>
       </div>
 
@@ -928,8 +942,9 @@
         <a href="#preview"><span class="toc-num mono">03</span>GCC 화면 미리보기</a>
         <a href="#guide"><span class="toc-num mono">04</span>설치 및 이용 방법</a>
         <a href="#pricing"><span class="toc-num mono">05</span>모델별 공식 단가표</a>
-        <a href="#faq"><span class="toc-num mono">06</span>자주 묻는 질문 (FAQ)</a>
-        <a href="#changelog"><span class="toc-num mono">07</span>업데이트 로그</a>
+        <a href="#caching-guide"><span class="toc-num mono">06</span>캐싱 · 측정 기초 가이드</a>
+        <a href="#faq"><span class="toc-num mono">07</span>자주 묻는 질문 (FAQ)</a>
+        <a href="#changelog"><span class="toc-num mono">08</span>업데이트 로그</a>
       </nav>
 
       <div class="side-actions">
@@ -998,13 +1013,14 @@
               <div class="f-group">
                 <label for="simModel">모델 선택</label>
                 <select id="simModel">
-                  <optgroup label="Gemini 모델 (6종)">
+                  <optgroup label="Gemini 모델 (7종)">
                     <option value="carbon">Gemini 4 Carbon / Argon</option>
                     <option value="hydrogen">Gemini 4 Hydrogen</option>
                     <option value="neon">Gemini 4 Neon</option>
                     <option value="flash38">Gemini 3.8 Flash (~12/31)</option>
                     <option value="flash35">Gemini 3.5 Flash-Lite</option>
                     <option value="pro31">Gemini 3.1 Pro Preview (200k)</option>
+                    <option value="flash31">Gemini 3.1 Flash-Lite</option>
                   </optgroup>
                   <optgroup label="타사 최신 모델 (12종)">
                     <option value="opus55">Claude Opus 5.5</option>
@@ -1268,13 +1284,13 @@
       <!-- 05. 공식 단가표 -->
       <section id="pricing" class="section-card">
         <span class="sec-eyebrow mono">05 · PRICING REFERENCE</span>
-        <h2 class="sec-h2">내장 모델 단가표 (Gemini 6종 + 타사 12종 · 1M 토큰당 USD)</h2>
+        <h2 class="sec-h2">내장 모델 단가표 (Gemini 7종 + 타사 12종 · 1M 토큰당 USD)</h2>
         <p class="sec-lead">공식 정가 기준이며, 타사 모델은 평소 접혀 있다가 선택·호출 시 맨 위에 자동 노출됩니다. 커스텀 프리셋(키워드 자동 매칭) 및 중계 단가 배수도 지원합니다.</p>
 
         <div class="tbl-box mono">
           <table>
             <thead>
-              <tr><th>Gemini 모델 프리셋 (6종)</th><th>일반 입력</th><th>캐시 입력</th><th>출력 · 생각</th></tr>
+              <tr><th>Gemini 모델 프리셋 (7종 · AIS / Vertex)</th><th>일반 입력</th><th>캐시 입력</th><th>출력 · 생각</th></tr>
             </thead>
             <tbody>
               <tr><td><strong>Gemini 4 Carbon / Argon</strong></td><td>$4.00</td><td>$0.20</td><td>$20.00</td></tr>
@@ -1283,6 +1299,7 @@
               <tr><td><strong>Gemini 3.8 Flash</strong> (~12/31)</td><td>$0.75</td><td>$0.075</td><td>$3.75</td></tr>
               <tr><td><strong>Gemini 3.5 Flash-Lite</strong></td><td>$0.30</td><td>$0.03</td><td>$2.50</td></tr>
               <tr><td><strong>Gemini 3.1 Pro Preview</strong> (200k 초과 시 상승)</td><td>$2.00 / $4.00</td><td>$0.20 / $0.40</td><td>$12.00 / $18.00</td></tr>
+              <tr><td><strong>Gemini 3.1 Flash-Lite</strong></td><td>$0.25</td><td>$0.025</td><td>$1.50</td></tr>
             </tbody>
           </table>
         </div>
@@ -1316,9 +1333,98 @@
         </details>
       </section>
 
-      <!-- 06. 꼼꼼한 FAQ (8종) -->
+      <!-- 06. 캐싱 · 측정 기초 가이드 -->
+      <section id="caching-guide" class="section-card">
+        <span class="sec-eyebrow mono">06 · CACHING &amp; MEASUREMENT GUIDE</span>
+        <h2 class="sec-h2">캐싱 · 비용 측정 기초 가이드</h2>
+        <p class="sec-lead">토큰이나 프롬프트 캐싱이 처음이셔도 1분 만에 이해할 수 있도록, 가장 자주 헷갈리는 핵심 개념과 0% 점검 방법을 모았습니다.</p>
+
+        <div class="guide-grid" style="margin-bottom:14px;">
+          <div class="concept-card">
+            <div style="font-size:11px;font-weight:700;color:var(--ink-3);margin-bottom:6px;" class="mono">CONCEPT 01</div>
+            <h3>프롬프트 캐싱이란? (단골 할인)</h3>
+            <p style="line-height:1.65;">
+              매 턴 서버로 다시 보내는 <strong>앞부분 고정 내용(시스템 프롬프트 · 캐릭터 · 페르소나 · 이전 대화)</strong>을 기억해 두고, 다음 턴에 <strong>최대 90~95% 할인</strong>해 주는 기능이에요.
+            </p>
+            <ul style="margin:8px 0 0;padding-left:18px;font-size:12.5px;color:var(--ink-2);line-height:1.6;">
+              <li><strong>최소 조건:</strong> Gemini 2.5는 <code>2,048t</code>, Gemini 3·4는 <code>4,096t</code> 이상부터 자동 발동</li>
+              <li><strong>비보장:</strong> 턴 간격이 길어지거나 앞부분이 1글자라도 바뀌면 초기화됩니다.</li>
+            </ul>
+          </div>
+
+          <div class="concept-card">
+            <div style="font-size:11px;font-weight:700;color:var(--ink-3);margin-bottom:6px;" class="mono">CONCEPT 02</div>
+            <h3>‘실측’ vs ‘추정’ 1초 구분</h3>
+            <p style="line-height:1.65;">
+              말풍선 배지 금액 앞에 <strong>‘약’</strong> 자가 있는지, 마우스를 올렸을 때 툴팁 <code>[기준]</code> 줄을 보면 바로 알 수 있어요.
+            </p>
+            <ul style="margin:8px 0 0;padding-left:18px;font-size:12.5px;color:var(--ink-2);line-height:1.6;">
+              <li><strong><code>150원</code> (API 실측):</strong> 서버가 내려준 실제 토큰·캐시 수치 그대로 계산</li>
+              <li><strong><code>약 150원</code> (추정치):</strong> 응답에 <code>usage</code>가 빠져 로컬 추정(기본 캐시 0%)으로 계산</li>
+            </ul>
+          </div>
+
+          <div class="concept-card">
+            <div style="font-size:11px;font-weight:700;color:var(--ink-3);margin-bottom:6px;" class="mono">CONCEPT 03</div>
+            <h3>스트리밍 켬 vs 끔 차이</h3>
+            <p style="line-height:1.65;">
+              AI Studio 등 정상 환경은 <strong>스트리밍을 켜도</strong> 마지막 조각에 <code>usage</code>가 내려와 <strong>API 실측</strong>으로 잡혀요.
+            </p>
+            <ul style="margin:8px 0 0;padding-left:18px;font-size:12.5px;color:var(--ink-2);line-height:1.6;">
+              <li><strong>추정치로 뜰 때:</strong> Vertex 스트리밍·일부 프록시에서 끝조각이 빠진 경우</li>
+              <li><strong>확인 팁:</strong> 스트리밍을 잠깐 끄고 2턴 테스트하면 JSON이 통째로 와서 실제 캐시율을 바로 확인할 수 있어요.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="acc-list">
+          <details class="acc" open>
+            <summary><span>캐시 적중률이 계속 0%로 뜰 때 체크리스트 4가지</span><span class="acc-arrow">▼</span></summary>
+            <div class="acc-body">
+              <ol style="margin:0;padding-left:18px;line-height:1.75;">
+                <li><strong>먼저 ‘실측’인지 ‘추정’인지 확인하세요:</strong> 배지에 <code>약 ~원</code>(추정치)이 떠 있다면 API 응답에 캐시 정보가 안 내려와 기본 0%로 보이는 것일 수 있습니다. <strong>스트리밍을 잠깐 끄고 2턴만 테스트</strong>해 보시면 실제 적중률을 바로 확인할 수 있어요. <em>(AI Studio 등은 스트리밍 켜도 실측이 잘 잡힙니다!)</em></li>
+                <li><strong>앞부분 4,096 토큰 안에 매 턴 바뀌는 요소가 없는지 확인하세요:</strong> <code>{{time}}</code>, <code>{{date}}</code>, <code>{{random}}</code> 같은 동적 매크로나 요약·메모리 확장, 상태창 프롬프트가 앞쪽에 <strong>단 1글자라도</strong> 들어가면 그 뒤 전체 캐시가 매번 깨집니다.</li>
+                <li><strong>월드인포(로어북) 순서를 확인하세요:</strong> 고정 설정 순서를 낮췄더라도, 그 앞이나 사이에 <strong>키워드로 켜졌다 꺼졌다 하는 변동 로어북</strong>이 끼면 앞부분이 매 턴 달라져 적중이 안 됩니다.</li>
+                <li><strong>1~2분 안에 연속 2~3턴으로 테스트하세요:</strong> 턴 간격이 길어지면 서버의 암묵적 캐시가 만료될 수 있습니다. 가장 확실한 방법은 실리태번 <strong>프롬프트 인스펙터</strong>에서 직전 턴과 이번 턴의 앞부분 4,096 토큰이 100% 같은지 비교해 보는 것입니다.</li>
+              </ol>
+            </div>
+          </details>
+
+          <details class="acc">
+            <summary><span>연결 방식별 비용 계산 기준 한눈에 비교</span><span class="acc-arrow">▼</span></summary>
+            <div class="acc-body">
+              <div class="tbl-box" style="margin-top:4px;">
+                <table>
+                  <thead>
+                    <tr><th>연결 방식</th><th>계산 기준</th><th>참고 사항</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td><strong>AI Studio</strong></td><td>API 실측 (<code>usageMetadata</code>)</td><td>스트리밍 켜도 실측·캐시 정상 수신 · Flex(-50%) 지원</td></tr>
+                    <tr><td><strong>Vertex AI</strong></td><td>API 실측 또는 로컬 추정</td><td>비글로벌 리전은 <strong>+10% 할증</strong> 체크 · Flex 미지원</td></tr>
+                    <tr><td><strong>OpenRouter · Copilot</strong></td><td>서버 실측 청구액 최우선</td><td><code>usage.cost</code> / <code>copilot_usage</code>를 정적 단가표보다 우선 반영</td></tr>
+                    <tr><td><strong>NanoGPT · 기타 중계</strong></td><td>내장 모델 단가 / 커스텀 프리셋</td><td>공급자별 세부 단가는 미지원 · 필요 시 <strong>중계 배율(×N)</strong> 또는 커스텀 단가 활용</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </details>
+
+          <details class="acc">
+            <summary><span>실사용 중 자주 헷갈리는 동작 (스와이프 vs 삭제 후 재생성 등)</span><span class="acc-arrow">▼</span></summary>
+            <div class="acc-body">
+              <ul>
+                <li><strong>스와이프 · 덮어쓰기 재생성:</strong> 같은 말풍선에 덮어씌워지므로 이전 시도 비용이 <code>리롤+1</code> 숨은 비용으로 함께 누적 표시됩니다.</li>
+                <li><strong>답변을 아예 삭제한 뒤 재생성:</strong> 실제 API 호출은 이미 일어났으므로 <strong>전체 통계 · 지갑 잔액 · 최근 호출 로그에는 삭제한 턴까지 모두 정상 반영</strong>됩니다. 단, 새로 생긴 말풍선 배지와 [현재 채팅] 합계에는 방금 재생성한 턴만 표시됩니다.</li>
+                <li><strong>배지만 숨기고 싶을 때:</strong> 상단 <code>⚙ 확장 설정</code>에서 <strong>말풍선 하단 비용 배지 표시</strong>를 끄면 채팅창은 깔끔하게 유지되면서 비용 집계와 지갑 차감은 그대로 동작합니다.</li>
+              </ul>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <!-- 07. 꼼꼼한 FAQ (8종) -->
       <section id="faq" class="section-card">
-        <span class="sec-eyebrow mono">06 · FREQUENTLY ASKED QUESTIONS</span>
+        <span class="sec-eyebrow mono">07 · FREQUENTLY ASKED QUESTIONS</span>
         <h2 class="sec-h2">자주 묻는 질문 (FAQ)</h2>
         <p class="sec-lead">실제 사용 중 가장 자주 궁금해하시는 질문과 자가 해결 방법을 꼼꼼하게 정리했습니다.</p>
 
@@ -1393,9 +1499,9 @@
         </div>
       </section>
 
-      <!-- 07. 업데이트 로그 (맨 마지막) -->
+      <!-- 08. 업데이트 로그 (맨 마지막) -->
       <section id="changelog" class="section-card">
-        <span class="sec-eyebrow mono">07 · CHANGELOG</span>
+        <span class="sec-eyebrow mono">08 · CHANGELOG</span>
         <h2 class="sec-h2">업데이트 로그</h2>
         <p class="sec-lead">최근 버전부터 이전 아카이브까지 모든 변경 이력을 확인할 수 있습니다.</p>
 
@@ -1418,8 +1524,19 @@
         <div class="log-timeline">
           <div class="log-card latest">
             <div class="log-head">
-              <div><span class="tag tag-dark mono">v3.1.2</span><strong>NanoGPT 라우팅 · MiMo-V2.6 2종 · 장기 채팅 알림 · 월간 리포트 고정 높이</strong></div>
+              <div><span class="tag tag-dark mono">v3.2.0</span><strong>확장 탭 드로어 슬림화 · Gemini 3.1 Flash-Lite &amp; 플랫폼 배지 · 캐싱 모델 변경 진단</strong></div>
               <span class="tag mono" style="margin:0;">최신</span>
+            </div>
+            <ul>
+              <li><strong>확장 탭(Extensions) GCC 드로어 슬림화:</strong> 중복 노출되던 세부 입력 항목을 모두 정리하고, <code>비용 계산 확장 활성화</code> · <code>말풍선 하단 비용 배지 표시</code> 체크박스 2개와 <strong>GCC 창 바로 열기</strong> 버튼만 남겨 깔끔하게 개편했습니다.</li>
+              <li><strong><code>Gemini 3.1 Flash-Lite</code> 프리셋 추가 (Gemini 6종 → 7종) &amp; <code>AIS</code> · <code>Vertex</code> 활성 배지:</strong> 공식 단가($0.25 / $0.025 / $1.50)와 모델명 자동 인식을 추가하고, <code>모델별 비용 비교</code> 표 모델명 옆에 개별 <strong>AIS · Vertex</strong> 캡슐 배지를 표시합니다. 현재 사용 중인 플랫폼에는 연녹색 불이 켜지며, 프록시 사용자는 지갑 <strong>[편집]</strong>의 <strong>연결 플랫폼 (자동 · AIS · Vertex)</strong> 칩으로 지정할 수 있습니다. (지갑 목록 이름 잘림 레이아웃 함께 수정)</li>
+              <li><strong><code>캐싱 분석</code> 0% 모델 변경 진단 · 공식 안내 보강:</strong> 직전 턴과 모델명이 달라져 발생한 캐시 0%를 <strong>모델 변경 감지(KV 캐시 분리 · 정상 동작)</strong>로 구분하고, 공식 안내에 2,050t 꼬리 재계산 구간 및 도구·추론 강도 변경 시 초기화 주의사항을 보강했습니다.</li>
+            </ul>
+          </div>
+
+          <div class="log-card">
+            <div class="log-head">
+              <div><span class="tag mono">v3.1.2</span><strong>NanoGPT 라우팅 · MiMo-V2.6 2종 · 장기 채팅 알림 · 월간 리포트 고정 높이</strong></div>
             </div>
             <ul>
               <li><strong>NanoGPT 공식 연결 · 지갑 라우팅 인식:</strong> 실리태번 내장 <code>NanoGPT</code> 소스(<code>nanogpt</code> · <code>api_key_nanogpt</code>) 및 <code>nano-gpt.com</code> 엔드포인트를 정식 인식해 지갑 자동 분리와 타 제공사 오차감 방지에 완벽 연동했습니다. <em>(※ 공급자별 세부 단가는 미지원 · 내장 모델 기본 단가 또는 커스텀 프리셋 기준 적용)</em></li>
@@ -1607,6 +1724,7 @@
         flash38:    { i: 0.75, c: 0.075, o: 3.75,  ih: 0.75, ch: 0.075, oh: 3.75,  isGemini: true },
         flash35:    { i: 0.30, c: 0.03,  o: 2.50,  ih: 0.30, ch: 0.03,  oh: 2.50,  isGemini: true },
         pro31:      { i: 2.00, c: 0.20,  o: 12.00, ih: 4.00, ch: 0.40,  oh: 18.00, isGemini: true },
+        flash31:    { i: 0.25, c: 0.025, o: 1.50,  ih: 0.25, ch: 0.025, oh: 1.50,  isGemini: true },
         opus55:     { i: 4.00, c: 0.20,  o: 20.00, ih: 4.00, ch: 0.20,  oh: 20.00, isGemini: false },
         sonnet55:   { i: 2.00, c: 0.10,  o: 10.00, ih: 2.00, ch: 0.10,  oh: 10.00, isGemini: false },
         gpt62astra: { i: 8.00, c: 0.40,  o: 40.00, ih: 8.00, ch: 0.40,  oh: 40.00, isGemini: false },
