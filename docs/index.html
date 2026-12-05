@@ -932,7 +932,7 @@
         <div class="side-title">Gemini Cost Calculator</div>
         <div class="side-meta mono">
           <span class="side-dot"></span>
-          <span>SillyTavern Extension · v3.2.1</span>
+          <span>SillyTavern Extension · v3.2.2</span>
         </div>
       </div>
 
@@ -1524,8 +1524,17 @@
         <div class="log-timeline">
           <div class="log-card latest">
             <div class="log-head">
-              <div><span class="tag tag-dark mono">v3.2.1</span><strong>분석 QR 숨김 메시지 배지 · SSE 스트리밍 캐시 누락 보완 · 교차 QA 안정화</strong></div>
+              <div><span class="tag tag-dark mono">v3.2.2</span><strong>QR 실행 시 기본 프리셋 이중 집계 · 지갑 이중 차감 핫픽스</strong></div>
               <span class="tag mono" style="margin:0;">최신</span>
+            </div>
+            <ul>
+              <li><strong>QR 호출 이중 집계 원천 차단:</strong> 수소 등 다른 모델로 QR을 돌릴 때 스트림 분석과 메시지 수신 타이밍이 어긋나 실제 모델 실측과 기본 프리셋(카본) 추정이 함께 집계되던 문제를 수정했습니다. ST 백엔드 요청 시작 시점부터 스트림 완료를 대기해 실제 모델 기록만 1회 연결합니다.</li>
+            </ul>
+          </div>
+
+          <div class="log-card">
+            <div class="log-head">
+              <div><span class="tag mono">v3.2.1</span><strong>분석 QR 숨김 메시지 배지 · SSE 스트리밍 캐시 누락 보완 · 교차 QA 안정화</strong></div>
             </div>
             <ul>
               <li><strong>분석 QR 숨김 메시지 실측 비용 배지 지원:</strong> 분석 QR 등으로 생성되어 숨김 처리(<code>is_system</code>)된 말풍선에도 방금 실측된 QR API 호출 기록이 있으면 하단 비용 배지가 정상 표시됩니다. <em>(일반 시스템 안내문은 제외되며, 현재 채팅 컨텍스트 계산에서도 기존대로 제외)</em></li>

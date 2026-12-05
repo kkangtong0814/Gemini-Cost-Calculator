@@ -3,7 +3,7 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.2.1";
+const EXT_VERSION = "3.2.2";
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
 const STATS_STORAGE_KEY = "gemini_cost_daily_stats_v2";
 const RECENT_LOGS_KEY = "gemini_cost_recent_logs_v2";
@@ -268,6 +268,9 @@ let pendingGenerationType = "normal";
 let lastMainGenType = "normal";
 let lastQuietGenStartedAt = 0;
 let lastStBackendRecordedAt = 0;
+let lastStBackendFetchStartedAt = 0;
+let lastStBackendRecord = null;
+let pendingStBackendFetchPromise = null;
 const promptMsgTagMap = new WeakMap();
 let lastCapturedMainRecord = null;
 let pendingMainFetchPromise = null;
@@ -2421,6 +2424,11 @@ function installFetchInterceptor() {
             || reqBody?.chat_completion_source
             || "";
 
+        const isStBackendReq = lowerUrl.includes("/api/backends/");
+        if (isStBackendReq) {
+            lastStBackendFetchStartedAt = Date.now();
+            lastStBackendRecord = null;
+        }
         const response = await originalFetch(...args);
         const reqChatSeq = chatGenerationSeq;
 
@@ -2671,8 +2679,11 @@ function installFetchInterceptor() {
                 }
 
                 recordApiUsage(record);
-                if (lowerUrl.includes("/api/backends/")) {
+                if (isStBackendReq) {
                     lastStBackendRecordedAt = Date.now();
+                    if (reqChatSeq === chatGenerationSeq) {
+                        lastStBackendRecord = record;
+                    }
                 }
                 resolveErrorCode("GCOST-FETCH");
 
@@ -2698,6 +2709,15 @@ function installFetchInterceptor() {
                 }
             });
             pendingMainFetchPromise = wrappedPromise;
+        }
+        if (isStBackendReq) {
+            let wrappedBackendPromise = null;
+            wrappedBackendPromise = analyzePromise.finally(() => {
+                if (pendingStBackendFetchPromise === wrappedBackendPromise) {
+                    pendingStBackendFetchPromise = null;
+                }
+            });
+            pendingStBackendFetchPromise = wrappedBackendPromise;
         }
 
         return response;
@@ -2802,9 +2822,11 @@ async function onMessageReceived(messageId) {
         if (!hasFreshQrRecord) return;
     }
 
-    // fetch 인터셉터의 백그라운드 스트림 분석이 아직 진행 중이면 최대 800ms 대기
+    // fetch 인터셉터의 백그라운드 스트림 분석이 아직 진행 중이면 최대 800ms 대기 (QR/확장 경유 ST 백엔드 호출 포함)
     const hasFreshCapturedMain = Boolean(lastCapturedMainRecord && (Date.now() - lastCapturedMainRecord.capturedAt) < 15000);
-    const activeFetchPromise = (settings.interceptFetch && !hasFreshCapturedMain) ? pendingMainFetchPromise : null;
+    const activeFetchPromise = (settings.interceptFetch && !hasFreshCapturedMain)
+        ? (pendingMainFetchPromise || (!message.is_system ? pendingStBackendFetchPromise : null))
+        : null;
     if (activeFetchPromise) {
         try {
             await Promise.race([
@@ -2814,11 +2836,15 @@ async function onMessageReceived(messageId) {
         } catch { /* ignore */ }
     }
 
-    // fetch 인터셉터가 방금 메인 응답을 캡처했다면 그 실측/모델 데이터를 그대로 말풍선에 연결 (중복 집계 방지)
-    if (settings.interceptFetch && lastCapturedMainRecord && (Date.now() - lastCapturedMainRecord.capturedAt) < 15000) {
-        if (!message.is_system || lastCapturedMainRecord.caller === "qr") {
-            attachCostToMessage(message, lastCapturedMainRecord);
-            lastCapturedMainRecord = null;
+    // fetch 인터셉터가 방금 메인(또는 QR 경유 ST 백엔드) 응답을 캡처했다면 그 실측/모델 데이터를 그대로 말풍선에 연결 (중복 집계 방지)
+    const freshMainRec = (lastCapturedMainRecord && (Date.now() - lastCapturedMainRecord.capturedAt) < 15000) ? lastCapturedMainRecord : null;
+    const freshBackendRec = (!freshMainRec && !message.is_system && lastStBackendRecord && (Date.now() - lastStBackendRecord.capturedAt) < 15000) ? lastStBackendRecord : null;
+    const matchedRecord = freshMainRec || freshBackendRec;
+    if (settings.interceptFetch && matchedRecord) {
+        if (!message.is_system || matchedRecord.caller === "qr") {
+            attachCostToMessage(message, matchedRecord);
+            if (freshMainRec) lastCapturedMainRecord = null;
+            if (lastStBackendRecord === matchedRecord) lastStBackendRecord = null;
             lastPromptTokens = 0;
             lastPendingPromptMessages = null;
             await saveChatConditional();
@@ -2829,12 +2855,16 @@ async function onMessageReceived(messageId) {
 
     // [중복 차감 원천 차단] fetch 인터셉터가 여전히 스트림을 분석 중이면(800ms 초과) 폴백으로 이중 차감하지 않고,
     // 스트림 분석이 끝난 직후 말풍선 배지만 안전하게 연결
-    if (activeFetchPromise && pendingMainFetchPromise === activeFetchPromise) {
+    if (activeFetchPromise && (pendingMainFetchPromise === activeFetchPromise || pendingStBackendFetchPromise === activeFetchPromise)) {
         activeFetchPromise.then(async () => {
-            if (lastCapturedMainRecord && (Date.now() - lastCapturedMainRecord.capturedAt) < 30000) {
-                if (!message.is_system || lastCapturedMainRecord.caller === "qr") {
-                    attachCostToMessage(message, lastCapturedMainRecord);
-                    lastCapturedMainRecord = null;
+            const lateMain = (lastCapturedMainRecord && (Date.now() - lastCapturedMainRecord.capturedAt) < 30000) ? lastCapturedMainRecord : null;
+            const lateBackend = (!lateMain && !message.is_system && lastStBackendRecord && (Date.now() - lastStBackendRecord.capturedAt) < 30000) ? lastStBackendRecord : null;
+            const lateRec = lateMain || lateBackend;
+            if (lateRec) {
+                if (!message.is_system || lateRec.caller === "qr") {
+                    attachCostToMessage(message, lateRec);
+                    if (lateMain) lastCapturedMainRecord = null;
+                    if (lastStBackendRecord === lateRec) lastStBackendRecord = null;
                     lastPromptTokens = 0;
                     lastPendingPromptMessages = null;
                     await saveChatConditional();
@@ -2847,8 +2877,8 @@ async function onMessageReceived(messageId) {
 
     // 일반 시스템 메시지/숨김 메시지는 실측 QR 기록 없이 추정 폴백으로 배지를 달지 않음
     if (message.is_system) return;
-    // 방금 ST 백엔드 응답이 인터셉터로 이미 실측 기록됐다면 폴백 이중 차감 차단
-    if (settings.interceptFetch && (Date.now() - lastStBackendRecordedAt) < 4000) return;
+    // 방금 ST 백엔드 요청이 인터셉터로 시작되었거나 이미 실측 기록됐다면 폴백(기본 프리셋) 이중 차감 원천 차단
+    if (settings.interceptFetch && ((Date.now() - lastStBackendRecordedAt) < 15000 || (Date.now() - lastStBackendFetchStartedAt) < 15000)) return;
 
     // 인터셉터가 꺼져 있거나 캡처되지 않은 경우 기존 폴백 로직 수행
     // 첫 인사말(#0) 로드나 프롬프트 전송 없이 삽입된 메시지는 실제 API 호출이 아니므로 기록하지 않음
@@ -6817,6 +6847,9 @@ jQuery(async () => {
             lastCapturedMainRecord = null;
             pendingMainFetchPromise = null;
             pendingMainFetchIsQr = false;
+            lastStBackendRecord = null;
+            pendingStBackendFetchPromise = null;
+            lastStBackendFetchStartedAt = 0;
             lastMainGenStartedAt = 0;
             lastQuietGenStartedAt = 0;
             setTimeout(() => {
