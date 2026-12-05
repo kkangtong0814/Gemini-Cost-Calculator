@@ -1,5 +1,5 @@
 /* =========================================================
-   Gemini Cost Calculator v2.4.1 - Clean Slate UI + Dark Slate
+   Gemini Cost Calculator v3.2.1 - Clean Slate UI + Dark Slate
    ========================================================= */
 
 .gcost-row {
@@ -215,13 +215,10 @@
    ========================================================= */
 .gcost-modal-overlay {
     position: fixed !important;
-    top: 0 !important;
-    left: 0 !important;
-    right: auto !important;
-    bottom: auto !important;
-    width: 100vw !important;
-    height: 100vh !important;
-    height: 100dvh !important;
+    inset: 0 !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 100dvh !important;
     background: rgba(15, 23, 42, 0.45);
     backdrop-filter: blur(2px);
     z-index: 2147483640 !important;
@@ -4129,4 +4126,26 @@ body.gcost-theme-dark .gcost-custom-kw-tag {
 .gcost-modal th,
 .gcost-modal td {
     text-shadow: none !important;
+}
+
+/* =========================================================
+   v3.2.1 접근성 포커스 표시 · iOS Safari 입력창 자동 확대 방지
+   ========================================================= */
+.gcost-badge:focus-visible,
+.gcost-modal button:focus-visible,
+.gcost-modal input:focus-visible,
+.gcost-modal select:focus-visible,
+.gcost-drawer-open-btn:focus-visible {
+    outline: 2px solid #2563eb !important;
+    outline-offset: 2px !important;
+}
+
+@media (max-width: 520px) {
+    .gcost-modal input[type="text"],
+    .gcost-modal input[type="number"],
+    .gcost-modal input[type="date"],
+    .gcost-modal select,
+    .gcost-modal textarea {
+        font-size: 16px !important;
+    }
 }

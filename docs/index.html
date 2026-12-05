@@ -932,7 +932,7 @@
         <div class="side-title">Gemini Cost Calculator</div>
         <div class="side-meta mono">
           <span class="side-dot"></span>
-          <span>SillyTavern Extension · v3.2.0</span>
+          <span>SillyTavern Extension · v3.2.1</span>
         </div>
       </div>
 
@@ -1524,8 +1524,19 @@
         <div class="log-timeline">
           <div class="log-card latest">
             <div class="log-head">
-              <div><span class="tag tag-dark mono">v3.2.0</span><strong>확장 탭 드로어 슬림화 · Gemini 3.1 Flash-Lite &amp; 플랫폼 배지 · 캐싱 모델 변경 진단</strong></div>
+              <div><span class="tag tag-dark mono">v3.2.1</span><strong>분석 QR 숨김 메시지 배지 · SSE 스트리밍 캐시 누락 보완 · 교차 QA 안정화</strong></div>
               <span class="tag mono" style="margin:0;">최신</span>
+            </div>
+            <ul>
+              <li><strong>분석 QR 숨김 메시지 실측 비용 배지 지원:</strong> 분석 QR 등으로 생성되어 숨김 처리(<code>is_system</code>)된 말풍선에도 방금 실측된 QR API 호출 기록이 있으면 하단 비용 배지가 정상 표시됩니다. <em>(일반 시스템 안내문은 제외되며, 현재 채팅 컨텍스트 계산에서도 기존대로 제외)</em></li>
+              <li><strong>Cloudflare·커스텀 SSE 스트리밍 캐시 토큰 0% 누락 보완:</strong> 여러 SSE 청크에 걸쳐 <code>usage</code>가 분리 전달되는 프록시에서 뒤 청크가 앞 청크의 캐시 토큰을 덮어쓰던 문제를 필드 단위 병합으로 개선하고, 비표준 SSE 꼬리 정규식 2중 추출 폴백을 추가했습니다. <em>(실측 <code>usage</code> 미제공 환경에서는 보수적 0% 원칙 유지)</em></li>
+              <li><strong>집계 안정화 · 모델 오매칭 방지 · 모바일 편의 개선:</strong> 타 확장 병행 시 이중 차감·채팅방 전환 섞임·비스트리밍 누락을 차단하고, 이어쓰기(Continue)는 리롤과 분리 합산했습니다. 구버전 Claude·일반 3.5 Flash·Qwen 3.5 등 오매칭을 방지하고 미매칭 시 배지 툴팁에 안내를 추가했으며, 백업 복원 확인창·저장 공간 부족 경고·토큰 캐시 키 해시·iOS 입력창 자동 확대 방지(<code>16px</code>)·미사용 서랍 DOM 정리를 함께 반영했습니다.</li>
+            </ul>
+          </div>
+
+          <div class="log-card">
+            <div class="log-head">
+              <div><span class="tag mono">v3.2.0</span><strong>확장 탭 드로어 슬림화 · Gemini 3.1 Flash-Lite &amp; 플랫폼 배지 · 캐싱 모델 변경 진단</strong></div>
             </div>
             <ul>
               <li><strong>확장 탭(Extensions) GCC 드로어 슬림화:</strong> 중복 노출되던 세부 입력 항목을 모두 정리하고, <code>비용 계산 확장 활성화</code> · <code>말풍선 하단 비용 배지 표시</code> 체크박스 2개와 <strong>GCC 창 바로 열기</strong> 버튼만 남겨 깔끔하게 개편했습니다.</li>
