@@ -259,7 +259,7 @@
     }
 
     .spec-k { display: block; font-size: 11px; color: var(--ink-3); margin-bottom: 2px; }
-    .spec-v { display: block; font-size: 13.5px; font-weight: 800; color: var(--ink); }
+    .spec-v { display: block; font-size: 13.5px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
 
     .url-bar {
       display: flex;
@@ -436,7 +436,7 @@
     }
 
     .kpi-k { font-size: 11.5px; font-weight: 700; color: var(--ink-3); }
-    .kpi-v { font-size: 23px; font-weight: 800; letter-spacing: -0.03em; margin: 4px 0 2px 0; color: var(--ink); }
+    .kpi-v { font-size: 23px; font-weight: 800; letter-spacing: -0.03em; margin: 4px 0 2px 0; color: var(--ink); font-variant-numeric: tabular-nums; }
     .kpi-s { font-size: 11.5px; color: var(--ink-3); }
 
     /* 03. GCC 인터랙티브 UI 체험 위젯 */
@@ -751,7 +751,7 @@
       border-bottom: 1.5px dashed var(--line-strong);
     }
     .p-rcpt-total-k { font-size: 11px; font-weight: 700; color: var(--ink-3); }
-    .p-rcpt-total-v { font-size: 24px; font-weight: 800; color: var(--ink); letter-spacing: -0.02em; line-height: 1.25; }
+    .p-rcpt-total-v { font-size: 24px; font-weight: 800; color: var(--ink); letter-spacing: -0.02em; line-height: 1.25; font-variant-numeric: tabular-nums; }
     .p-rcpt-total-s { font-size: 11.5px; color: var(--ink-3); }
     .p-rcpt-sec {
       padding-bottom: 10px;
@@ -903,14 +903,89 @@
       padding-top: 8px;
     }
 
+    /* 키보드 접근성 포커스 링 & 수치 정렬 */
+    a:focus-visible,
+    button:focus-visible,
+    summary:focus-visible,
+    input:focus-visible,
+    select:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+    }
+
+    td, .p-rcpt-row, .p-cal-chip, .cguide-num {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 캐싱 적중률 실전 가이드 (애플 시트 스타일 단일 리스트) */
+    .cguide-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .cguide-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--line);
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+    }
+    .cguide-item:first-child { padding-top: 4px; }
+    .cguide-item:last-child { border-bottom: none; padding-bottom: 2px; }
+    .cguide-num {
+      flex-shrink: 0;
+      width: 22px;
+      height: 22px;
+      margin-top: 2px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      color: var(--ink-2);
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .cguide-content { flex: 1; min-width: 0; }
+    .cguide-title {
+      font-size: 13.5px;
+      line-height: 1.45;
+      font-weight: 700;
+      color: var(--ink);
+      letter-spacing: -0.015em;
+      margin-bottom: 4px;
+    }
+    .cguide-desc {
+      font-size: 13px;
+      line-height: 1.62;
+      color: var(--ink-2);
+    }
+    .cguide-desc strong { color: var(--ink); font-weight: 600; }
+    .cguide-concept {
+      font-size: 12.5px;
+      line-height: 1.58;
+      color: var(--ink-2);
+      background: var(--surface-2);
+      border-left: 2.5px solid var(--line-strong);
+      border-radius: 0 8px 8px 0;
+      padding: 9px 12px;
+      margin-top: 8px;
+    }
+    .cguide-concept strong { color: var(--ink); font-weight: 600; }
+
     @media (max-width: 900px) {
       .shell { grid-template-columns: 1fr; padding: 16px 14px 64px 14px; gap: 18px; }
       .sidebar { position: static; }
       .toc { flex-direction: row; flex-wrap: wrap; }
       .toc a { border-left: none; border-bottom: 2px solid transparent; }
       .toc a.active { border-left: none; border-bottom-color: var(--ink); }
-      .side-actions { flex-direction: row; }
-      .side-actions .btn { flex: 1; }
+      .side-actions { flex-direction: row; flex-wrap: wrap; }
+      .side-actions .btn { flex: 1 1 110px; }
       .sim-body, .guide-grid, .usage-list { grid-template-columns: 1fr; }
       .spec-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
@@ -918,6 +993,11 @@
     @media (max-width: 520px) {
       .section-card { padding: 20px 16px; }
       .f-row2, .kpi-grid { grid-template-columns: 1fr; }
+      .f-group select,
+      .f-group input[type="number"] { font-size: 16px; }
+      .url-bar { flex-wrap: wrap; padding: 8px 10px; }
+      .url-bar code { flex: 1 1 100%; }
+      .url-bar .btn { width: 100%; }
       th, td { padding: 9px 10px; font-size: 12px; }
     }
   </style>
@@ -932,7 +1012,7 @@
         <div class="side-title">Gemini Cost Calculator</div>
         <div class="side-meta mono">
           <span class="side-dot"></span>
-          <span>SillyTavern Extension · v3.2.2</span>
+          <span>SillyTavern Extension · v3.3.0</span>
         </div>
       </div>
 
@@ -983,7 +1063,7 @@
           </div>
           <div class="spec-cell">
             <span class="spec-k">테마 · 메뉴</span>
-            <span class="spec-v">다크 · 위치 선택</span>
+            <span class="spec-v">자동 · 다크 · 메뉴</span>
           </div>
         </div>
 
@@ -1379,13 +1459,47 @@
 
         <div class="acc-list">
           <details class="acc" open>
-            <summary><span>캐시 적중률이 계속 0%로 뜰 때 체크리스트 4가지</span><span class="acc-arrow">▼</span></summary>
+            <summary><span>캐싱 적중률 실전 가이드 (공식 문서 검증 5가지 · KV 캐시 원리)</span><span class="acc-arrow">▼</span></summary>
             <div class="acc-body">
-              <ol style="margin:0;padding-left:18px;line-height:1.75;">
-                <li><strong>먼저 ‘실측’인지 ‘추정’인지 확인하세요:</strong> 배지에 <code>약 ~원</code>(추정치)이 떠 있다면 API 응답에 캐시 정보가 안 내려와 기본 0%로 보이는 것일 수 있습니다. <strong>스트리밍을 잠깐 끄고 2턴만 테스트</strong>해 보시면 실제 적중률을 바로 확인할 수 있어요. <em>(AI Studio 등은 스트리밍 켜도 실측이 잘 잡힙니다!)</em></li>
-                <li><strong>앞부분 4,096 토큰 안에 매 턴 바뀌는 요소가 없는지 확인하세요:</strong> <code>{{time}}</code>, <code>{{date}}</code>, <code>{{random}}</code> 같은 동적 매크로나 요약·메모리 확장, 상태창 프롬프트가 앞쪽에 <strong>단 1글자라도</strong> 들어가면 그 뒤 전체 캐시가 매번 깨집니다.</li>
-                <li><strong>월드인포(로어북) 순서를 확인하세요:</strong> 고정 설정 순서를 낮췄더라도, 그 앞이나 사이에 <strong>키워드로 켜졌다 꺼졌다 하는 변동 로어북</strong>이 끼면 앞부분이 매 턴 달라져 적중이 안 됩니다.</li>
-                <li><strong>1~2분 안에 연속 2~3턴으로 테스트하세요:</strong> 턴 간격이 길어지면 서버의 암묵적 캐시가 만료될 수 있습니다. 가장 확실한 방법은 실리태번 <strong>프롬프트 인스펙터</strong>에서 직전 턴과 이번 턴의 앞부분 4,096 토큰이 100% 같은지 비교해 보는 것입니다.</li>
+              <ol class="cguide-list">
+                <li class="cguide-item">
+                  <span class="cguide-num" aria-hidden="true">1</span>
+                  <div class="cguide-content">
+                    <div class="cguide-title">내 기록이 ‘실측’인지 ‘추정’인지 먼저 확인하세요</div>
+                    <div class="cguide-desc">배지에 <strong>약</strong>이 붙거나 툴팁이 추정치면 API가 사용량(usage)을 보내지 않아 보수적 0%로 계산된 상태예요. <strong>스트리밍을 잠깐 끄고 2턴만 테스트</strong>하면 실제 적중률을 바로 확인할 수 있어요.</div>
+                  </div>
+                </li>
+                <li class="cguide-item">
+                  <span class="cguide-num" aria-hidden="true">2</span>
+                  <div class="cguide-content">
+                    <div class="cguide-title">앞부분 4,096토큰(Gemini 2.5 계열 2,048t)을 고정하세요</div>
+                    <div class="cguide-desc">앞부분 공유 구간에 <code>{{time}}</code> <code>{{date}}</code> <code>{{random}}</code>, 요약·메모리, 상태창, 키워드 발동 동적 로어북이 끼어 1글자라도 바뀌면 캐시가 0%로 초기화돼요. 고정 설정은 상단에, 매 턴 변하는 블록은 하단(depth 0 근처)에 두세요.</div>
+                  </div>
+                </li>
+                <li class="cguide-item">
+                  <span class="cguide-num" aria-hidden="true">3</span>
+                  <div class="cguide-content">
+                    <div class="cguide-title">Gemini 4에서 70~80%대가 나와도 정상일 수 있어요</div>
+                    <div class="cguide-desc">새 턴 추가량(출력·생각·도구·새 입력 합산)이 <strong>2,050토큰 미만</strong>이면 직전 요청의 뒤쪽 약 2,050토큰을 일반 입력으로 재계산해요(2,050t 이상 추가 시 전체 흡수). 10,000토큰 대화에서 약 79% 적중이면 사실상 최대치에 가까워요.</div>
+                  </div>
+                </li>
+                <li class="cguide-item">
+                  <span class="cguide-num" aria-hidden="true">4</span>
+                  <div class="cguide-content">
+                    <div class="cguide-title">모델 · 추론 강도 · 도구를 바꾸면 첫 턴 0%가 정상이에요</div>
+                    <div class="cguide-desc">KV 캐시는 모델별로 완전 분리되며, Gemini 4는 <strong>추론 강도 → 도구 → 시스템 지시 → 대화 내역</strong> 순으로 직렬화돼요. 추론 강도나 도구가 바뀌면 맨 앞(Token 0)부터 새 캐시가 생성되고, 다음 턴부터 다시 정상 적중해요.</div>
+                    <div class="cguide-concept">
+                      <strong>KV(Key-Value) 캐시란?</strong> AI가 이전 대화의 핵심 계산값(Key·Value)을 메모리에 저장해 두는 기능이에요. 전공 서적 6장을 읽을 때 1~5장을 매번 다시 읽는 대신 <strong>1~5장 핵심 메모를 펼쳐두고 6장만 새로 읽는 것</strong>과 같아, 앞부분이 유지될수록 속도는 빨라지고 입력 비용이 크게 줄어요.
+                    </div>
+                  </div>
+                </li>
+                <li class="cguide-item">
+                  <span class="cguide-num" aria-hidden="true">5</span>
+                  <div class="cguide-content">
+                    <div class="cguide-title">호출 간격과 프록시 경로를 일정하게 유지하세요</div>
+                    <div class="cguide-desc">암묵적 캐싱은 고정 만료 시간이 없는 동적 방식이라 대화 간격이 길어지거나 프록시 리전·키가 자주 바뀌면 적중률이 낮아질 수 있어요.</div>
+                  </div>
+                </li>
               </ol>
             </div>
           </details>
@@ -1524,8 +1638,19 @@
         <div class="log-timeline">
           <div class="log-card latest">
             <div class="log-head">
-              <div><span class="tag tag-dark mono">v3.2.2</span><strong>QR 실행 시 기본 프리셋 이중 집계 · 지갑 이중 차감 핫픽스</strong></div>
+              <div><span class="tag tag-dark mono">v3.3.0</span><strong>캐싱 4종 정밀 진단 &amp; ! 실전 가이드 · 자동 테마 · 다중 탭 동기화 · Responses API 지원</strong></div>
               <span class="tag mono" style="margin:0;">최신</span>
+            </div>
+            <ul>
+              <li><strong><code>캐싱 분석</code> 0% 원인 4종 정밀 진단 &amp; <code>!</code> 실전 가이드 팝업:</strong> 앞부분 지문 검사 범위를 <strong>최대 16,000자(4,096t+ 고정 구간 전체)</strong>로 확장하고 도구·추론 강도 변경 감지(<code>configSig</code>)를 추가해 4가지 원인(모델 변경 · 도구/추론 설정 변경 · 앞부분 고정 구간 변경 · 간격/리전/서버 요인)을 정확히 구분합니다. <code>캐싱 분석</code> 탭의 <strong><code>!</code> 버튼</strong>을 클릭하면 공식 문서 검증 기반 실전 캐싱 가이드 팝업을 바로 열 수 있습니다.</li>
+              <li><strong>화면 테마 <code>자동(ST·시스템 따름)</code> 추가:</strong> SillyTavern 배경 명도와 OS 다크/라이트 모드를 자동 감지합니다. <em>(신규 설치 기본값 <code>자동</code> · 기존 수동 설정 유지)</em></li>
+              <li><strong>다중 탭 동기화 · OpenAI <code>/v1/responses</code> 추적 · 타 확장 호환성 · 코드 정리:</strong> 다른 탭 지출·지갑 변경 실시간 동기화(<code>storage</code>), OpenAI Responses API 추적, 네트워크 래퍼 타 확장 병행 시 호출자 오분류 방지, 통계 키 <code>__proto__</code> 방어, 미사용 함수·CSS 정리를 완료했습니다.</li>
+            </ul>
+          </div>
+
+          <div class="log-card">
+            <div class="log-head">
+              <div><span class="tag mono">v3.2.2</span><strong>QR 실행 시 기본 프리셋 이중 집계 · 지갑 이중 차감 핫픽스</strong></div>
             </div>
             <ul>
               <li><strong>QR 호출 이중 집계 원천 차단:</strong> 수소 등 다른 모델로 QR을 돌릴 때 스트림 분석과 메시지 수신 타이밍이 어긋나 실제 모델 실측과 기본 프리셋(카본) 추정이 함께 집계되던 문제를 수정했습니다. ST 백엔드 요청 시작 시점부터 스트림 완료를 대기해 실제 모델 기록만 1회 연결합니다.</li>
@@ -1711,9 +1836,9 @@
       const root = document.documentElement;
       const themeBtn = document.getElementById("themeBtn");
 
-      // 1. 라이트 / 다크 슬레이트 테마
+      // 1. 라이트 / 다크 슬레이트 테마 (기본값: 라이트)
       const savedTheme = localStorage.getItem("gcc_docs_theme");
-      const initTheme = savedTheme || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      const initTheme = savedTheme === "dark" ? "dark" : "light";
       function applyTheme(t) {
         root.setAttribute("data-theme", t);
         themeBtn.textContent = t === "dark" ? "라이트 모드" : "다크 모드";

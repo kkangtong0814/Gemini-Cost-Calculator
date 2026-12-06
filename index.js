@@ -3,7 +3,7 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.2.2";
+const EXT_VERSION = "3.3.0";
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
 const STATS_STORAGE_KEY = "gemini_cost_daily_stats_v2";
 const RECENT_LOGS_KEY = "gemini_cost_recent_logs_v2";
@@ -200,7 +200,7 @@ const DEFAULT_SETTINGS = {
     enabled: true,
     showBadges: true,
     menuLocation: "wand",
-    theme: "light",
+    theme: "auto",
     notifyCacheMiss: false,
     longChatToastThreshold: 80,
     vertexRegionalMarkup: false,
@@ -246,6 +246,9 @@ const WRAPPER_EXTENSION_FRAMES = [
     { ext: "ST-QuickActions", sub: "qr-input.js" },
     { ext: "ST-QuickActions", sub: "error-log.js" },
     { ext: "ST-QuickActions", sub: "save-guard.js" },
+    { ext: "ST-QuickActions", sub: "display-tweaks.js" },
+    { ext: "ST-QuickActions", sub: "empty-reply.js" },
+    { ext: "ST-ddalkkak" },
     { ext: "PerformanceOptimizer" },
     { ext: "breeze" },
     { ext: "SillyTavern_ChatLobby" },
@@ -1446,8 +1449,26 @@ function syncDarkThemeInputs(root = document, isDark = document.body.classList.c
     }
 }
 
+function resolveEffectiveDarkTheme(settings) {
+    const mode = settings?.theme || "auto";
+    if (mode === "dark") return true;
+    if (mode === "light") return false;
+    try {
+        const bg = window.getComputedStyle?.(document.body)?.backgroundColor || "";
+        const m = bg.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)/i);
+        if (m) {
+            const alpha = m[4] !== undefined ? parseFloat(m[4]) : 1;
+            if (alpha > 0.1) {
+                const lum = (0.2126 * Number(m[1])) + (0.7152 * Number(m[2])) + (0.0722 * Number(m[3]));
+                return lum < 128;
+            }
+        }
+    } catch { /* ignore */ }
+    return Boolean(window.matchMedia?.("(prefers-color-scheme: dark)")?.matches);
+}
+
 function applyThemeClass(settings) {
-    const isDark = settings?.theme === "dark";
+    const isDark = resolveEffectiveDarkTheme(settings);
     document.body.classList.toggle("gcost-theme-dark", isDark);
     syncDarkThemeInputs(document, isDark);
 }
@@ -1610,11 +1631,18 @@ function getCurrentChatId() {
     return "";
 }
 
-function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, costUsd, costKrw, thinkCostUsd = 0, thinkCostKrw = 0, savedUsd = 0, savedKrw = 0, normalInput, cacheTokens, cacheWriteTokens = 0, outTokens, thinkTokens, isEstimated, costSource = "", reqSource = "", providerLabel = "", exchangeRate, isFlex = false, flexStatus = "", prefixHash = "" }) {
+const FORBIDDEN_STAT_KEYS = new Set(["__proto__", "constructor", "prototype", "toString", "valueOf"]);
+function safeStatKey(raw, fallback = "Unknown") {
+    const k = String(raw || "").trim() || fallback;
+    return FORBIDDEN_STAT_KEYS.has(k) ? `_${k}` : k;
+}
+
+function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, costUsd, costKrw, thinkCostUsd = 0, thinkCostKrw = 0, savedUsd = 0, savedKrw = 0, normalInput, cacheTokens, cacheWriteTokens = 0, outTokens, thinkTokens, isEstimated, costSource = "", reqSource = "", providerLabel = "", exchangeRate, isFlex = false, flexStatus = "", prefixHash = "", configSig = "" }) {
     const stats = loadDailyStats();
     const today = getTodayKey();
+    const hasOwn = Object.prototype.hasOwnProperty;
 
-    if (!stats[today]) {
+    if (!hasOwn.call(stats, today) || !stats[today]) {
         stats[today] = {
             usd: 0, krw: 0, turns: 0,
             thinkUsd: 0, thinkKrw: 0, thinkTokens: 0,
@@ -1632,22 +1660,23 @@ function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, c
     day.thinkKrw = (day.thinkKrw || 0) + (thinkCostKrw || 0);
     day.thinkTokens = (day.thinkTokens || 0) + (thinkTokens || 0);
 
+    const catKey = safeStatKey(category, "aux");
     if (!day.byCategory) day.byCategory = {};
-    if (!day.byCategory[category]) day.byCategory[category] = { usd: 0, krw: 0, calls: 0 };
-    day.byCategory[category].usd += costUsd;
-    day.byCategory[category].krw += costKrw;
-    day.byCategory[category].calls += 1;
+    if (!hasOwn.call(day.byCategory, catKey)) day.byCategory[catKey] = { usd: 0, krw: 0, calls: 0 };
+    day.byCategory[catKey].usd += costUsd;
+    day.byCategory[catKey].krw += costKrw;
+    day.byCategory[catKey].calls += 1;
 
-    const mKey = modelLabel || modelKey || "Unknown";
+    const mKey = safeStatKey(modelLabel || modelKey, "Unknown");
     if (!day.byModel) day.byModel = {};
-    if (!day.byModel[mKey]) day.byModel[mKey] = { usd: 0, krw: 0, calls: 0 };
+    if (!hasOwn.call(day.byModel, mKey)) day.byModel[mKey] = { usd: 0, krw: 0, calls: 0 };
     day.byModel[mKey].usd += costUsd;
     day.byModel[mKey].krw += costKrw;
     day.byModel[mKey].calls += 1;
 
-    const cKey = callerLabel || (category === "main" ? "메인 채팅" : (caller || CATEGORY_LABELS[category] || "부가기능"));
+    const cKey = safeStatKey(callerLabel || (category === "main" ? "메인 채팅" : (caller || CATEGORY_LABELS[category] || "부가기능")), "부가기능");
     if (!day.byCaller) day.byCaller = {};
-    if (!day.byCaller[cKey]) day.byCaller[cKey] = { usd: 0, krw: 0, calls: 0, category };
+    if (!hasOwn.call(day.byCaller, cKey)) day.byCaller[cKey] = { usd: 0, krw: 0, calls: 0, category };
     else day.byCaller[cKey].category = category;
     day.byCaller[cKey].usd += costUsd;
     day.byCaller[cKey].krw += costKrw;
@@ -1689,10 +1718,10 @@ function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, c
         isFlex: Boolean(isFlex),
         flexStatus: flexStatus || "",
         prefixHash: prefixHash || "",
+        configSig: configSig || "",
     });
     saveRecentLogs(logs);
 
-    renderStatsUI();
     checkBudgetAlerts(stats, today);
 
     // [v2.3.0] 캐시 풀 미스(0%) 실시간 알림 (사용자가 ⚙ 확장 설정에서 켠 경우에만)
@@ -1810,7 +1839,6 @@ function deleteRecentLogByIndex(idx) {
         }
     }
 
-    renderStatsUI();
     return true;
 }
 
@@ -1896,8 +1924,7 @@ function triggerImportCostData(onImported) {
                 }
                 if (restoredWalletCount > 0) saveWallets(curW);
             }
-            renderStatsUI();
-            resolveErrorCode("GCOST-IMPORT");
+                    resolveErrorCode("GCOST-IMPORT");
             const extras = [];
             if (restoredPresetCount > 0) extras.push(`프리셋 ${restoredPresetCount}개`);
             if (restoredWalletCount > 0) extras.push(`지갑 ${restoredWalletCount}개`);
@@ -1912,9 +1939,6 @@ function triggerImportCostData(onImported) {
     input.click();
 }
 
-function renderStatsUI() {
-    // v3.2.0 확장 서랍 슬림화 이후 통계·지갑 UI는 GCC 모달 내부에서만 렌더링하므로 서랍 DOM/스토리지 중복 조회 제거
-}
 
 /**
  * 호출 스택에서 API 요청을 시작한 확장 폴더명(또는 메인 채팅)을 식별
@@ -1998,6 +2022,7 @@ function isTrackedApiRequest(url, method) {
     // 3. 확장 내부에서 외부 API로 직접 호출하는 경우
     if (/\/chat\/completions\/?$/.test(lowerPath)) return true;
     if (/\/v1\/messages\/?$/.test(lowerPath)) return true;
+    if (/\/v1\/responses\/?$/.test(lowerPath) || /\/responses\/?$/.test(lowerPath)) return true;
     if (/\/models\/[^/?:]+:(?:streamgeneratecontent|generatecontent)\/?$/.test(lowerPath)) return true;
 
     return false;
@@ -2031,6 +2056,21 @@ function extractInputTextFromBody(reqBody) {
     const sysInst = reqBody.systemInstruction || reqBody.system_instruction;
     if (sysInst?.parts && Array.isArray(sysInst.parts)) {
         chunks.push(sysInst.parts.map(p => p?.text || "").join("\n"));
+    }
+
+    if (typeof reqBody.instructions === "string") {
+        chunks.push(reqBody.instructions);
+    }
+    if (typeof reqBody.input === "string") {
+        chunks.push(reqBody.input);
+    } else if (Array.isArray(reqBody.input)) {
+        reqBody.input.forEach(item => {
+            if (typeof item === "string") chunks.push(item);
+            else if (typeof item?.content === "string") chunks.push(item.content);
+            else if (Array.isArray(item?.content)) {
+                chunks.push(item.content.map(c => (typeof c === "string" ? c : (c?.text || ""))).join("\n"));
+            }
+        });
     }
 
     if (Array.isArray(reqBody.messages)) {
@@ -2086,6 +2126,23 @@ function extractOutputFromResponseData(data) {
             else if (typeof p?.text === "string") outText += p.text;
         });
         return { outText, thinkText };
+    }
+
+    if (typeof data.output_text === "string" && data.output_text) {
+        outText += data.output_text;
+    }
+    if (Array.isArray(data.output)) {
+        data.output.forEach(item => {
+            if (!item || typeof item !== "object") return;
+            if (item.type === "reasoning" && Array.isArray(item.summary)) {
+                item.summary.forEach(s => { if (typeof s?.text === "string") thinkText += s.text; });
+            } else if (!outText && Array.isArray(item.content)) {
+                item.content.forEach(c => {
+                    if (typeof c?.text === "string") outText += c.text;
+                });
+            }
+        });
+        if (outText || thinkText) return { outText, thinkText };
     }
 
     if (typeof data.choices?.[0]?.text === "string") {
@@ -2354,6 +2411,33 @@ function extractCacheTokensFromSseTail(sseTail, maxInput) {
 }
 
 /**
+ * Gemini 4 Token 0 직렬화(도구 선언 · 추론 강도) 변경 감지용 경량 설정 지문 추출
+ */
+function extractRequestConfigSig(reqBody) {
+    if (!reqBody || typeof reqBody !== "object") return "";
+    try {
+        const parts = [];
+        const tools = Array.isArray(reqBody.tools) ? reqBody.tools : (Array.isArray(reqBody.functions) ? reqBody.functions : null);
+        if (tools && tools.length > 0) {
+            const names = tools.map(t => t?.function?.name || t?.name || (Array.isArray(t?.functionDeclarations) ? t.functionDeclarations.map(d => d?.name || "").join(",") : "") || "tool").sort();
+            parts.push(`t:${hashShortText(names.join("|"))}`);
+        }
+        const thinkLevel = reqBody.reasoning_effort
+            ?? reqBody.reasoning?.effort
+            ?? reqBody.generationConfig?.thinkingConfig?.thinkingLevel
+            ?? reqBody.generationConfig?.thinkingConfig?.thinkingBudget
+            ?? reqBody.thinking?.budget_tokens
+            ?? "";
+        if (thinkLevel !== "" && thinkLevel !== undefined && thinkLevel !== null) {
+            parts.push(`r:${String(thinkLevel).toLowerCase()}`);
+        }
+        return parts.join("|");
+    } catch {
+        return "";
+    }
+}
+
+/**
  * [핵심 기능] window.fetch 인터셉터로 모든 LLM 호출(메인 + 독립 확장/외부 직접 API/요약/번역/멀티모델) 자동 추적
  */
 function installFetchInterceptor() {
@@ -2378,7 +2462,8 @@ function installFetchInterceptor() {
         if (
             !lowerUrl.includes("generate") &&
             !lowerUrl.includes("completions") &&
-            !lowerUrl.includes("/v1/messages")
+            !lowerUrl.includes("/v1/messages") &&
+            !lowerUrl.includes("/responses")
         ) {
             return originalFetch(...args);
         }
@@ -2460,6 +2545,7 @@ function installFetchInterceptor() {
                         const chunk = JSON.parse(jsonStr);
                         if (chunk.model) respModel = chunk.model;
                         if (chunk.message?.model) respModel = chunk.message.model;
+                        if (chunk.response?.model) respModel = chunk.response.model;
                         const tInfo = extractTierFromPayload(chunk);
                         if (tInfo.hasTrafficType) hasTrafficType = true;
                         if (tInfo.tier) responseTier = tInfo.tier;
@@ -2471,6 +2557,14 @@ function installFetchInterceptor() {
                         if (delta?.content) outChunks.push(delta.content);
                         if (delta?.reasoning_content || delta?.reasoning) {
                             thinkChunks.push(delta.reasoning_content || delta.reasoning);
+                        }
+
+                        // OpenAI Responses API SSE
+                        if (chunk.type === "response.output_text.delta" && typeof chunk.delta === "string") {
+                            outChunks.push(chunk.delta);
+                        }
+                        if (chunk.type === "response.reasoning_summary_text.delta" && typeof chunk.delta === "string") {
+                            thinkChunks.push(chunk.delta);
                         }
 
                         // Anthropic SSE
@@ -2625,6 +2719,7 @@ function installFetchInterceptor() {
                 const prefixHash = (category === "main" && lastPromptPrefixHash && (!lastPromptPrefixChatId || lastPromptPrefixChatId === curChatId))
                     ? lastPromptPrefixHash
                     : "";
+                const configSig = category === "main" ? extractRequestConfigSig(reqBody) : "";
 
                 const record = {
                     category,
@@ -2653,6 +2748,7 @@ function installFetchInterceptor() {
                     isFlex: tierDecision.isFlex,
                     flexStatus: tierDecision.flexStatus,
                     prefixHash,
+                    configSig,
                     genType: callGenType,
                     pricingMatched: Boolean(resolved.matched),
                     capturedAt: Date.now(),
@@ -2758,13 +2854,24 @@ function onPromptReady(eventData) {
     lastPendingPromptMessages = Array.isArray(eventData?.chat) ? eventData.chat.slice() : null;
     try {
         if (Array.isArray(eventData?.chat) && eventData.chat.length > 0) {
-            const prefixSample = eventData.chat.slice(0, 2).map(m => {
+            // [v3.3.0] Gemini 4 최소 캐싱 임계값(4,096t)을 충분히 포괄하도록 마지막 신규 메시지를 제외한 앞부분 최대 16,000자 지문 생성
+            const prefixMsgs = eventData.chat.length > 1
+                ? eventData.chat.slice(0, eventData.chat.length - 1)
+                : eventData.chat;
+            const buf = [];
+            let charCount = 0;
+            const MAX_PREFIX_CHARS = 16000;
+            for (const m of prefixMsgs) {
+                if (charCount >= MAX_PREFIX_CHARS) break;
                 const c = typeof m?.content === "string"
                     ? m.content
                     : (Array.isArray(m?.content) ? m.content.filter(p => p?.type === "text").map(p => p.text).join("") : "");
-                return `${m?.role || ""}:${c.slice(0, 1200)}`;
-            }).join("|");
-            lastPromptPrefixHash = hashShortText(prefixSample);
+                const remain = MAX_PREFIX_CHARS - charCount;
+                const slice = c.slice(0, remain);
+                buf.push(`${m?.role || ""}:${slice}`);
+                charCount += slice.length;
+            }
+            lastPromptPrefixHash = hashShortText(buf.join("|"));
             lastPromptPrefixChatId = getCurrentChatId();
         }
     } catch { /* ignore */ }
@@ -3996,7 +4103,10 @@ function buildCacheAnalysisHtml() {
             : "아직 API 실측(usage)으로 기록된 메인 채팅 호출이 없어요. 대화를 몇 턴 진행하시면 내 실측 캐시 패턴이 자동으로 분석됩니다.";
         return `
             <div class="gcost-empty-msg" style="padding:22px 14px;line-height:1.6;">
-                <strong class="gcost-empty-title">캐싱 분석 데이터 수집 대기 중</strong>
+                <span class="gcost-compare-title-wrap" style="justify-content:center;margin-bottom:4px;">
+                    <strong class="gcost-empty-title" style="margin:0;">캐싱 분석 데이터 수집 대기 중</strong>
+                    <button type="button" class="gcost-cache-guide-btn" aria-label="클릭 시 실전 가이드를 확인할 수 있어요" title="클릭 시 실전 가이드를 확인할 수 있어요">!</button>
+                </span>
                 <span>${reason}</span>
             </div>
             <div class="gcost-cache-spec-box">
@@ -4004,7 +4114,7 @@ function buildCacheAnalysisHtml() {
                 <ul>
                     <li><strong>최소 임계값:</strong> Gemini 2.5 계열 2,048t · Gemini 3.x / 4 계열 4,096t 이상</li>
                     <li><strong>유지 시간:</strong> 암묵적 캐싱은 고정 만료 시간이 없으며 서버 부하·빈도에 따라 동적 관리 (Vertex Durable 최대 24시간)</li>
-                    <li><strong>Gemini 4 멀티턴:</strong> 신규 2,050t 이상 추가 시 직전 턴 전체 롤오버</li>
+                    <li><strong>Gemini 4 멀티턴:</strong> 매 턴 뒤쪽 약 2,050t 재계산 · 신규 2,050t 이상 추가 시 직전 턴 전체 롤오버</li>
                 </ul>
             </div>
         `;
@@ -4116,7 +4226,7 @@ function buildCacheAnalysisHtml() {
         `;
     }).join("");
 
-    // [v3.2.0] 최근 5턴 이내 캐시 0% 풀미스 원인 자동 구분 (모델 변경 · 앞부분 고정 프롬프트 지문 비교)
+    // [v3.3.0] 최근 5턴 이내 캐시 0% 풀미스 원인 4종 자동 구분 (모델 변경 · 도구/추론 설정 변경 · 앞부분 4,096t+ 고정 구간 변경 · 간격/서버 요인)
     let prefixDiagHtml = "";
     const diagWindow = Math.min(eligibleLogs.length - 1, 5);
     for (let i = 0; i < diagWindow; i++) {
@@ -4133,14 +4243,21 @@ function buildCacheAnalysisHtml() {
                     <span class="gcost-insight-note">직전 턴(${fromModel})에서 ${toModel}(으)로 모델이 바뀌어 새 KV 캐시가 생성됐어요 (모델별 캐시 독립 유지 · 정상 동작)</span>
                 </div>
             `;
+        } else if ((cur.configSig || prev.configSig) && (cur.configSig || "") !== (prev.configSig || "")) {
+            prefixDiagHtml = `
+                <div class="gcost-insight-bar warn">
+                    <span class="gcost-insight-label">최근 캐시 0% 진단 · <strong>도구 · 추론 강도 변경 감지</strong></span>
+                    <span class="gcost-insight-note">직전 턴과 도구(Tools) 선언 또는 추론 강도(Thinking Level)가 달라져 캐시가 초기화됐어요 (Token 0 직렬화 규칙)</span>
+                </div>
+            `;
         } else if (cur.prefixHash && prev.prefixHash) {
             const changed = cur.prefixHash !== prev.prefixHash;
             prefixDiagHtml = `
                 <div class="gcost-insight-bar ${changed ? "warn" : "ok"}">
-                    <span class="gcost-insight-label">최근 캐시 0% 진단 · <strong>${changed ? "앞부분 변경 감지" : "앞부분 동일"}</strong></span>
+                    <span class="gcost-insight-label">최근 캐시 0% 진단 · <strong>${changed ? "앞부분 고정 구간 변경 감지" : "앞부분 · 설정 동일"}</strong></span>
                     <span class="gcost-insight-note">${changed
-                        ? "직전 턴 대비 앞부분 고정 블록이 바뀌어 캐시가 초기화됐어요 (시간·랜덤 매크로/동적 월드인포 위치 점검)"
-                        : "앞부분은 동일하므로 호출 간격 경과, 리전 이동 또는 구글 서버 일시 누락일 가능성이 높아요"}</span>
+                        ? "직전 턴 대비 앞부분 고정 구간(4,096t+ 영역)이 바뀌어 캐시가 초기화됐어요 (시간·랜덤 매크로, 동적 로어북·요약 위치 점검)"
+                        : "앞부분과 도구·추론 설정은 동일하므로 호출 간격 경과, 리전 이동 또는 서버 일시 축출일 가능성이 높아요"}</span>
                 </div>
             `;
         }
@@ -4152,7 +4269,7 @@ function buildCacheAnalysisHtml() {
             <div class="gcost-card gcost-card-highlight">
                 <div class="gcost-card-title">실측 캐시 적중률</div>
                 <div class="gcost-card-main">${totalHitPct}%</div>
-                <div class="gcost-card-sub" title="임계값 이상 ${eligibleLogs.length}회 중 완전 실패(0%) ${fullMissCount}회">대상 ${eligibleLogs.length}회 · 풀미스 ${fullMissCount}회(${fullMissPct}%)</div>
+                <div class="gcost-card-sub" title="임계값 이상 ${eligibleLogs.length}회 중 완전 실패(0%) ${fullMissCount}회 · Gemini 4는 뒤쪽 ~2,050t 재계산">대상 ${eligibleLogs.length}회 · 풀미스 ${fullMissCount}회(${fullMissPct}%)</div>
             </div>
             <div class="gcost-card">
                 <div class="gcost-card-title">캐시 절약액</div>
@@ -4170,7 +4287,10 @@ function buildCacheAnalysisHtml() {
         ${writeSimBoxHtml}
 
         <div class="gcost-compare-header">
-            <span class="gcost-compare-title">호출 간격별 내 실측 캐시 적중률</span>
+            <span class="gcost-compare-title-wrap">
+                <span class="gcost-compare-title">호출 간격별 내 실측 캐시 적중률</span>
+                <button type="button" class="gcost-cache-guide-btn" aria-label="클릭 시 실전 가이드를 확인할 수 있어요" title="클릭 시 실전 가이드를 확인할 수 있어요">!</button>
+            </span>
             <span class="gcost-compare-note">${excludedShortCount > 0 ? `임계값 미만 ${excludedShortCount}건 제외` : "실측 메인 호출 기준"}</span>
         </div>
         <div class="gcost-cache-bucket-list">${bucketRowsHtml}</div>
@@ -4191,6 +4311,76 @@ function buildCacheAnalysisHtml() {
             </ul>
         </div>
     `;
+}
+
+/**
+ * [v3.3.0 신규] 캐싱 분석 탭 '!' 버튼 클릭 시 표시되는 실전 캐싱 가이드 팝업
+ */
+function openCacheGuideModal() {
+    $(".gcost-cguide-overlay").remove();
+    const guideModal = $(`
+        <div class="gcost-modal-overlay gcost-cguide-overlay" role="dialog" aria-modal="true" aria-label="캐싱 적중률 실전 가이드">
+            <div class="gcost-modal gcost-cguide-modal">
+                <div class="gcost-modal-header">
+                    <div class="gcost-modal-title-wrap">
+                        <h3>캐싱 적중률 실전 가이드</h3>
+                    </div>
+                    <span class="gcost-modal-close gcost-cguide-close" title="닫기">✕</span>
+                </div>
+                <div class="gcost-modal-body">
+                    <ol class="gcost-cguide-list">
+                        <li class="gcost-cguide-item">
+                            <span class="gcost-cguide-num" aria-hidden="true">1</span>
+                            <div class="gcost-cguide-content">
+                                <div class="gcost-cguide-title">내 기록이 ‘실측’인지 ‘추정’인지 먼저 확인하세요</div>
+                                <div class="gcost-cguide-desc">배지에 <strong>약</strong>이 붙거나 툴팁이 추정치면 API가 사용량(usage)을 보내지 않아 보수적 0%로 계산된 상태예요. <strong>스트리밍을 잠깐 끄고 2턴만 테스트</strong>하면 실제 적중률을 바로 확인할 수 있어요.</div>
+                            </div>
+                        </li>
+                        <li class="gcost-cguide-item">
+                            <span class="gcost-cguide-num" aria-hidden="true">2</span>
+                            <div class="gcost-cguide-content">
+                                <div class="gcost-cguide-title">앞부분 4,096토큰(Gemini 2.5 계열 2,048t)을 고정하세요</div>
+                                <div class="gcost-cguide-desc">앞부분 공유 구간에 <code>{{time}}</code> <code>{{date}}</code> <code>{{random}}</code>, 요약·메모리, 상태창, 키워드 발동 동적 로어북이 끼어 1글자라도 바뀌면 캐시가 0%로 초기화돼요. 고정 설정은 상단에, 매 턴 변하는 블록은 하단(depth 0 근처)에 두세요.</div>
+                            </div>
+                        </li>
+                        <li class="gcost-cguide-item">
+                            <span class="gcost-cguide-num" aria-hidden="true">3</span>
+                            <div class="gcost-cguide-content">
+                                <div class="gcost-cguide-title">Gemini 4에서 70~80%대가 나와도 정상일 수 있어요</div>
+                                <div class="gcost-cguide-desc">새 턴 추가량(출력·생각·도구·새 입력 합산)이 <strong>2,050토큰 미만</strong>이면 직전 요청의 뒤쪽 약 2,050토큰을 일반 입력으로 재계산해요(2,050t 이상 추가 시 전체 흡수). 10,000토큰 대화에서 약 79% 적중이면 사실상 최대치에 가까워요.</div>
+                            </div>
+                        </li>
+                        <li class="gcost-cguide-item">
+                            <span class="gcost-cguide-num" aria-hidden="true">4</span>
+                            <div class="gcost-cguide-content">
+                                <div class="gcost-cguide-title">모델 · 추론 강도 · 도구를 바꾸면 첫 턴 0%가 정상이에요</div>
+                                <div class="gcost-cguide-desc">KV 캐시는 모델별로 완전 분리되며, Gemini 4는 <strong>추론 강도 → 도구 → 시스템 지시 → 대화 내역</strong> 순으로 직렬화돼요. 추론 강도나 도구가 바뀌면 맨 앞(Token 0)부터 새 캐시가 생성되고, 다음 턴부터 다시 정상 적중해요.</div>
+                                <div class="gcost-cguide-concept">
+                                    <strong>KV(Key-Value) 캐시란?</strong> AI가 이전 대화의 핵심 계산값(Key·Value)을 메모리에 저장해 두는 기능이에요. 전공 서적 6장을 읽을 때 1~5장을 매번 다시 읽는 대신 <strong>1~5장 핵심 메모를 펼쳐두고 6장만 새로 읽는 것</strong>과 같아, 앞부분이 유지될수록 속도는 빨라지고 입력 비용이 크게 줄어요.
+                                </div>
+                            </div>
+                        </li>
+                        <li class="gcost-cguide-item">
+                            <span class="gcost-cguide-num" aria-hidden="true">5</span>
+                            <div class="gcost-cguide-content">
+                                <div class="gcost-cguide-title">호출 간격과 프록시 경로를 일정하게 유지하세요</div>
+                                <div class="gcost-cguide-desc">암묵적 캐싱은 고정 만료 시간이 없는 동적 방식이라 대화 간격이 길어지거나 프록시 리전·키가 자주 바뀌면 적중률이 낮아질 수 있어요.</div>
+                            </div>
+                        </li>
+                    </ol>
+                </div>
+                <div class="gcost-modal-footer">
+                    <button type="button" id="gcost_cguide_close_btn" class="gcost-btn gcost-btn-primary">확인</button>
+                </div>
+            </div>
+        </div>
+    `);
+    $("body").append(guideModal);
+    const closeGuide = () => guideModal.remove();
+    let downOnOverlay = false;
+    guideModal.find(".gcost-cguide-close, #gcost_cguide_close_btn").on("click", closeGuide);
+    guideModal.on("mousedown", (e) => { downOnOverlay = $(e.target).hasClass("gcost-cguide-overlay"); });
+    guideModal.on("click", (e) => { if (downOnOverlay && $(e.target).hasClass("gcost-cguide-overlay")) closeGuide(); downOnOverlay = false; });
 }
 
 function formatUsdRate(val) {
@@ -5099,10 +5289,11 @@ function openExtensionSettingsModal(onChanged) {
                         <div class="gcost-extset-toggle-row">
                             <div>
                                 <div class="gcost-extset-title">화면 테마</div>
-                                <div class="gcost-extset-sub">눈이 편안한 라이트 / 다크 슬레이트 테마 전환</div>
+                                <div class="gcost-extset-sub">ST·시스템 자동 감지 또는 라이트 / 다크 수동 전환</div>
                             </div>
                             <div class="gcost-theme-chips">
-                                <button type="button" class="gcost-filter-chip gcost-theme-chip ${s.theme !== "dark" ? "active" : ""}" data-theme="light">라이트</button>
+                                <button type="button" class="gcost-filter-chip gcost-theme-chip ${(s.theme || "auto") === "auto" ? "active" : ""}" data-theme="auto">자동</button>
+                                <button type="button" class="gcost-filter-chip gcost-theme-chip ${s.theme === "light" ? "active" : ""}" data-theme="light">라이트</button>
                                 <button type="button" class="gcost-filter-chip gcost-theme-chip ${s.theme === "dark" ? "active" : ""}" data-theme="dark">다크</button>
                             </div>
                         </div>
@@ -5183,6 +5374,7 @@ function openExtensionSettingsModal(onChanged) {
     `);
 
     $("body").append(extModal);
+    syncDarkThemeInputs(extModal[0], resolveEffectiveDarkTheme(s));
 
     const closeExt = () => extModal.remove();
     let extOverlayMouseDown = false;
@@ -5236,7 +5428,8 @@ function openExtensionSettingsModal(onChanged) {
     });
 
     extModal.find(".gcost-theme-chip").on("click", function () {
-        const nextTheme = $(this).data("theme") === "dark" ? "dark" : "light";
+        const rawTheme = String($(this).data("theme") || "auto");
+        const nextTheme = (rawTheme === "dark" || rawTheme === "light") ? rawTheme : "auto";
         updateSettings({ theme: nextTheme });
         extModal.find(".gcost-theme-chip").removeClass("active");
         $(this).addClass("active");
@@ -5282,8 +5475,7 @@ function openExtensionSettingsModal(onChanged) {
         delete stats[getTodayKey()];
         saveDailyStats(stats);
         notifiedBudgetFlags.clear();
-        renderStatsUI();
-        if (typeof onChanged === "function") onChanged();
+            if (typeof onChanged === "function") onChanged();
         if (window.toastr) toastr.info("오늘 지출 기록을 초기화했습니다.");
     });
 
@@ -5292,8 +5484,7 @@ function openExtensionSettingsModal(onChanged) {
         localStorage.removeItem(STATS_STORAGE_KEY);
         localStorage.removeItem(RECENT_LOGS_KEY);
         notifiedBudgetFlags.clear();
-        renderStatsUI();
-        if (typeof onChanged === "function") onChanged();
+            if (typeof onChanged === "function") onChanged();
         if (window.toastr) toastr.info("전체 지출 기록과 로그를 초기화했습니다.");
     });
 }
@@ -5682,7 +5873,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
                         <div class="gcost-live-inner">${liveTabHtml}</div>
                     </div>
                     <div class="gcost-tab-panel ${isCacheTab ? "active" : ""}" data-panel="cache">
-                        <div class="gcost-tab-desc">실측 메인 호출 기록을 바탕으로 호출 간격별 캐시 적중률과 절약 금액을 분석해 드려요.</div>
+                        <div class="gcost-tab-desc">실측 메인 호출 기록을 바탕으로 호출 간격별 캐시 적중률과 절약 금액을 분석해 드려요.<br />캐싱을 전문적으로 분석하는 딸깍 확장도 있어요. 깡통 사이트에서 확인해주세요.</div>
                         <div class="gcost-cache-inner">${cacheTabHtml}</div>
                     </div>
                     <div class="gcost-tab-panel ${isSetTab ? "active" : ""}" data-panel="settings">
@@ -5701,12 +5892,12 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
     `);
 
     $("body").append(modalHtml);
-    syncDarkThemeInputs(modalHtml[0], settings.theme === "dark");
+    applyThemeClass(settings);
 
     const refreshLiveAndCachePanels = () => {
         modalHtml.find(".gcost-live-inner").html(buildLiveStatsHtml(modalLogFilter, modalLogLimit));
         modalHtml.find(".gcost-cache-inner").html(buildCacheAnalysisHtml());
-        syncDarkThemeInputs(modalHtml[0], getSettings().theme === "dark");
+        syncDarkThemeInputs(modalHtml[0], resolveEffectiveDarkTheme(getSettings()));
     };
 
     const closeConnPopover = () => {
@@ -5746,8 +5937,8 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
                 toastr.info(`현재 활성 키/프로필(${resolved.matchedName})이 [${resolved.wallet.name}]에 자동 매칭되어 있어요.`);
             }
         }
-        renderStatsUI();
-        modalHtml.find(".gcost-live-inner").html(buildLiveStatsHtml(modalLogFilter, modalLogLimit));
+            modalHtml.find(".gcost-live-inner").html(buildLiveStatsHtml(modalLogFilter, modalLogLimit));
+        syncDarkThemeInputs(modalHtml[0], resolveEffectiveDarkTheme(getSettings()));
     });
 
     modalHtml.on("click", ".gcost-wallet-pick-btn", function () {
@@ -5762,8 +5953,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
             wData.paused = false;
         }
         saveWallets(wData);
-        renderStatsUI();
-        openCostModal(upToIndex, "settings", { silent: true });
+            openCostModal(upToIndex, "settings", { silent: true });
     });
 
     modalHtml.on("click", ".gcost-wallet-topup-btn", function () {
@@ -5785,8 +5975,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         notifiedWalletFlags.delete(`w0:${target.id}`);
         notifiedWalletFlags.delete(`w20:${target.id}`);
         saveWallets(wData);
-        renderStatsUI();
-        const activeTab = modalHtml.find(".gcost-tab-btn.active").data("tab") || "live";
+            const activeTab = modalHtml.find(".gcost-tab-btn.active").data("tab") || "live";
         if (window.toastr) toastr.success(`[${target.name}] ${formatWalletAmount(add, target.currency)} 충전 완료`);
         openCostModal(upToIndex, activeTab, { silent: true });
     });
@@ -5810,8 +5999,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         target.updatedAt = Date.now();
         if (nextBal > 0) notifiedWalletFlags.delete(`w0:${target.id}`);
         saveWallets(wData);
-        renderStatsUI();
-        const activeTab = modalHtml.find(".gcost-tab-btn.active").data("tab") || "live";
+            const activeTab = modalHtml.find(".gcost-tab-btn.active").data("tab") || "live";
         if (window.toastr) toastr.success(`[${target.name}] 잔액을 ${formatWalletAmount(nextBal, target.currency)}으로 보정했습니다.`);
         openCostModal(upToIndex, activeTab, { silent: true });
     });
@@ -5905,8 +6093,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         target.platformType = nextPlatformType;
         target.updatedAt = Date.now();
         saveWallets(wData);
-        renderStatsUI();
-        if (window.toastr) toastr.success(`[${target.name}] 지갑 정보를 저장했습니다.`);
+            if (window.toastr) toastr.success(`[${target.name}] 지갑 정보를 저장했습니다.`);
         openCostModal(upToIndex, "settings", { silent: true });
     });
 
@@ -5950,8 +6137,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         wData.activeId = newId;
         wData.paused = false;
         saveWallets(wData);
-        renderStatsUI();
-        if (window.toastr) toastr.success(`"${name}" 크레딧 지갑을 추가하고 활성화했습니다.`);
+            if (window.toastr) toastr.success(`"${name}" 크레딧 지갑을 추가하고 활성화했습니다.`);
         openCostModal(upToIndex, "settings", { silent: true });
     });
 
@@ -5966,8 +6152,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
             wData.activeId = wData.items[0]?.id || "";
         }
         saveWallets(wData);
-        renderStatsUI();
-        if (window.toastr) toastr.info(`"${target.name}" 지갑을 삭제했습니다.`);
+            if (window.toastr) toastr.info(`"${target.name}" 지갑을 삭제했습니다.`);
         openCostModal(upToIndex, "settings", { silent: true });
     });
 
@@ -6046,15 +6231,23 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         }
     });
 
-    modalHtml.on("click", ".gcost-filter-chip", function () {
+    modalHtml.on("click", ".gcost-cache-guide-btn", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openCacheGuideModal();
+    });
+
+    modalHtml.on("click", ".gcost-filter-chip[data-filter]", function () {
         modalLogFilter = String($(this).data("filter") || "all");
         modalLogLimit = 8;
         modalHtml.find(".gcost-live-inner").html(buildLiveStatsHtml(modalLogFilter, modalLogLimit));
+        syncDarkThemeInputs(modalHtml[0], resolveEffectiveDarkTheme(getSettings()));
     });
 
     modalHtml.on("click", "#gcost_log_more_btn", () => {
         modalLogLimit += 15;
         modalHtml.find(".gcost-live-inner").html(buildLiveStatsHtml(modalLogFilter, modalLogLimit));
+        syncDarkThemeInputs(modalHtml[0], resolveEffectiveDarkTheme(getSettings()));
     });
 
     // 모달 내 설정 탭 이벤트 바인딩 (환율 칩 전용: [data-rate] 한정해 중계 배수 칩과 충돌 방지)
@@ -6339,7 +6532,6 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
 
     const closeModal = () => modalHtml.remove();
     let modalOverlayMouseDown = false;
-    modalHtml.find("#gcost_open_diag_btn").on("click", () => openDiagnosticModal());
     modalHtml.find("#gcost_open_extset_btn").on("click", () => openExtensionSettingsModal(() => refreshLiveAndCachePanels()));
     modalHtml.find(".gcost-modal-close, #gcost_close_modal_btn").on("click", closeModal);
     modalHtml.on("mousedown", function (e) {
@@ -6750,11 +6942,16 @@ jQuery(async () => {
             observer.observe(chatEl, { childList: true });
         }
 
-        // ESC 키로 최상단 모달(오류 확인 창 → 메인 모달 순) 닫기
+        // ESC 키로 최상단 모달(가이드/영수증/설정/오류 → 메인 모달 순) 닫기
         if (!window.__gcostEscBound) {
             window.__gcostEscBound = true;
             document.addEventListener("keydown", (e) => {
                 if (e.key !== "Escape") return;
+                const $cguide = $(".gcost-cguide-overlay");
+                if ($cguide.length) {
+                    $cguide.remove();
+                    return;
+                }
                 const $rcpt = $(".gcost-receipt-overlay");
                 if ($rcpt.length) {
                     $rcpt.remove();
@@ -6859,6 +7056,34 @@ jQuery(async () => {
             }, 300);
         });
         eventSource.on(event_types.MESSAGE_SWIPED, () => setTimeout(renderAllBadges, 100));
+
+        // [v3.3.0 QA-09] 시스템 다크/라이트 전환 시 자동 테마 즉시 반영
+        if (!window.__gcostThemeMediaBound && window.matchMedia) {
+            window.__gcostThemeMediaBound = true;
+            const mq = window.matchMedia("(prefers-color-scheme: dark)");
+            if (typeof mq.addEventListener === "function") {
+                mq.addEventListener("change", () => {
+                    if ((getSettings().theme || "auto") === "auto") applyThemeClass(getSettings());
+                });
+            }
+        }
+
+        // [v3.3.0 QA-07] 다른 탭에서 통계·로그·지갑이 갱신되면 열려 있는 GCC 모달 자동 동기화
+        if (!window.__gcostStorageBound) {
+            window.__gcostStorageBound = true;
+            window.addEventListener("storage", (ev) => {
+                if (!ev || ![STATS_STORAGE_KEY, RECENT_LOGS_KEY, WALLETS_STORAGE_KEY].includes(ev.key)) return;
+                if ($(".gcost-modal-overlay").length) {
+                    const $live = $(".gcost-live-inner");
+                    if ($live.length) {
+                        $live.html(buildLiveStatsHtml("all", 8));
+                        syncDarkThemeInputs($live[0], resolveEffectiveDarkTheme(getSettings()));
+                    }
+                    const $cache = $(".gcost-cache-inner");
+                    if ($cache.length) $cache.html(buildCacheAnalysisHtml());
+                }
+            });
+        }
 
         renderAllBadges();
         resolveErrorCode("GCOST-INIT");

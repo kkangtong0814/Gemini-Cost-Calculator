@@ -1,30 +1,9 @@
 /* =========================================================
-   Gemini Cost Calculator v3.2.2 - Clean Slate UI + Dark Slate
+   Gemini Cost Calculator v3.3.0 - Clean Slate UI + Dark Slate
    ========================================================= */
 
 .gcost-row {
     margin-bottom: 8px;
-}
-
-.gcost-section-title {
-    font-size: 12px;
-    font-weight: 700;
-    color: #64748b;
-    letter-spacing: -0.01em;
-    margin: 10px 0 6px 0;
-}
-
-.gcost-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 6px;
-    margin-bottom: 8px;
-}
-
-.gcost-grid label {
-    font-size: 0.8em;
-    display: block;
-    margin-bottom: 2px;
 }
 
 /* 전용 가로 버튼 */
@@ -155,61 +134,6 @@
     font-weight: 600 !important;
 }
 
-/* 설정 패널 내 통계 박스 */
-.gcost-stats-box {
-    background-color: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-radius: 10px;
-    padding: 10px;
-    margin-bottom: 12px;
-    color: #1e293b;
-}
-
-.gcost-stats-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    margin-bottom: 8px;
-}
-
-.gcost-stat-item {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 7px 6px;
-    border-radius: 8px;
-    background-color: #ffffff;
-    border: 1px solid #e2e8f0;
-}
-
-.gcost-stat-label {
-    font-size: 11px;
-    color: #64748b;
-    font-weight: 600;
-}
-
-.gcost-stat-value {
-    font-size: 15px;
-    font-weight: 700;
-    margin: 2px 0;
-    color: #0f172a;
-    font-variant-numeric: tabular-nums;
-}
-
-.gcost-stat-sub {
-    font-size: 10.5px;
-    color: #64748b;
-    text-align: center;
-}
-
-.gcost-stats-actions {
-    display: flex;
-    flex-direction: row;
-    justify-content: flex-end;
-    flex-wrap: wrap;
-    gap: 5px;
-}
-
 /* =========================================================
    모달 팝업 (Clean Slate + 2탭 구조)
    ========================================================= */
@@ -251,7 +175,7 @@
 }
 
 /* 메인 4탭 모달은 모든 탭에서 동일한 세로 높이 유지 (확장 설정 · 오류 확인 서브 모달은 내용 크기, 영수증 모달은 별도 고정 높이) */
-.gcost-modal:not(.gcost-diag-modal):not(.gcost-receipt-modal) {
+.gcost-modal:not(.gcost-diag-modal):not(.gcost-receipt-modal):not(.gcost-cguide-modal) {
     height: min(720px, 84vh) !important;
     height: min(720px, 84dvh) !important;
 }
@@ -1483,33 +1407,6 @@
 }
 
 /* [v2.1.0] 크레딧 지갑 (다계정 잔액 차감 관리) */
-.gcost-drawer-wallet-bar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 4px 8px;
-    padding: 6px 9px;
-    margin-bottom: 8px;
-    border-radius: 7px;
-    background: #ffffff;
-    border: 1px solid #cbd5e1;
-    font-size: 11px;
-    color: #334155;
-}
-
-.gcost-drawer-wallet-bar.warn {
-    background: #fffbeb;
-    border-color: #fde68a;
-    color: #92400e;
-}
-
-.gcost-drawer-wallet-bar.over {
-    background: #fef2f2;
-    border-color: #fecaca;
-    color: #991b1b;
-}
-
 .gcost-wallet-card {
     display: flex;
     flex-direction: column;
@@ -1702,7 +1599,7 @@
         border-radius: 12px;
     }
 
-    .gcost-modal:not(.gcost-diag-modal):not(.gcost-receipt-modal) {
+    .gcost-modal:not(.gcost-diag-modal):not(.gcost-receipt-modal):not(.gcost-cguide-modal) {
         height: 86vh !important;
         height: 86dvh !important;
     }
@@ -1991,8 +1888,7 @@ body.gcost-theme-dark .gcost-wallet-pick-btn,
 body.gcost-theme-dark .gcost-cache-bucket-pct,
 body.gcost-theme-dark .gcost-cache-tl-pct,
 body.gcost-theme-dark .gcost-cache-spec-title,
-body.gcost-theme-dark .gcost-details-summary,
-body.gcost-theme-dark .gcost-stat-value {
+body.gcost-theme-dark .gcost-details-summary {
     color: var(--gcost-d-text-1) !important;
 }
 
@@ -2011,9 +1907,7 @@ body.gcost-theme-dark .gcost-compare-row.gcost-active-row {
 }
 
 body.gcost-theme-dark .gcost-mset-custom-box,
-body.gcost-theme-dark .gcost-custom-saved-list,
-body.gcost-theme-dark .gcost-stat-item,
-body.gcost-theme-dark .gcost-drawer-wallet-bar {
+body.gcost-theme-dark .gcost-custom-saved-list {
     background: var(--gcost-d-base) !important;
     border-color: var(--gcost-d-border) !important;
     color: var(--gcost-d-text-2) !important;
@@ -4135,6 +4029,9 @@ body.gcost-theme-dark .gcost-custom-kw-tag {
 .gcost-modal button:focus-visible,
 .gcost-modal input:focus-visible,
 .gcost-modal select:focus-visible,
+.gcost-modal summary:focus-visible,
+.gcost-modal .gcost-modal-close:focus-visible,
+.gcost-cache-guide-btn:focus-visible,
 .gcost-drawer-open-btn:focus-visible {
     outline: 2px solid #2563eb !important;
     outline-offset: 2px !important;
@@ -4148,4 +4045,233 @@ body.gcost-theme-dark .gcost-custom-kw-tag {
     .gcost-modal textarea {
         font-size: 16px !important;
     }
+}
+
+/* =========================================================
+   v3.3.0 캐싱 실전 가이드 '!' 버튼 · 모달
+   ========================================================= */
+.gcost-cache-guide-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 17px !important;
+    height: 17px !important;
+    min-width: 17px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border-radius: 50% !important;
+    border: 1px solid #cbd5e1 !important;
+    background: #f1f5f9 !important;
+    color: #475569 !important;
+    font-size: 11px !important;
+    font-weight: 800 !important;
+    line-height: 1 !important;
+    cursor: pointer !important;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.gcost-cache-guide-btn:hover {
+    background: #334155 !important;
+    border-color: #334155 !important;
+    color: #ffffff !important;
+}
+
+body.gcost-theme-dark .gcost-cache-guide-btn {
+    background: #232a36 !important;
+    border-color: rgba(148, 163, 184, 0.32) !important;
+    color: #cbd5e1 !important;
+}
+
+body.gcost-theme-dark .gcost-cache-guide-btn:hover {
+    background: #475569 !important;
+    border-color: #64748b !important;
+    color: #f8fafc !important;
+}
+
+@media (max-width: 520px) {
+    .gcost-cache-guide-btn {
+        width: 22px !important;
+        height: 22px !important;
+        min-width: 22px !important;
+        font-size: 12px !important;
+    }
+}
+
+.gcost-cguide-overlay {
+    z-index: 2147483645 !important;
+}
+
+.gcost-cguide-modal {
+    max-width: 500px !important;
+    height: auto !important;
+    max-height: 86vh !important;
+    max-height: 86dvh !important;
+}
+
+.gcost-cguide-modal .gcost-modal-header {
+    padding: 14px 20px !important;
+}
+
+.gcost-cguide-modal .gcost-modal-body {
+    padding: 4px 20px 8px !important;
+}
+
+.gcost-cguide-modal .gcost-modal-footer {
+    padding: 12px 20px !important;
+    border-top: 1px solid #f1f5f9 !important;
+}
+
+.gcost-cguide-concept {
+    font-size: 11.8px;
+    line-height: 1.5;
+    color: #475569;
+    background: #f8fafc;
+    border-left: 2.5px solid #94a3b8;
+    border-radius: 0 8px 8px 0;
+    padding: 8px 11px;
+    margin: 8px 0 0 0;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+}
+
+.gcost-cguide-concept strong {
+    color: #0f172a;
+    font-weight: 600;
+}
+
+.gcost-cguide-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.gcost-cguide-item {
+    box-sizing: border-box;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid #f1f5f9;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+}
+
+.gcost-cguide-item:last-child {
+    border-bottom: none;
+    padding-bottom: 8px;
+}
+
+.gcost-cguide-num {
+    flex-shrink: 0;
+    width: 22px;
+    height: 22px;
+    margin-top: 1px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #475569;
+    font-size: 11px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.gcost-cguide-content {
+    flex: 1;
+    min-width: 0;
+}
+
+.gcost-cguide-title {
+    font-size: 13px;
+    line-height: 1.4;
+    font-weight: 700;
+    color: #0f172a;
+    letter-spacing: -0.02em;
+    margin-bottom: 4px;
+}
+
+.gcost-cguide-desc {
+    font-size: 12px;
+    line-height: 1.55;
+    color: #475569;
+}
+
+.gcost-cguide-desc strong {
+    color: #1e293b;
+    font-weight: 600;
+}
+
+.gcost-cguide-desc code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    color: #334155;
+}
+
+@media (max-width: 520px) {
+    .gcost-cguide-modal {
+        max-height: 86vh !important;
+        max-height: 86dvh !important;
+    }
+    .gcost-cguide-modal .gcost-modal-header {
+        padding: 12px 16px !important;
+    }
+    .gcost-cguide-modal .gcost-modal-body {
+        padding: 10px 16px 6px !important;
+    }
+    .gcost-cguide-modal .gcost-modal-footer {
+        padding: 10px 16px !important;
+    }
+    .gcost-cguide-item {
+        gap: 10px;
+        padding: 10px 0;
+    }
+}
+
+body.gcost-theme-dark .gcost-cguide-modal .gcost-modal-footer {
+    border-top-color: rgba(148, 163, 184, 0.14) !important;
+}
+
+body.gcost-theme-dark .gcost-cguide-concept {
+    background: rgba(148, 163, 184, 0.08) !important;
+    border-left-color: #64748b !important;
+    color: #94a3b8 !important;
+}
+
+body.gcost-theme-dark .gcost-cguide-concept strong {
+    color: #f1f5f9 !important;
+}
+
+body.gcost-theme-dark .gcost-cguide-item {
+    border-bottom-color: rgba(148, 163, 184, 0.14) !important;
+}
+
+body.gcost-theme-dark .gcost-cguide-num {
+    background: rgba(148, 163, 184, 0.14) !important;
+    color: #cbd5e1 !important;
+}
+
+body.gcost-theme-dark .gcost-cguide-title {
+    color: #f1f5f9 !important;
+}
+
+body.gcost-theme-dark .gcost-cguide-desc {
+    color: #94a3b8 !important;
+}
+
+body.gcost-theme-dark .gcost-cguide-desc strong {
+    color: #e2e8f0 !important;
+}
+
+body.gcost-theme-dark .gcost-cguide-desc code {
+    background: #151921 !important;
+    border-color: rgba(148, 163, 184, 0.22) !important;
+    color: #cbd5e1 !important;
 }
