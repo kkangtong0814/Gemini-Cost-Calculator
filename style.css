@@ -4275,3 +4275,253 @@ body.gcost-theme-dark .gcost-cguide-desc code {
     border-color: rgba(148, 163, 184, 0.22) !important;
     color: #cbd5e1 !important;
 }
+
+/* [v3.4.0] 미인식 모델 원클릭 +단가 버튼 */
+.gcost-log-reg-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 1px 6px !important;
+    margin-left: 4px !important;
+    font-size: 10px !important;
+    font-weight: 700 !important;
+    line-height: 1.4 !important;
+    color: #0f172a !important;
+    background: #f1f5f9 !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 999px !important;
+    cursor: pointer !important;
+    flex-shrink: 0 !important;
+    white-space: nowrap !important;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.gcost-log-reg-btn:hover {
+    background: #e2e8f0 !important;
+    border-color: #94a3b8 !important;
+}
+
+body.gcost-theme-dark .gcost-log-reg-btn {
+    color: #e2e8f0 !important;
+    background: rgba(148, 163, 184, 0.16) !important;
+    border-color: rgba(148, 163, 184, 0.32) !important;
+}
+
+body.gcost-theme-dark .gcost-log-reg-btn:hover {
+    background: rgba(148, 163, 184, 0.28) !important;
+}
+
+/* [v3.4.0] 전체 내역 3단 압축 UI (상단 액션 · 2열 인사이트 스트립 · 4종 세그먼트 탭) */
+.gcost-live-top-actions {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    flex-shrink: 0 !important;
+}
+
+.gcost-mini-insight-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    margin-bottom: 10px !important;
+}
+
+.gcost-mini-insight-grid.single {
+    grid-template-columns: 1fr !important;
+}
+
+.gcost-mini-insight {
+    box-sizing: border-box !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    padding: 8px 10px !important;
+    border-radius: 9px !important;
+    background: #f8fafc !important;
+    border: 1px solid #e2e8f0 !important;
+    min-width: 0 !important;
+}
+
+.gcost-mini-insight.ok {
+    background: #f0fdf4 !important;
+    border-color: #bbf7d0 !important;
+}
+
+.gcost-mini-insight.warn {
+    background: #fffbeb !important;
+    border-color: #fde68a !important;
+}
+
+.gcost-mini-insight-left {
+    display: flex !important;
+    flex-direction: column !important;
+    min-width: 0 !important;
+}
+
+.gcost-mini-insight-k {
+    font-size: 10.5px !important;
+    font-weight: 700 !important;
+    color: #475569 !important;
+    line-height: 1.3 !important;
+}
+
+.gcost-mini-insight.ok .gcost-mini-insight-k,
+.gcost-mini-insight.ok .gcost-mini-insight-v {
+    color: #15803d !important;
+}
+
+.gcost-mini-insight.warn .gcost-mini-insight-k,
+.gcost-mini-insight.warn .gcost-mini-insight-v {
+    color: #b45309 !important;
+}
+
+.gcost-mini-insight-s {
+    font-size: 11px !important;
+    color: #64748b !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    line-height: 1.35 !important;
+}
+
+.gcost-mini-insight-v {
+    font-size: 14px !important;
+    font-weight: 800 !important;
+    color: #0f172a !important;
+    flex-shrink: 0 !important;
+    font-variant-numeric: tabular-nums !important;
+}
+
+.gcost-live-seg-wrap {
+    margin-bottom: 12px !important;
+}
+
+.gcost-live-seg-bar {
+    display: grid !important;
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    gap: 3px !important;
+    padding: 3px !important;
+    background: #f1f5f9 !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 9px !important;
+    margin-bottom: 8px !important;
+}
+
+.gcost-seg-log-head {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    margin-bottom: 6px !important;
+}
+
+.gcost-seg-log-cnt {
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    color: #64748b !important;
+}
+
+.gcost-live-seg-btn {
+    padding: 5px 4px !important;
+    border: none !important;
+    border-radius: 6px !important;
+    background: transparent !important;
+    color: #64748b !important;
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+    line-height: 1.3 !important;
+    cursor: pointer !important;
+    white-space: nowrap !important;
+    transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.gcost-live-seg-btn.active {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12) !important;
+}
+
+.gcost-seg-subhead {
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    color: #64748b !important;
+    margin: 8px 0 4px 2px !important;
+}
+
+.gcost-seg-scroll {
+    max-height: 195px !important;
+    overflow-y: auto !important;
+}
+
+.gcost-seg-foot-note {
+    font-size: 11px !important;
+    color: #64748b !important;
+    margin-top: 5px !important;
+    text-align: right !important;
+}
+
+body.gcost-theme-dark .gcost-mini-insight {
+    background: #1b212c !important;
+    border-color: rgba(148, 163, 184, 0.2) !important;
+}
+
+body.gcost-theme-dark .gcost-mini-insight.ok {
+    background: rgba(34, 197, 94, 0.1) !important;
+    border-color: rgba(34, 197, 94, 0.28) !important;
+}
+
+body.gcost-theme-dark .gcost-mini-insight.warn {
+    background: rgba(245, 158, 11, 0.1) !important;
+    border-color: rgba(245, 158, 11, 0.28) !important;
+}
+
+body.gcost-theme-dark .gcost-mini-insight-k {
+    color: #cbd5e1 !important;
+}
+
+body.gcost-theme-dark .gcost-mini-insight.ok .gcost-mini-insight-k,
+body.gcost-theme-dark .gcost-mini-insight.ok .gcost-mini-insight-v {
+    color: #86efac !important;
+}
+
+body.gcost-theme-dark .gcost-mini-insight.warn .gcost-mini-insight-k,
+body.gcost-theme-dark .gcost-mini-insight.warn .gcost-mini-insight-v {
+    color: #fcd34d !important;
+}
+
+body.gcost-theme-dark .gcost-mini-insight-s,
+body.gcost-theme-dark .gcost-seg-subhead,
+body.gcost-theme-dark .gcost-seg-foot-note,
+body.gcost-theme-dark .gcost-seg-log-cnt {
+    color: #94a3b8 !important;
+}
+
+body.gcost-theme-dark .gcost-mini-insight-v {
+    color: #f1f5f9 !important;
+}
+
+body.gcost-theme-dark .gcost-live-seg-bar {
+    background: #151921 !important;
+    border-color: rgba(148, 163, 184, 0.22) !important;
+}
+
+body.gcost-theme-dark .gcost-live-seg-btn {
+    color: #94a3b8 !important;
+}
+
+body.gcost-theme-dark .gcost-live-seg-btn.active {
+    background: #242c3b !important;
+    color: #f1f5f9 !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35) !important;
+}
+
+@media (max-width: 520px) {
+    .gcost-mini-insight-grid {
+        grid-template-columns: 1fr !important;
+    }
+    .gcost-live-seg-btn {
+        font-size: 10.5px !important;
+        padding: 5px 2px !important;
+    }
+}

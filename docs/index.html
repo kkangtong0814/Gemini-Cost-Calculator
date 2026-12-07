@@ -978,6 +978,98 @@
     }
     .cguide-concept strong { color: var(--ink); font-weight: 600; }
 
+    /* v3.4.0 미리보기 확장 UI (5종 세그먼트 · 2열 인사이트 · 배지 샘플) */
+    .p-badge-sample {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--line-strong);
+      font-size: 11.5px;
+      color: var(--ink-2);
+      margin-bottom: 10px;
+    }
+    .p-mini-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin: 8px 0 10px;
+    }
+    .p-mini-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      font-size: 11.5px;
+    }
+    .p-seg-bar {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 3px;
+      padding: 3px;
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      margin-bottom: 8px;
+    }
+    .p-seg-btn {
+      padding: 5px 3px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--ink-3);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+    .p-seg-btn.active {
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+    }
+    .p-live-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .p-chip-act {
+      padding: 3px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--line-strong);
+      background: var(--surface-2);
+      color: var(--ink);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .p-cguide-box {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--line-strong);
+      font-size: 12px;
+      color: var(--ink-2);
+      line-height: 1.55;
+    }
+    .p-cguide-box.hidden { display: none; }
+    @media (max-width: 520px) {
+      .p-mini-grid { grid-template-columns: 1fr; }
+      .p-seg-btn { font-size: 10px; padding: 5px 1px; }
+    }
+
     @media (max-width: 900px) {
       .shell { grid-template-columns: 1fr; padding: 16px 14px 64px 14px; gap: 18px; }
       .sidebar { position: static; }
@@ -1012,7 +1104,7 @@
         <div class="side-title">Gemini Cost Calculator</div>
         <div class="side-meta mono">
           <span class="side-dot"></span>
-          <span>SillyTavern Extension · v3.3.0</span>
+          <span>SillyTavern Extension · v3.4.0</span>
         </div>
       </div>
 
@@ -1205,16 +1297,22 @@
 
           <div class="preview-stage">
             <div class="p-panel active" data-ppanel="chat">
+              <div class="p-badge-sample">
+                <span class="tag tag-dark" style="margin:0;">Carbon</span>
+                <strong>192원 ($0.1455)</strong>
+                <span style="color:var(--ink-3);">·</span>
+                <span>누적 4,720원 ($3.5758)</span>
+              </div>
               <div class="kpi-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:12px;">
                 <div class="kpi primary" style="padding:12px;">
                   <div class="kpi-k">이번 턴 (#23)</div>
-                  <div class="kpi-v num" style="font-size:18px;">256원</div>
-                  <div class="kpi-s mono">$0.1895 · 2,601t</div>
+                  <div class="kpi-v num" style="font-size:18px;">192원</div>
+                  <div class="kpi-s mono">$0.1455 · 2,601t</div>
                 </div>
                 <div class="kpi" style="padding:12px;">
                   <div class="kpi-k">누적 예상</div>
-                  <div class="kpi-v num" style="font-size:18px;">약 4,723원</div>
-                  <div class="kpi-s mono">$3.4984 · 리롤+1</div>
+                  <div class="kpi-v num" style="font-size:18px;">약 4,720원</div>
+                  <div class="kpi-s mono">$3.5758 · 리롤+1</div>
                 </div>
                 <div class="kpi" style="padding:12px;">
                   <div class="kpi-k">다음 1턴 예상</div>
@@ -1223,25 +1321,52 @@
                 </div>
               </div>
               <div class="p-row-list">
-                <div class="p-row strong"><span>Gemini 4 Carbon / Argon</span><span class="mono">$6.9968 · 약 9,796원</span></div>
-                <div class="p-row"><span>Gemini 4 Hydrogen</span><span class="mono">$2.6238 · 약 3,673원</span></div>
-                <div class="p-row"><span>Gemini 4 Neon</span><span class="mono">$5.2476 · 약 7,347원</span></div>
+                <div class="p-row strong"><span>Gemini 4 Carbon / Argon</span><span class="mono">$6.9968 · 약 9,236원</span></div>
+                <div class="p-row"><span>Gemini 4 Hydrogen</span><span class="mono">$2.6238 · 약 3,463원</span></div>
+                <div class="p-row"><span>Gemini 4 Neon</span><span class="mono">$5.2476 · 약 6,927원</span></div>
               </div>
             </div>
 
             <div class="p-panel" data-ppanel="live">
-              <div class="p-row-list">
-                <div class="p-row strong"><span><span class="tag tag-dark">메인</span>120회 호출</span><span class="mono">$18.0000 · 25,200원</span></div>
-                <div class="p-row sub"><span><span class="tag">QR</span>중 QR 생성 (15회)</span><span class="mono">$2.1000 · 2,940원</span></div>
-                <div class="p-row"><span><span class="tag">확장</span>독립 확장 호출 (25회)</span><span class="mono">$0.3500 · 490원</span></div>
-                <div class="p-row"><span><span class="tag">요약</span>자동 요약 (5회)</span><span class="mono">$0.2000 · 280원</span></div>
+              <div class="p-live-head">
+                <strong style="font-size:12.5px;">2026년 12월 요약 · my credit ($194.11 · 약 18일 남음)</strong>
+                <div style="display:flex;gap:6px;">
+                  <button type="button" id="pCsvBtn" class="p-chip-act" title="2026-10-01 ~ 2026-12-07 (68일간) 일별 요약 + 최근 상세 로그 100건을 CSV로 내보낼 수 있어요">CSV</button>
+                  <button type="button" id="pGoRcptBtn" class="p-chip-act">월간 리포트</button>
+                </div>
               </div>
+              <div class="p-mini-grid">
+                <div class="p-mini-card">
+                  <span><strong>실측 캐시 적중률</strong> · 약 4,820원 절약</span>
+                  <strong class="mono">84%</strong>
+                </div>
+                <div class="p-mini-card">
+                  <span><strong>추론(생각) 비용</strong> · 약 3,710원</span>
+                  <strong class="mono">18%</strong>
+                </div>
+              </div>
+              <div class="p-seg-bar" role="tablist" aria-label="전체 내역 보기 전환">
+                <button type="button" class="p-seg-btn active" data-pseg="logs">최근 로그</button>
+                <button type="button" class="p-seg-btn" data-pseg="model">모델별</button>
+                <button type="button" class="p-seg-btn" data-pseg="cat">용도·확장</button>
+                <button type="button" class="p-seg-btn" data-pseg="daily">일자별</button>
+                <button type="button" class="p-seg-btn" data-pseg="chat">채팅방별</button>
+              </div>
+              <div id="pLiveSegList" class="p-row-list"></div>
             </div>
 
             <div class="p-panel" data-ppanel="cache">
+              <div class="p-live-head">
+                <strong style="font-size:12.5px;">호출 간격별 내 실측 캐시 적중률</strong>
+                <button type="button" id="pCacheGuideBtn" class="p-chip-act" title="클릭 시 실전 가이드를 확인할 수 있어요">! 실전 가이드</button>
+              </div>
               <div class="p-row-list">
                 <div class="p-row strong"><span>평균 실측 캐시 적중률 (최근 60턴)</span><span class="mono">84% · 14,280원 절약</span></div>
                 <div class="p-row"><span>캐시 풀 미스 (0%)</span><span class="mono">2회 (3.3%)</span></div>
+              </div>
+              <div id="pCacheGuideBox" class="p-cguide-box hidden">
+                <strong>캐싱 적중률 실전 가이드 (미리보기)</strong><br />
+                1. 배지 ‘약’ 여부 확인(스트리밍 끄고 2턴 테스트) · 2. 앞부분 4,096t 고정 · 3. Gemini 4 뒤쪽 2,050t 재계산 이해 · 4. 모델/추론/도구 변경 시 첫 턴 0% 정상 (KV 캐시) · 5. 간격·경로 유지
               </div>
               <div class="chart-bars" aria-hidden="true">
                 <div class="chart-col"><div class="chart-rect" style="height:92%;"></div><span class="chart-lbl">0~1분</span></div>
@@ -1256,17 +1381,17 @@
               <div class="p-row-list">
                 <div class="p-row strong" style="flex-direction:column;align-items:stretch;">
                   <div style="display:flex;justify-content:space-between;align-items:center;">
-                    <span>계정 1 <span class="tag mono">D-60</span></span>
-                    <span class="mono">$240.00 남음</span>
+                    <span>my credit <span class="tag mono">D-68</span></span>
+                    <span class="mono">$194.11 남음</span>
                   </div>
-                  <div class="bar-track"><div class="bar-fill" style="width:80%;"></div></div>
-                  <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--ink-3);">
-                    <span>API 키 이름(라벨) 자동 매칭</span>
-                    <span class="mono">80% ($300.00 기준)</span>
+                  <div class="bar-track"><div class="bar-fill" style="width:65%;"></div></div>
+                  <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;font-size:11px;color:var(--ink-3);">
+                    <span>최근 평균 190원/턴 · 약 1,348턴 · 약 18일 남음</span>
+                    <span class="mono">65% ($300.00 기준)</span>
                   </div>
                 </div>
                 <div class="p-row">
-                  <span>계정 2 <span class="tag mono">D-90</span></span>
+                  <span>my credit 2 <span class="tag mono">D-90</span></span>
                   <span class="mono">$300.00 남음</span>
                 </div>
               </div>
@@ -1621,25 +1746,35 @@
 
         <div class="log-card" style="border-color:var(--ink);border-left:4px solid var(--ink);background:#f8fafc;margin-bottom:14px;">
           <div class="log-head">
-            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · v3.1.x에서 달라지는 핵심 5가지</strong></div>
+            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · 이번 업데이트(v3.4.0)에서 달라지는 핵심 포인트</strong></div>
           </div>
           <p style="font-size:13.5px;color:var(--ink-2);margin:6px 0 10px;">
-            확장 설정에 익숙하지 않으셔도 괜찮습니다. 이번 <strong>v3.1.x (최신 v3.1.2)</strong>는 제미나이뿐 아니라 타사 모델이나 중계 사이트를 함께 쓰시는 분들도 별도 세팅 없이 바로 정확한 비용을 보실 수 있도록 개편했습니다.
+            복잡했던 <strong>전체 내역</strong> 화면을 한 번에 보기 쉽게 정돈하고, 지갑 잔액 관리와 엑셀 정리, 타 확장 호환성까지 대폭 다듬었습니다.
           </p>
           <ul>
-            <li><strong>타사 모델 12종 자동 계산 (평소엔 접힘):</strong> Claude(Opus·Sonnet 5.5), GPT-6.2(Astra·Sol), DeepSeek(V4-Pro·V4.1-Flash), GLM(5.4·5.3-Flash), MiMo(V2.6-Pro·Flash), Gemma(AI Studio·로컬 무료 / 유료·클라우드 참고)를 자동 인식합니다. 평소엔 접혀 있어 화면이 길어지지 않고, 타사 모델을 쓰면 그 모델 1개만 맨 위에 자동으로 뜹니다.</li>
-            <li><strong>오픈라우터 · 깃허브 코파일럿 실측 &amp; NanoGPT 라우팅:</strong> OpenRouter(<code>usage.cost</code>) · Copilot(<code>copilot_usage</code>)은 서버 실제 청구액을 최우선 기록하고, NanoGPT 연결·지갑 분리까지 정식 지원합니다.</li>
-            <li><strong>중계 단가 배수 &amp; 지갑별 개별 배율:</strong> 할인 중계(<code>×0.5</code>·<code>×0.7</code>)나 수수료 중계(<code>×1.055</code>·<code>×1.1</code>)를 일괄 적용하거나, 지갑 <strong>[편집]</strong>에서 지갑마다 다른 배율을 지정할 수 있습니다. <em>(공식 API 사용자는 기본값 <code>×1</code> 그대로 두시면 됩니다!)</em></li>
-            <li><strong>여러 제공사 지갑 자동 분리 &amp; 오차감 차단:</strong> AI Studio·DeepSeek·Copilot·NanoGPT 등 여러 지갑을 등록해도 호출한 제공사 지갑에서만 차감되며, 타 제공사 오차감을 자동 차단합니다.</li>
-            <li><strong>탭·월간 리포트 높이 통일 &amp; 스마트 알림:</strong> 메인 4개 탭과 월간 리포트(목록·달력)의 세로 높이를 고정해 출렁임을 없앴고, 장기 채팅 알림도 실제로 오래 걸릴 때만 뜨도록 개선했습니다.</li>
+            <li><strong>전체 내역 5종 통합 탭 &amp; 한눈에 보는 요약:</strong> 길게 늘어져 있던 내역들을 <code>최근 로그 | 모델별 | 용도·확장 | 일자별 | 채팅방별</code> 5개 탭으로 묶어 스크롤 없이 깔끔하게 전환합니다.</li>
+            <li><strong>지갑 예상 소진일(약 N일 남음) &amp; 통합 CSV:</strong> 최근 7일 활동일 평균을 기준으로 남은 크레딧 소진일을 알려주고, <code>CSV</code> 버튼(호버 시 기간 안내)으로 전체 일별 요약과 최근 로그를 엑셀 파일로 바로 내려받을 수 있습니다.</li>
+            <li><strong>미인식 모델 원클릭 <code>+단가</code> &amp; 90일 이전 정리:</strong> 단가표에 없는 신규·중계 모델도 버튼 한 번으로 커스텀 단가에 바로 등록할 수 있고, 오래된 일별 통계만 골라 비우는 정리 기능도 추가했습니다.</li>
+            <li><strong>자동 번역·확장 배지 덮어쓰기 차단 &amp; 안정화:</strong> 번역 확장을 함께 쓸 때 메인 말풍선 배지나 연결 모델이 바뀌던 버그를 해결하고, 채팅방 전환 가드 · 백업 형식 검증까지 함께 반영했습니다.</li>
           </ul>
         </div>
 
         <div class="log-timeline">
           <div class="log-card latest">
             <div class="log-head">
-              <div><span class="tag tag-dark mono">v3.3.0</span><strong>캐싱 4종 정밀 진단 &amp; ! 실전 가이드 · 자동 테마 · 다중 탭 동기화 · Responses API 지원</strong></div>
+              <div><span class="tag tag-dark mono">v3.4.0</span><strong>지갑 예상 소진일 · 채팅방별 요약 · 원클릭 +단가 · CSV 내보내기 · 90일 정리 · QA 안정화</strong></div>
               <span class="tag mono" style="margin:0;">최신</span>
+            </div>
+            <ul>
+              <li><strong>지갑 예상 소진일 &amp; 채팅방별 비용 요약:</strong> 크레딧 지갑에 최근 7일 활동일 평균 기준 <strong>예상 소진일(약 N일 남음)</strong>을 함께 표시하고, <code>[전체 내역]</code> 탭에 최근 100건 기준 <strong>채팅방별 지출 요약</strong>을 추가했습니다.</li>
+              <li><strong>미인식 모델 원클릭 <code>+단가</code> &amp; CSV 내보내기:</strong> 단가 미등록 모델 로그에서 버튼 한 번으로 커스텀 프리셋을 바로 등록할 수 있으며, <code>[비용 설정]</code>에서 엑셀 호환 <strong>CSV</strong> 내보내기와 <code>1,300원</code> 환율 빠른 칩을 지원합니다.</li>
+              <li><strong>백업 <code>schemaVersion: 2</code> 검증 · 90일 이전 정리 · QA 안정화:</strong> 손상된 백업 복원 차단 및 <code>⚙ 확장 설정</code>의 <code>90일 이전 정리</code>를 추가하고, 자동 번역·요약 확장의 메인 배지 덮어쓰기 차단, 생성 중 채팅방 전환 가드, 프롬프트 지문·태그 유실 방어, 모델 오매칭 방지, QR 리셋, 지갑명 이스케이프를 보강했습니다.</li>
+            </ul>
+          </div>
+
+          <div class="log-card">
+            <div class="log-head">
+              <div><span class="tag mono">v3.3.0</span><strong>캐싱 4종 정밀 진단 &amp; ! 실전 가이드 · 자동 테마 · 다중 탭 동기화 · Responses API 지원</strong></div>
             </div>
             <ul>
               <li><strong><code>캐싱 분석</code> 0% 원인 4종 정밀 진단 &amp; <code>!</code> 실전 가이드 팝업:</strong> 앞부분 지문 검사 범위를 <strong>최대 16,000자(4,096t+ 고정 구간 전체)</strong>로 확장하고 도구·추론 강도 변경 감지(<code>configSig</code>)를 추가해 4가지 원인(모델 변경 · 도구/추론 설정 변경 · 앞부분 고정 구간 변경 · 간격/리전/서버 요인)을 정확히 구분합니다. <code>캐싱 분석</code> 탭의 <strong><code>!</code> 버튼</strong>을 클릭하면 공식 문서 검증 기반 실전 캐싱 가이드 팝업을 바로 열 수 있습니다.</li>
@@ -1961,13 +2096,65 @@
       // 4. GCC 화면 미리보기 탭 전환
       const pTabs = document.querySelectorAll(".p-tab");
       const pPanels = document.querySelectorAll(".p-panel");
+      const activatePreviewTab = (target) => {
+        pTabs.forEach(t => t.classList.toggle("active", t.getAttribute("data-ptab") === target));
+        pPanels.forEach(p => p.classList.toggle("active", p.getAttribute("data-ppanel") === target));
+      };
       pTabs.forEach(tab => {
-        tab.addEventListener("click", () => {
-          const target = tab.getAttribute("data-ptab");
-          pTabs.forEach(t => t.classList.toggle("active", t === tab));
-          pPanels.forEach(p => p.classList.toggle("active", p.getAttribute("data-ppanel") === target));
+        tab.addEventListener("click", () => activatePreviewTab(tab.getAttribute("data-ptab")));
+      });
+
+      // 4-0. v3.4.0 [전체 내역] 5종 세그먼트 탭 & 캐싱 가이드 미리보기 체험
+      const LIVE_SEG_DEMO = {
+        logs: [
+          { left: '<span class="tag tag-dark">메인</span>Carbon · kkangtong', right: '21:39 · 192원' },
+          { left: '<span class="tag">QR</span>Carbon · qr', right: '21:35 · 166원' },
+          { left: '<span class="tag">확장</span>my-proxy-model <span class="tag">+단가</span> · extension', right: '21:30 · 17원' }
+        ],
+        model: [
+          { left: 'Carbon (72회)', right: '$12.4800 · 16,474원' },
+          { left: '3.8 Flash (41회)', right: '$1.8200 · 2,402원' },
+          { left: 'Hydrogen (12회)', right: '$1.3060 · 1,724원' }
+        ],
+        cat: [
+          { left: '<span class="tag tag-dark">메인</span>94회 호출 (중 qr 6회)', right: '$13.9545 · 18,420원' },
+          { left: '<span class="tag">확장</span>extension (28회)', right: '$1.3100 · 1,729원' },
+          { left: '<span class="tag">요약</span>자동 요약 (5회)', right: '$0.3415 · 451원' }
+        ],
+        daily: [
+          { left: '오늘 (2026-12-07) · 18회', right: '3,240원' },
+          { left: '어제 (2026-12-06) · 34회', right: '6,810원' },
+          { left: '12-05 (2026-12-05) · 29회', right: '5,120원' }
+        ],
+        chat: [
+          { left: 'kkangtong (38회)', right: '$6.4200 · 8,474원' },
+          { left: 'kkangtong · kkang 에피소드 (21회)', right: '$3.8100 · 5,029원' },
+          { left: 'kkang 테스트 방 (9회)', right: '$0.9200 · 1,214원' }
+        ]
+      };
+      const pLiveSegList = document.getElementById("pLiveSegList");
+      const pSegBtns = document.querySelectorAll(".p-seg-btn");
+      const renderPreviewSeg = (seg) => {
+        if (!pLiveSegList) return;
+        const rows = LIVE_SEG_DEMO[seg] || LIVE_SEG_DEMO.logs;
+        pLiveSegList.innerHTML = rows.map((r, i) =>
+          '<div class="p-row' + (i === 0 ? ' strong' : '') + '"><span>' + r.left + '</span><span class="mono">' + r.right + '</span></div>'
+        ).join("");
+      };
+      renderPreviewSeg("logs");
+      pSegBtns.forEach(btn => {
+        btn.addEventListener("click", () => {
+          pSegBtns.forEach(b => b.classList.toggle("active", b === btn));
+          renderPreviewSeg(btn.getAttribute("data-pseg"));
         });
       });
+      const pGoRcptBtn = document.getElementById("pGoRcptBtn");
+      if (pGoRcptBtn) pGoRcptBtn.addEventListener("click", () => activatePreviewTab("receipt"));
+      const pCacheGuideBtn = document.getElementById("pCacheGuideBtn");
+      const pCacheGuideBox = document.getElementById("pCacheGuideBox");
+      if (pCacheGuideBtn && pCacheGuideBox) {
+        pCacheGuideBtn.addEventListener("click", () => pCacheGuideBox.classList.toggle("hidden"));
+      }
 
       // 4-1. 미리보기 2026년 12월(한 달 풀 샘플) 영수증 · 달력 렌더링 및 전환
       const DEC_DEMO = [

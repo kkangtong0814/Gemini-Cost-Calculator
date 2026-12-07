@@ -3,7 +3,7 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.3.0";
+const EXT_VERSION = "3.4.0";
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
 const STATS_STORAGE_KEY = "gemini_cost_daily_stats_v2";
 const RECENT_LOGS_KEY = "gemini_cost_recent_logs_v2";
@@ -466,8 +466,22 @@ function getCurrentPromptFingerprint() {
         const ctx = window.SillyTavern?.getContext?.() || {};
         const presetName = String(ctx.chatCompletionSettings?.preset_settings_openai || "");
         const charId = String(ctx.characterId ?? "");
+        const charObj = (ctx.characterId !== undefined && ctx.characters) ? ctx.characters[ctx.characterId] : null;
+        const charLen = charObj
+            ? (String(charObj.description || "").length + String(charObj.personality || "").length + String(charObj.scenario || "").length)
+            : 0;
+        const worlds = [];
+        const charWorld = charObj?.data?.extensions?.world;
+        if (typeof charWorld === "string" && charWorld.trim()) worlds.push(charWorld.trim());
+        const chatWorld = ctx.chatMetadata?.world_info;
+        if (typeof chatWorld === "string" && chatWorld.trim()) worlds.push(chatWorld.trim());
+        const globalWorlds = $("#world_info").val();
+        if (Array.isArray(globalWorlds)) {
+            globalWorlds.forEach(w => { if (typeof w === "string" && w.trim()) worlds.push(w.trim()); });
+        }
+        const worldKey = [...new Set(worlds)].sort().join(",");
         const persona = String(ctx.powerUserSettings?.persona_description || $("#persona_description").val() || "").trim();
-        return `${presetName}|${charId}|${persona.length}:${persona.slice(0, 24)}`;
+        return `${presetName}|${charId}:${charLen}|${worldKey}|${persona.length}:${persona.slice(0, 24)}`;
     } catch {
         return "";
     }
@@ -575,7 +589,7 @@ async function onPromptReadyLast(eventData) {
         }
         if (!anyTagged) return;
         const activeChatMsgs = Array.isArray(chat) ? chat.filter(c => c && !c.is_system).length : 0;
-        if (activeChatMsgs >= 4 && taggedChatCount === 0) return;
+        if (activeChatMsgs >= 4 && taggedChatCount < Math.ceil(activeChatMsgs * 0.5)) return;
 
         // 최종 전송 배열(d.chat)에서 채팅 기록 제외하고 그룹별 토큰 직접 집계
         const groups = { preset: 0, char: 0, persona: 0, lore: 0, ext: 0, chat: 0 };
@@ -843,13 +857,13 @@ function checkWalletAlert(wallet) {
         if (!notifiedWalletFlags.has(flag0)) {
             notifiedWalletFlags.add(flag0);
             notifiedWalletFlags.add(`w20:${wallet.id}`);
-            toastr.error(`잔액 ${balStr}`, `[${wallet.name}] 크레딧 소진`);
+            toastr.error(`잔액 ${balStr}`, `[${escapeHtml(wallet.name)}] 크레딧 소진`);
         }
     } else if (init > 0 && (bal / init) <= 0.2) {
         const flag20 = `w20:${wallet.id}`;
         if (!notifiedWalletFlags.has(flag20)) {
             notifiedWalletFlags.add(flag20);
-            toastr.warning(`남은 잔액 ${balStr} (${Math.round((bal / init) * 100)}%)`, `[${wallet.name}] 크레딧 부족`);
+            toastr.warning(`남은 잔액 ${balStr} (${Math.round((bal / init) * 100)}%)`, `[${escapeHtml(wallet.name)}] 크레딧 부족`);
         }
     }
 }
@@ -1527,7 +1541,7 @@ function resolveModelPricing(modelName, settings, connInfo = null) {
         if (!isOtherVendorBrand && (lower.includes("3.1-flash-lite") || lower.includes("3.1_flash_lite") || lower.includes("3-1-flash-lite") || ((lower.includes("3.1") || lower.includes("3-1")) && lower.includes("lite")))) {
             return { key: "gemini-3.1-flash-lite", shortLabel: PRESETS["gemini-3.1-flash-lite"].shortLabel, pricing: PRESETS["gemini-3.1-flash-lite"], matched: true, isGemini: true };
         }
-        if (!isOtherVendorBrand && (lower.includes("flash-lite") || lower.includes("flash_lite") || ((lower.includes("3.5") || lower.includes("3-5")) && lower.includes("lite")))) {
+        if (!isOtherVendorBrand && ((lower.includes("3.5") || lower.includes("3-5")) && (lower.includes("flash-lite") || lower.includes("flash_lite") || lower.includes("lite")))) {
             return { key: "gemini-3.5-flash-lite", shortLabel: PRESETS["gemini-3.5-flash-lite"].shortLabel, pricing: PRESETS["gemini-3.5-flash-lite"], matched: true, isGemini: true };
         }
         if (!isOtherVendorBrand && (lower.includes("3.1-pro") || lower.includes("3.1_pro"))) {
@@ -1543,7 +1557,7 @@ function resolveModelPricing(modelName, settings, connInfo = null) {
             const p = PRESETS["claude-sonnet-5.5"];
             return { key: "claude-sonnet-5.5", shortLabel: p.shortLabel, pricing: p, matched: true, isGemini: false };
         }
-        if (lower.includes("astra") && (lower.includes("gpt") || lower.includes("6.2") || lower.includes("6-2") || lower.includes("6"))) {
+        if (lower.includes("astra") && (lower.includes("gpt") || lower.includes("6.2") || lower.includes("6-2"))) {
             const p = PRESETS["gpt-6.2-astra"];
             return { key: "gpt-6.2-astra", shortLabel: p.shortLabel, pricing: p, matched: true, isGemini: false };
         }
@@ -1637,7 +1651,7 @@ function safeStatKey(raw, fallback = "Unknown") {
     return FORBIDDEN_STAT_KEYS.has(k) ? `_${k}` : k;
 }
 
-function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, costUsd, costKrw, thinkCostUsd = 0, thinkCostKrw = 0, savedUsd = 0, savedKrw = 0, normalInput, cacheTokens, cacheWriteTokens = 0, outTokens, thinkTokens, isEstimated, costSource = "", reqSource = "", providerLabel = "", exchangeRate, isFlex = false, flexStatus = "", prefixHash = "", configSig = "" }) {
+function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, rawModel = "", costUsd, costKrw, thinkCostUsd = 0, thinkCostKrw = 0, savedUsd = 0, savedKrw = 0, normalInput, cacheTokens, cacheWriteTokens = 0, outTokens, thinkTokens, isEstimated, costSource = "", reqSource = "", providerLabel = "", exchangeRate, isFlex = false, flexStatus = "", prefixHash = "", configSig = "" }) {
     const stats = loadDailyStats();
     const today = getTodayKey();
     const hasOwn = Object.prototype.hasOwnProperty;
@@ -1699,6 +1713,7 @@ function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, c
         callerLabel: cKey,
         modelKey: modelKey || "",
         modelLabel: mKey,
+        rawModel: String(rawModel || "").trim().slice(0, 120),
         costUsd,
         costKrw,
         thinkCostUsd: thinkCostUsd || 0,
@@ -1842,12 +1857,127 @@ function deleteRecentLogByIndex(idx) {
     return true;
 }
 
+function csvEscapeCell(val) {
+    let s = String(val ?? "");
+    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+    return s;
+}
+
+function buildLogsCsvString(logs, stats = null) {
+    const rows = [];
+    const statEntries = (stats && typeof stats === "object" && !Array.isArray(stats))
+        ? Object.entries(stats)
+            .filter(([dk, d]) => /^\d{4}-\d{2}-\d{2}$/.test(dk) && d && typeof d === "object")
+            .sort((a, b) => (a[0] < b[0] ? 1 : -1))
+        : [];
+
+    if (statEntries.length > 0) {
+        rows.push([`[전체 일자별 지출 요약 (${statEntries.length}일)]`].map(csvEscapeCell).join(","));
+        rows.push(["날짜", "총호출", "메인(KRW)", "확장·부가(KRW)", "합계(KRW)", "합계(USD)", "추론(KRW)"].map(csvEscapeCell).join(","));
+        for (const [dk, d] of statEntries) {
+            const totalKrw = Number(d.krw) || 0;
+            const mainKrw = Number(d.byCategory?.main?.krw) || 0;
+            const auxKrw = Math.max(0, totalKrw - mainKrw);
+            rows.push([
+                dk,
+                Number(d.turns) || 0,
+                Math.round(mainKrw),
+                Math.round(auxKrw),
+                Math.round(totalKrw),
+                (Number(d.usd) || 0).toFixed(6),
+                Math.round(Number(d.thinkKrw) || 0),
+            ].map(csvEscapeCell).join(","));
+        }
+        rows.push("");
+    }
+
+    const list = Array.isArray(logs) ? logs : [];
+    if (statEntries.length > 0) {
+        rows.push([`[최근 상세 호출 로그 (${list.length}건)]`].map(csvEscapeCell).join(","));
+    }
+    const header = ["날짜", "시각", "구분", "출처", "모델", "기준", "입력토큰", "캐시토큰", "캐시쓰기토큰", "출력토큰", "생각토큰", "비용(USD)", "비용(KRW)", "절약액(KRW)", "채팅방"];
+    rows.push(header.map(csvEscapeCell).join(","));
+    for (const l of list) {
+        if (!l || typeof l !== "object") continue;
+        const src = l.costSource === "copilot"
+            ? "Copilot 실측"
+            : (l.costSource === "openrouter" ? "OpenRouter 실측" : (l.isEstimated ? "로컬 추정" : "API 실측"));
+        rows.push([
+            l.date || "",
+            l.time || "",
+            CATEGORY_LABELS[l.category] || l.category || "",
+            l.callerLabel || l.caller || "",
+            l.rawModel || l.modelLabel || l.modelKey || "",
+            src,
+            Number(l.totalInput) || 0,
+            Number(l.cacheTokens) || 0,
+            Number(l.cacheWriteTokens) || 0,
+            Number(l.outTokens) || 0,
+            Number(l.thinkTokens) || 0,
+            (Number(l.costUsd) || 0).toFixed(6),
+            Math.round(Number(l.costKrw) || 0),
+            Math.round(Number(l.savedKrw) || 0),
+            l.chatId || "",
+        ].map(csvEscapeCell).join(","));
+    }
+    return "\uFEFF" + rows.join("\r\n");
+}
+
+function getCsvExportRangeTooltip(stats, logs) {
+    const dateKeys = (stats && typeof stats === "object")
+        ? Object.keys(stats).filter(dk => /^\d{4}-\d{2}-\d{2}$/.test(dk) && ((Number(stats[dk]?.turns) || 0) > 0 || (Number(stats[dk]?.krw) || 0) > 0)).sort()
+        : [];
+    const logCount = Array.isArray(logs) ? logs.length : 0;
+    if (dateKeys.length === 0 && logCount === 0) {
+        return "아직 CSV로 내보낼 지출 기록이 없어요";
+    }
+    if (dateKeys.length > 0) {
+        const first = dateKeys[0];
+        const last = dateKeys[dateKeys.length - 1];
+        const rangeText = first === last ? `${first} (1일간)` : `${first} ~ ${last} (${dateKeys.length}일간)`;
+        return `${rangeText} 일별 요약 + 최근 상세 로그 ${logCount}건을 CSV로 내보낼 수 있어요`;
+    }
+    return `최근 상세 호출 로그 ${logCount}건을 CSV로 내보낼 수 있어요`;
+}
+
+function exportLogsCsv() {
+    const stats = loadDailyStats();
+    const logs = loadRecentLogs();
+    const statCount = Object.keys(stats).filter(dk => /^\d{4}-\d{2}-\d{2}$/.test(dk)).length;
+    if (!logs.length && statCount === 0) {
+        if (window.toastr) toastr.info("내보낼 지출 기록이 아직 없어요.");
+        return;
+    }
+    const csv = buildLogsCsvString(logs, stats);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `gemini-cost-report-${getTodayKey()}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (window.toastr) {
+        toastr.success(`일별 통계 ${statCount}일 치와 최근 로그 ${logs.length}건을 CSV로 내보냈습니다.`);
+    }
+}
+
+function formatChatRoomLabel(chatId) {
+    const raw = String(chatId || "").trim();
+    if (!raw) return "알 수 없는 채팅";
+    const cleaned = raw.replace(/\s*-\s*\d{4}-\d{2}-\d{2}@.*$/, "").replace(/\.jsonl$/i, "").trim() || raw;
+    return cleaned.length > 26 ? `${cleaned.slice(0, 26)}…` : cleaned;
+}
+
 /**
  * 통계 & 로그 JSON 백업 다운로드
  */
 function exportCostData() {
     const s = getSettings();
     const payload = {
+        schemaVersion: 2,
         version: EXT_VERSION,
         exportedAt: new Date().toISOString(),
         dailyStats: loadDailyStats(),
@@ -1867,6 +1997,149 @@ function exportCostData() {
     if (window.toastr) toastr.success("지출 통계·로그·프리셋·지갑을 JSON 파일로 백업했습니다.");
 }
 
+function normalizeImportedBackup(parsed) {
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    const numOr = (v, def = 0) => (Number.isFinite(Number(v)) ? Number(v) : def);
+    const cleanStr = (v, maxLen = 80) => String(v ?? "").replace(/[<>]/g, "").trim().slice(0, maxLen);
+
+    let dailyStats = null;
+    if (parsed.dailyStats && typeof parsed.dailyStats === "object" && !Array.isArray(parsed.dailyStats)) {
+        const cleanStats = {};
+        for (const [dk, d] of Object.entries(parsed.dailyStats)) {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(dk) || !d || typeof d !== "object" || Array.isArray(d)) continue;
+            const normBucket = (obj) => {
+                const out = {};
+                if (!obj || typeof obj !== "object" || Array.isArray(obj)) return out;
+                for (const [k, v] of Object.entries(obj)) {
+                    if (!v || typeof v !== "object" || Array.isArray(v)) continue;
+                    const sk = safeStatKey(k, "Unknown");
+                    out[sk] = {
+                        usd: Math.max(0, numOr(v.usd, 0)),
+                        krw: Math.max(0, numOr(v.krw, 0)),
+                        calls: Math.max(0, Math.round(numOr(v.calls, 0))),
+                        ...(v.category ? { category: safeStatKey(v.category, "ext") } : {}),
+                    };
+                }
+                return out;
+            };
+            cleanStats[dk] = {
+                usd: Math.max(0, numOr(d.usd, 0)),
+                krw: Math.max(0, numOr(d.krw, 0)),
+                turns: Math.max(0, Math.round(numOr(d.turns, 0))),
+                thinkUsd: Math.max(0, numOr(d.thinkUsd, 0)),
+                thinkKrw: Math.max(0, numOr(d.thinkKrw, 0)),
+                thinkTokens: Math.max(0, Math.round(numOr(d.thinkTokens, 0))),
+                byCategory: normBucket(d.byCategory),
+                byModel: normBucket(d.byModel),
+                byCaller: normBucket(d.byCaller),
+            };
+        }
+        if (Object.keys(cleanStats).length > 0) dailyStats = cleanStats;
+    }
+
+    let recentLogs = null;
+    if (Array.isArray(parsed.recentLogs)) {
+        const cleanLogs = [];
+        for (const l of parsed.recentLogs) {
+            if (!l || typeof l !== "object" || Array.isArray(l)) continue;
+            if (!l.ts && !l.date && !l.modelLabel && !l.modelKey) continue;
+            cleanLogs.push({
+                id: cleanStr(l.id, 48) || `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                ts: numOr(l.ts, 0),
+                date: typeof l.date === "string" ? l.date.slice(0, 10) : "",
+                time: typeof l.time === "string" ? l.time.slice(0, 8) : "",
+                chatId: cleanStr(l.chatId, 200),
+                category: safeStatKey(l.category, "aux"),
+                caller: cleanStr(l.caller || l.category || "aux", 60),
+                callerLabel: cleanStr(l.callerLabel || l.caller || "부가기능", 60),
+                modelKey: cleanStr(l.modelKey, 60),
+                modelLabel: cleanStr(l.modelLabel || l.modelKey || "Unknown", 60),
+                rawModel: cleanStr(l.rawModel, 120),
+                costUsd: Math.max(0, numOr(l.costUsd, 0)),
+                costKrw: Math.max(0, numOr(l.costKrw, 0)),
+                thinkCostUsd: Math.max(0, numOr(l.thinkCostUsd, 0)),
+                thinkCostKrw: Math.max(0, numOr(l.thinkCostKrw, 0)),
+                savedUsd: Math.max(0, numOr(l.savedUsd, 0)),
+                savedKrw: Math.max(0, numOr(l.savedKrw, 0)),
+                walletId: cleanStr(l.walletId, 60),
+                walletDeducted: Math.max(0, numOr(l.walletDeducted, 0)),
+                exchangeRate: Math.max(1, numOr(l.exchangeRate, 1400)),
+                totalInput: Math.max(0, Math.round(numOr(l.totalInput, 0))),
+                cacheTokens: Math.max(0, Math.round(numOr(l.cacheTokens, 0))),
+                cacheWriteTokens: Math.max(0, Math.round(numOr(l.cacheWriteTokens, 0))),
+                outTokens: Math.max(0, Math.round(numOr(l.outTokens, 0))),
+                thinkTokens: Math.max(0, Math.round(numOr(l.thinkTokens, 0))),
+                isEstimated: Boolean(l.isEstimated),
+                costSource: cleanStr(l.costSource, 24),
+                isFlex: Boolean(l.isFlex),
+                flexStatus: cleanStr(l.flexStatus, 24),
+                prefixHash: cleanStr(l.prefixHash, 32),
+                configSig: cleanStr(l.configSig, 64),
+            });
+        }
+        if (cleanLogs.length > 0 || parsed.recentLogs.length === 0) recentLogs = cleanLogs.slice(0, 100);
+    }
+
+    const customPresets = [];
+    if (Array.isArray(parsed.customPresets)) {
+        for (const c of parsed.customPresets) {
+            if (!c || typeof c !== "object" || Array.isArray(c)) continue;
+            const id = cleanStr(c.id, 60);
+            const label = cleanStr(c.label, 40);
+            if (!id || !label) continue;
+            const inBase = Math.max(0, numOr(c.inBase, 0));
+            const cacheBase = Math.max(0, numOr(c.cacheBase, 0));
+            const outBase = Math.max(0, numOr(c.outBase, 0));
+            customPresets.push({
+                id,
+                label,
+                keywords: cleanStr(c.keywords, 120),
+                tierThreshold: Math.max(0, Math.round(numOr(c.tierThreshold, 200000))),
+                inBase, cacheBase, outBase,
+                inHigh: Math.max(0, numOr(c.inHigh, inBase)),
+                cacheHigh: Math.max(0, numOr(c.cacheHigh, cacheBase)),
+                outHigh: Math.max(0, numOr(c.outHigh, outBase)),
+            });
+        }
+    }
+
+    let wallets = null;
+    if (parsed.wallets && typeof parsed.wallets === "object" && Array.isArray(parsed.wallets.items)) {
+        const cleanItems = [];
+        for (const w of parsed.wallets.items) {
+            if (!w || typeof w !== "object" || Array.isArray(w)) continue;
+            const id = cleanStr(w.id, 60);
+            const name = cleanStr(w.name, 30);
+            if (!id || !name) continue;
+            cleanItems.push({
+                id,
+                name,
+                currency: w.currency === "KRW" ? "KRW" : "USD",
+                initialAmount: Math.max(0, numOr(w.initialAmount, 0)),
+                balance: numOr(w.balance, 0),
+                expiresAt: typeof w.expiresAt === "string" && /^\d{4}-\d{2}-\d{2}$/.test(w.expiresAt) ? w.expiresAt : "",
+                profileName: cleanStr(w.profileName, 140),
+                customProvider: cleanStr(w.customProvider, 30),
+                lastProvider: cleanStr(w.lastProvider, 30),
+                proxyMultiplier: w.proxyMultiplier != null ? normalizeProxyMultiplier(w.proxyMultiplier) : null,
+                platformType: (w.platformType === "ais" || w.platformType === "vertex") ? w.platformType : "",
+                updatedAt: numOr(w.updatedAt, Date.now()),
+            });
+        }
+        if (cleanItems.length > 0) {
+            wallets = {
+                activeId: cleanStr(parsed.wallets.activeId, 60),
+                paused: Boolean(parsed.wallets.paused),
+                items: cleanItems,
+            };
+        }
+    }
+
+    if (!dailyStats && !recentLogs && customPresets.length === 0 && !wallets) return null;
+    const schemaVersion = Math.max(1, Math.round(numOr(parsed.schemaVersion, 1)));
+    return { schemaVersion, dailyStats, recentLogs, customPresets, wallets };
+}
+
 /**
  * JSON 파일로부터 통계 & 로그 & 커스텀 프리셋 & 크레딧 지갑 복원
  */
@@ -1880,25 +2153,29 @@ function triggerImportCostData(onImported) {
         try {
             const text = await file.text();
             const parsed = JSON.parse(text);
-            if (!parsed || typeof parsed !== "object" || (!parsed.dailyStats && !parsed.recentLogs && !parsed.customPresets && !parsed.wallets)) {
-                throw new Error("올바른 Gemini 비용 계산기 백업 파일이 아닙니다.");
+            const normalized = normalizeImportedBackup(parsed);
+            if (!normalized) {
+                throw new Error("올바른 Gemini 비용 계산기 백업 파일이 아니거나 유효한 데이터가 없습니다.");
             }
-            if ((parsed.dailyStats || parsed.recentLogs) && !confirm("백업 파일의 일별 통계·최근 로그로 현재 데이터를 덮어쓸까요?\n(커스텀 프리셋과 크레딧 지갑은 기존 항목에 추가 병합됩니다.)")) {
+            if (normalized.schemaVersion > 2 && window.toastr) {
+                toastr.info(`상위 스키마(v${normalized.schemaVersion}) 백업 파일입니다. 호환 가능한 항목만 안전하게 복원합니다.`);
+            }
+            if ((normalized.dailyStats || normalized.recentLogs) && !confirm("백업 파일의 일별 통계·최근 로그로 현재 데이터를 덮어쓸까요?\n(커스텀 프리셋과 크레딧 지갑은 기존 항목에 추가 병합됩니다.)")) {
                 return;
             }
-            if (parsed.dailyStats && typeof parsed.dailyStats === "object") {
-                saveDailyStats(parsed.dailyStats);
+            if (normalized.dailyStats) {
+                saveDailyStats(normalized.dailyStats);
             }
-            if (Array.isArray(parsed.recentLogs)) {
-                saveRecentLogs(parsed.recentLogs);
+            if (normalized.recentLogs) {
+                saveRecentLogs(normalized.recentLogs);
             }
             let restoredPresetCount = 0;
-            if (Array.isArray(parsed.customPresets) && parsed.customPresets.length > 0) {
+            if (normalized.customPresets.length > 0) {
                 const cur = getSettings();
                 const existing = Array.isArray(cur.customPresets) ? [...cur.customPresets] : [];
                 const existingIds = new Set(existing.map(c => c.id));
-                parsed.customPresets.forEach(c => {
-                    if (c && c.id && c.label && !existingIds.has(c.id)) {
+                normalized.customPresets.forEach(c => {
+                    if (!existingIds.has(c.id)) {
                         existing.push(c);
                         existingIds.add(c.id);
                         restoredPresetCount += 1;
@@ -1909,22 +2186,22 @@ function triggerImportCostData(onImported) {
                 }
             }
             let restoredWalletCount = 0;
-            if (parsed.wallets && Array.isArray(parsed.wallets.items) && parsed.wallets.items.length > 0) {
+            if (normalized.wallets && normalized.wallets.items.length > 0) {
                 const curW = loadWallets();
                 const existingIds = new Set(curW.items.map(w => w.id));
-                parsed.wallets.items.forEach(w => {
-                    if (w && w.id && w.name && !existingIds.has(w.id)) {
+                normalized.wallets.items.forEach(w => {
+                    if (!existingIds.has(w.id)) {
                         curW.items.push(w);
                         existingIds.add(w.id);
                         restoredWalletCount += 1;
                     }
                 });
-                if (!curW.activeId && parsed.wallets.activeId) {
-                    curW.activeId = parsed.wallets.activeId;
+                if (!curW.activeId && normalized.wallets.activeId) {
+                    curW.activeId = normalized.wallets.activeId;
                 }
                 if (restoredWalletCount > 0) saveWallets(curW);
             }
-                    resolveErrorCode("GCOST-IMPORT");
+            resolveErrorCode("GCOST-IMPORT");
             const extras = [];
             if (restoredPresetCount > 0) extras.push(`프리셋 ${restoredPresetCount}개`);
             if (restoredWalletCount > 0) extras.push(`지갑 ${restoredWalletCount}개`);
@@ -1933,7 +2210,7 @@ function triggerImportCostData(onImported) {
             if (typeof onImported === "function") onImported();
         } catch (err) {
             recordErrorLog("GCOST-IMPORT", "백업 JSON 복원", err);
-            if (window.toastr) toastr.error(`복원 실패: ${err?.message || "파일을 읽을 수 없습니다."}`);
+            if (window.toastr) toastr.error(`복원 실패: ${escapeHtml(err?.message || "파일을 읽을 수 없습니다.")}`);
         }
     };
     input.click();
@@ -2186,9 +2463,10 @@ function classifyCall(url, reqBody, caller, isQrMain = false) {
     // QR/단축키/편의 확장을 거쳐 트리거되었더라도 본 채팅 요청이므로 메인으로 정확히 분류 (중복 집계 방지)
     // 1회 매칭 후 신호를 소비(0)하여 직후 1~2초 내 실행되는 자동 번역·요약 확장 및 generateRaw() 오분류를 차단
     const isStBackend = u.includes("/api/backends/");
+    const isQrCaller = cLower === "quick-reply";
     const isActiveQuietBackend = lastQuietGenStartedAt > lastMainGenStartedAt && (Date.now() - lastQuietGenStartedAt) < 15000;
-    const isRecentMain = (Date.now() - lastMainGenStartedAt) < 30000 && (Date.now() - lastMainPromptAt) < 4000 && !isActiveQuietBackend;
-    const isRecentQrMain = (isQrMain || cLower === "quick-reply") && !isExternalExt && (Date.now() - lastMainPromptAt) < 10000;
+    const isRecentMain = !isExternalExt && (Date.now() - lastMainGenStartedAt) < 30000 && (Date.now() - lastMainPromptAt) < 4000 && !isActiveQuietBackend;
+    const isRecentQrMain = (isQrMain || isQrCaller) && (!isExternalExt || isQrCaller) && (Date.now() - lastMainPromptAt) < 10000;
     if ((isRecentMain || isRecentQrMain) && isStBackend && !u.includes("translate")) {
         lastMainPromptAt = 0;
         lastMainGenStartedAt = 0;
@@ -2509,13 +2787,13 @@ function installFetchInterceptor() {
             || reqBody?.chat_completion_source
             || "";
 
-        const isStBackendReq = lowerUrl.includes("/api/backends/");
+        const isStBackendReq = lowerUrl.includes("/api/backends/") && category !== "translate" && category !== "summary" && category !== "ext";
         if (isStBackendReq) {
             lastStBackendFetchStartedAt = Date.now();
             lastStBackendRecord = null;
         }
-        const response = await originalFetch(...args);
         const reqChatSeq = chatGenerationSeq;
+        const response = await originalFetch(...args);
 
         // 비동기 백그라운드에서 복제된 응답 분석 (실리태번 스트리밍/성능에 영향 없음)
         const analyzePromise = (async () => {
@@ -2727,6 +3005,7 @@ function installFetchInterceptor() {
                     callerLabel,
                     modelKey: resolved.key,
                     modelLabel: resolved.shortLabel,
+                    rawModel: String(respModel || "").trim(),
                     normalInput,
                     cacheTokens,
                     cacheWriteTokens,
@@ -3594,7 +3873,7 @@ function getDateKeyOffset(daysAgo) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function buildWalletCardHtml(settings) {
+function buildWalletCardHtml(settings, preloaded = null) {
     const wallets = loadWallets();
     if (!wallets.items.length) return "";
 
@@ -3641,14 +3920,43 @@ function buildWalletCardHtml(settings) {
     }
 
     const balKrw = current.currency === "USD" ? (bal * settings.exchangeRate) : bal;
-    const recentMainCosts = loadRecentLogs()
+    const allLogs = Array.isArray(preloaded?.logs) ? preloaded.logs : loadRecentLogs();
+    const recentMainCosts = allLogs
         .filter(l => l && l.category === "main" && Number(l.costKrw) > 0)
         .slice(0, 20);
     const avgTurnKrw = recentMainCosts.length > 0
         ? (recentMainCosts.reduce((acc, l) => acc + Number(l.costKrw), 0) / recentMainCosts.length)
         : 0;
-    const estTurnsHtml = (balKrw > 0 && avgTurnKrw >= 1)
-        ? `<div class="gcost-wallet-est">최근 평균 ${Math.round(avgTurnKrw).toLocaleString()}원/턴 기준 · <strong>약 ${Math.floor(balKrw / avgTurnKrw).toLocaleString()}턴</strong> 가능</div>`
+
+    // 최근 7일 내 실제 활동일 평균 지출 기준 예상 소진일 (보수적 계산)
+    const dailyStats = (preloaded?.stats && typeof preloaded.stats === "object") ? preloaded.stats : loadDailyStats();
+    let sum7Krw = 0;
+    let activeDays7 = 0;
+    for (let i = 0; i < 7; i++) {
+        const dk = getDateKeyOffset(i);
+        const dayKrw = Number(dailyStats[dk]?.krw) || 0;
+        if (dayKrw > 0) {
+            sum7Krw += dayKrw;
+            activeDays7 += 1;
+        }
+    }
+    const dailyAvg7Krw = activeDays7 > 0 ? (sum7Krw / activeDays7) : 0;
+    let estDaysPart = "";
+    let estDaysTip = "";
+    if (balKrw > 0 && dailyAvg7Krw >= 1) {
+        const daysLeft = balKrw / dailyAvg7Krw;
+        const daysLabel = daysLeft < 1
+            ? "오늘 소진 예상"
+            : (daysLeft > 365 ? "1년 이상 여유" : `약 ${Math.floor(daysLeft).toLocaleString()}일 남음`);
+        estDaysPart = `<strong>${daysLabel}</strong>`;
+        estDaysTip = `최근 7일 중 활동 ${activeDays7}일 일평균 약 ${Math.round(dailyAvg7Krw).toLocaleString()}원 기준`;
+    }
+    const estTurnPart = (balKrw > 0 && avgTurnKrw >= 1)
+        ? `최근 평균 ${Math.round(avgTurnKrw).toLocaleString()}원/턴 · <strong>약 ${Math.floor(balKrw / avgTurnKrw).toLocaleString()}턴</strong>`
+        : "";
+    const estPieces = [estTurnPart, estDaysPart].filter(Boolean);
+    const estTurnsHtml = estPieces.length > 0
+        ? `<div class="gcost-wallet-est" ${estDaysTip ? `title="${escapeHtml(estDaysTip)}"` : ""}>${estPieces.join(" · ")}</div>`
         : "";
 
     return `
@@ -3678,7 +3986,7 @@ function buildWalletCardHtml(settings) {
     `;
 }
 
-function buildLiveStatsHtml(logFilter = "all", logLimit = 8) {
+function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs") {
     const settings = getSettings();
     const stats = loadDailyStats();
     const logs = loadRecentLogs();
@@ -3761,282 +4069,309 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8) {
     }
     const budgetHtml = budgetBars.length > 0 ? `<div class="gcost-budget-box">${budgetBars.join("")}</div>` : "";
 
-    // 2. 실측 프롬프트 캐시 적중률 + 절약액 모니터링 (모델별 공식 최소 임계값 기준)
-    const measuredMainLogs = logs.filter(l => {
-        if (l.category !== "main" || l.isEstimated !== false) return false;
+    // 2. 실측 프롬프트 캐시 적중률 대상 필터링 (모델별 공식 최소 임계값 기준)
+    const measuredMainLogs = [];
+    let belowThresholdMainCount = 0;
+    for (const l of logs) {
+        if (!l || l.category !== "main" || l.isEstimated !== false) continue;
+        const totIn = l.totalInput || 0;
+        if (totIn <= 0) continue;
         const minTok = getMinCacheTokens(l.modelLabel || l.modelKey || "");
-        return (l.totalInput || 0) >= minTok;
-    });
-    const belowThresholdMainCount = logs.filter(l => {
-        if (l.category !== "main" || l.isEstimated !== false) return false;
-        const minTok = getMinCacheTokens(l.modelLabel || l.modelKey || "");
-        return (l.totalInput || 0) > 0 && (l.totalInput || 0) < minTok;
-    }).length;
+        if (totIn >= minTok) measuredMainLogs.push(l);
+        else belowThresholdMainCount += 1;
+    }
 
-    let cacheInsightHtml = "";
-    if (measuredMainLogs.length > 0) {
-        const sumIn = measuredMainLogs.reduce((acc, l) => acc + (l.totalInput || 0), 0);
-        const sumCache = measuredMainLogs.reduce((acc, l) => acc + (l.cacheTokens || 0), 0);
-        const sumSavedKrw = measuredMainLogs.reduce((acc, l) => acc + getLogSavedKrw(l, settings), 0);
-        const hitPct = sumIn > 0 ? Math.round((sumCache / sumIn) * 100) : 0;
-
-        // 최근 호출 간격이 긴 편인지 확인 (300초 이상 간격 비율)
-        let longGapCount = 0;
-        let gapPairs = 0;
-        for (let i = 0; i < measuredMainLogs.length - 1; i++) {
-            const newer = getLogTimestamp(measuredMainLogs[i]);
-            const older = getLogTimestamp(measuredMainLogs[i + 1]);
-            if (newer && older && newer >= older) {
-                gapPairs += 1;
-                if ((newer - older) > 5 * 60 * 1000) longGapCount += 1;
+    // 3. 선택된 세그먼트(logs / model / cat / daily / chat)만 지연 생성해 렌더링 부하 최소화
+    const activeSeg = ["logs", "model", "cat", "daily", "chat"].includes(segTab) ? segTab : "logs";
+    let segBodyHtml = "";
+    if (activeSeg === "logs") {
+        // 각 메인 로그와 직전 메인 로그의 경과 시간 맵 계산
+        const prevMainGapByIdx = new Map();
+        const mainIndices = [];
+        logs.forEach((l, i) => { if (l.category === "main") mainIndices.push(i); });
+        for (let k = 0; k < mainIndices.length - 1; k++) {
+            const curIdx = mainIndices[k];
+            const prevIdx = mainIndices[k + 1];
+            const curTs = getLogTimestamp(logs[curIdx]);
+            const prevTs = getLogTimestamp(logs[prevIdx]);
+            if (curTs && prevTs && curTs >= prevTs) {
+                prevMainGapByIdx.set(curIdx, curTs - prevTs);
             }
         }
-        const mostlyLongGap = gapPairs > 0 && (longGapCount / gapPairs) >= 0.5;
-        const savedText = sumSavedKrw >= 1 ? ` · 약 ${Math.round(sumSavedKrw).toLocaleString()}원 절약` : "";
 
-        let statusClass = "ok";
-        let statusNote = `최근 ${measuredMainLogs.length}회 평균${savedText}`;
-        if (hitPct < 50 && mostlyLongGap) {
-            statusClass = "warn";
-            statusNote = `요청 간격이 길어 캐시가 풀렸을 수 있어요${savedText}`;
-        } else if (hitPct === 0 && measuredMainLogs.length >= 2) {
-            statusClass = "warn";
-            statusNote = "캐시 미작동 · 프롬프트 순서/로어북 점검 권장";
-        } else if (hitPct < 50) {
-            statusClass = "warn";
-            statusNote = `최근 ${measuredMainLogs.length}회 평균 · 캐시 효율 낮음${savedText}`;
-        }
-        cacheInsightHtml = `
-            <div class="gcost-insight-bar ${statusClass}">
-                <span class="gcost-insight-label">실측 캐시 적중률 <strong>${hitPct}%</strong></span>
-                <span class="gcost-insight-note">${statusNote}</span>
-            </div>
-        `;
-    } else if (belowThresholdMainCount > 0) {
-        cacheInsightHtml = `
-            <div class="gcost-insight-bar">
-                <span class="gcost-insight-label">실측 캐시 대기</span>
-                <span class="gcost-insight-note">최근 호출이 최소 캐싱 임계값(2,048~4,096t) 미만이에요</span>
-            </div>
-        `;
-    }
+        const indexedLogs = logs
+            .map((l, origIdx) => ({ log: l, origIdx }))
+            .filter(({ log }) => {
+                if (logFilter === "main") return log.category === "main";
+                if (logFilter === "aux") return log.category !== "main";
+                return true;
+            });
 
-    // 3. 일자별 지출 (이번 달 기록된 전체 날짜 + 최근 7일, 접이식으로 컴팩트 유지)
-    const dailyKeySet = new Set();
-    for (let i = 0; i < 7; i++) dailyKeySet.add(getDateKeyOffset(i));
-    Object.keys(stats).forEach(dk => {
-        if (dk.startsWith(monthPrefix)) dailyKeySet.add(dk);
-    });
-    const sortedDailyKeys = [...dailyKeySet].sort((a, b) => (a < b ? 1 : -1));
-    const todayDk = getTodayKey();
-    const yesterdayDk = getDateKeyOffset(1);
+        const visibleLogs = indexedLogs.slice(0, logLimit);
+        const hasMoreLogs = indexedLogs.length > visibleLogs.length;
 
-    let activeDaysInMonth = 0;
-    const dailyRows = sortedDailyKeys.map(dk => {
-        const d = stats[dk];
-        const krw = d?.krw || 0;
-        const calls = d?.turns || 0;
-        if (dk.startsWith(monthPrefix) && calls > 0) activeDaysInMonth += 1;
-        const dayTag = dk === todayDk ? "오늘" : (dk === yesterdayDk ? "어제" : dk.slice(5));
-        const mainK = d?.byCategory?.main?.krw || 0;
-        const auxK = Math.max(0, krw - mainK);
-        const dayTip = calls > 0
-            ? `${dk} · 총 ${calls}회 (메인 ${Math.round(mainK).toLocaleString()}원 / 부가 ${Math.round(auxK).toLocaleString()}원)`
-            : `${dk} · 기록 없음`;
-        return `
-            <div class="gcost-compare-row" title="${escapeHtml(dayTip)}">
-                <span class="gcost-model-name">${dayTag} <span class="gcost-compare-note">(${dk})</span></span>
-                <span class="gcost-model-usd">${calls}회</span>
-                <span class="gcost-model-krw">${Math.round(krw).toLocaleString()}원</span>
-            </div>
-        `;
-    });
-    const dailySummaryNote = activeDaysInMonth > 0
-        ? `이번 달 ${activeDaysInMonth}일 기록 · ${Math.round(monthTotalKrw).toLocaleString()}원`
-        : `이번 달 기록 없음`;
-    const last7Html = `
-        <details class="gcost-details">
-            <summary class="gcost-details-summary">
-                <span>일자별 전체 지출 (최근 7일 · 이번 달)</span>
-                <span class="gcost-compare-note">${dailySummaryNote}</span>
-            </summary>
-            <div class="gcost-compare-list" style="margin-top:4px;">${dailyRows.join("")}</div>
-        </details>
-    `;
-
-    const callerEntries = Object.entries(monthByCaller)
-        .filter(([name]) => name !== "메인 채팅" && name !== "QR")
-        .sort((a, b) => b[1].krw - a[1].krw);
-
-    const qrMainStats = monthByCaller["QR"] || null;
-
-    const callerSectionHtml = callerEntries.length > 0 ? `
-        <div class="gcost-compare-header">
-            <span class="gcost-compare-title">확장·외부 호출별 사용량 (이번 달)</span>
-            <span class="gcost-compare-note">본 채팅 외 독립 호출</span>
-        </div>
-        <div class="gcost-compare-list">
-            ${callerEntries.map(([name, v]) => `
-                <div class="gcost-compare-row">
-                    <span class="gcost-model-name">
-                        <span class="gcost-cat-badge cat-${escapeHtml(v.category || "ext")}">${escapeHtml(CATEGORY_LABELS[v.category] || "확장")}</span>
-                        <span title="${escapeHtml(name)}">${escapeHtml(name)} (${v.calls}회)</span>
-                    </span>
-                    <span class="gcost-model-usd">$${v.usd.toFixed(4)}</span>
-                    <span class="gcost-model-krw">${Math.round(v.krw).toLocaleString()}원</span>
-                </div>
-            `).join("")}
-        </div>
-    ` : "";
-
-    const catRows = Object.entries(monthByCat)
-        .sort((a, b) => b[1].krw - a[1].krw)
-        .map(([cat, v]) => {
-            const subQrRow = (cat === "main" && qrMainStats && qrMainStats.calls > 0) ? `
-                <div class="gcost-compare-row gcost-compare-subrow">
-                    <span class="gcost-model-name">
-                        <span class="gcost-caller-tag">QR</span>
-                        <span>중 QR 생성 (${qrMainStats.calls}회)</span>
-                    </span>
-                    <span class="gcost-model-usd">$${qrMainStats.usd.toFixed(4)}</span>
-                    <span class="gcost-model-krw">${Math.round(qrMainStats.krw).toLocaleString()}원</span>
-                </div>
-            ` : "";
+        const recentRows = visibleLogs.map(({ log: l, origIdx }) => {
+            const showCaller = l.callerLabel && l.callerLabel !== "메인 채팅" && l.callerLabel !== CATEGORY_LABELS[l.category];
+            const callerTag = showCaller ? `<span class="gcost-caller-tag" title="${escapeHtml(l.callerLabel)}">${escapeHtml(l.callerLabel)}</span>` : "";
+            let flexTag = "";
+            let flexNote = "";
+            if (l.isFlex) {
+                const fLabel = l.flexStatus === "verified" ? "Flex ✓" : "Flex";
+                const fTitle = l.flexStatus === "verified"
+                    ? "서버 응답으로 Flex(-50%) 적용 확인됨"
+                    : (l.flexStatus === "manual" ? "비용 설정에서 Flex(-50%) 수동 적용" : "요청 파라미터(service_tier: flex) 기준 50% 할인 적용");
+                flexTag = `<span class="gcost-flex-tag ${l.flexStatus === "verified" ? "verified" : ""}" title="${escapeHtml(fTitle)}">${fLabel}</span>`;
+                flexNote = `티어: ${fTitle}`;
+            } else if (l.flexStatus === "rejected") {
+                flexTag = `<span class="gcost-flex-tag rejected" title="Flex를 요청했으나 서버가 정가(Standard)로 처리함">Flex 미적용</span>`;
+                flexNote = "티어: Flex 요청했으나 서버가 정가(Standard)로 처리됨";
+            }
+            const totalIn = l.totalInput || 0;
+            const cacheIn = l.cacheTokens || 0;
+            const cacheWriteIn = l.cacheWriteTokens || 0;
+            const normalIn = Math.max(0, totalIn - cacheIn - cacheWriteIn);
+            const outT = l.outTokens || 0;
+            const thinkT = l.thinkTokens || 0;
+            const hitPct = totalIn > 0 ? Math.round((cacheIn / totalIn) * 100) : 0;
+            const savedKrw = getLogSavedKrw(l, settings);
+            const gapMs = prevMainGapByIdx.get(origIdx);
+            const gapLine = gapMs !== undefined ? `직전 메인 호출 후 ${formatElapsedMs(gapMs)} 경과 · 캐시 ${hitPct}%` : `캐시 ${hitPct}%`;
+            const savedLine = savedKrw >= 1 ? ` (약 ${Math.round(savedKrw).toLocaleString()}원 절약)` : "";
+            const thinkCostLine = (l.thinkCostKrw && l.thinkCostKrw >= 1) ? ` · 추론비 약 ${Math.round(l.thinkCostKrw).toLocaleString()}원` : "";
+            const sourceTag = l.costSource === "copilot"
+                ? "Copilot 실측"
+                : (l.costSource === "openrouter"
+                    ? "OpenRouter 실측"
+                    : (l.isEstimated ? "로컬 추정" : "API 실측"));
+            const fallbackNote = l.costSource === "fallback" ? "단가 미등록 모델 → 기본 프리셋 단가 적용" : "";
+            const cacheWritePart = cacheWriteIn > 0 ? ` / 쓰기 ${cacheWriteIn.toLocaleString()}t` : "";
+            const logTip = [
+                `[${sourceTag}] ${l.modelLabel} (${l.date || ""} ${l.time || ""})`,
+                `입력 ${totalIn.toLocaleString()}t (캐시 ${cacheIn.toLocaleString()}t${cacheWritePart} / 일반 ${normalIn.toLocaleString()}t)`,
+                `출력 ${outT.toLocaleString()}t (생각 ${thinkT.toLocaleString()}t 포함${thinkCostLine})`,
+                `${gapLine}${savedLine}`,
+                flexNote,
+                fallbackNote,
+            ].filter(Boolean).join("\n");
+            const regTargetModel = String(l.rawModel || l.modelLabel || "").replace(/…$/, "").trim();
+            const regBtnHtml = (l.costSource === "fallback" && regTargetModel)
+                ? `<button type="button" class="gcost-log-reg-btn" data-model-name="${escapeHtml(regTargetModel)}" title="이 모델을 커스텀 단가 프리셋으로 바로 등록">+단가</button>`
+                : "";
             return `
-                <div class="gcost-compare-row">
+                <div class="gcost-compare-row gcost-log-row" title="${escapeHtml(logTip)}">
                     <span class="gcost-model-name">
-                        <span class="gcost-cat-badge cat-${escapeHtml(cat)}">${escapeHtml(CATEGORY_LABELS[cat] || cat)}</span>
-                        <span>${v.calls}회 호출</span>
+                        <span class="gcost-cat-badge cat-${escapeHtml(l.category)}">${escapeHtml(CATEGORY_LABELS[l.category] || l.category)}</span>
+                        ${callerTag}
+                        ${flexTag}
+                        <span>${escapeHtml(l.modelLabel)}</span>
+                        ${regBtnHtml}
                     </span>
+                    <span class="gcost-model-usd">${escapeHtml(l.time)} · ${fmtK(totalIn)}→${fmtK(outT + thinkT)}</span>
+                    <span class="gcost-model-krw">${Math.round(l.costKrw).toLocaleString()}원</span>
+                    <button type="button" class="gcost-log-del-btn" data-log-idx="${origIdx}" title="이 로그 삭제 및 통계에서 차감">×</button>
+                </div>
+            `;
+        }).join("") || `<div class="gcost-empty-msg">해당 조건의 호출 로그가 없습니다.</div>`;
+
+        const logMoreBtnHtml = hasMoreLogs ? `
+            <div class="gcost-log-more-wrap">
+                <button type="button" id="gcost_log_more_btn" class="gcost-btn gcost-btn-xs">더 보기 (${visibleLogs.length} / ${indexedLogs.length}건)</button>
+            </div>
+        ` : "";
+
+        segBodyHtml = `
+            <div class="gcost-seg-log-head">
+                <span class="gcost-seg-log-cnt">총 ${indexedLogs.length}건</span>
+                <div class="gcost-log-filters">
+                    <button type="button" class="gcost-filter-chip ${logFilter === "all" ? "active" : ""}" data-filter="all">전체</button>
+                    <button type="button" class="gcost-filter-chip ${logFilter === "main" ? "active" : ""}" data-filter="main">메인</button>
+                    <button type="button" class="gcost-filter-chip ${logFilter === "aux" ? "active" : ""}" data-filter="aux">확장·부가</button>
+                </div>
+            </div>
+            <div class="gcost-compare-list">${recentRows}</div>
+            ${logMoreBtnHtml}
+        `;
+    } else if (activeSeg === "model") {
+        const modelRows = Object.entries(monthByModel)
+            .sort((a, b) => b[1].krw - a[1].krw)
+            .map(([m, v]) => `
+                <div class="gcost-compare-row">
+                    <span class="gcost-model-name">${escapeHtml(m)} (${v.calls}회)</span>
                     <span class="gcost-model-usd">$${v.usd.toFixed(4)}</span>
                     <span class="gcost-model-krw">${Math.round(v.krw).toLocaleString()}원</span>
                 </div>
-                ${subQrRow}
-            `;
-        }).join("") || `<div class="gcost-empty-msg">아직 추적된 API 호출 기록이 없습니다.</div>`;
+            `).join("") || `<div class="gcost-empty-msg">모델별 집계 내역이 없습니다.</div>`;
+        segBodyHtml = `<div class="gcost-compare-list">${modelRows}</div>`;
+    } else if (activeSeg === "cat") {
+        const qrMainStats = monthByCaller["QR"] || null;
+        const catRows = Object.entries(monthByCat)
+            .sort((a, b) => b[1].krw - a[1].krw)
+            .map(([cat, v]) => {
+                const subQrRow = (cat === "main" && qrMainStats && qrMainStats.calls > 0) ? `
+                    <div class="gcost-compare-row gcost-compare-subrow">
+                        <span class="gcost-model-name">
+                            <span class="gcost-caller-tag">QR</span>
+                            <span>중 QR 생성 (${qrMainStats.calls}회)</span>
+                        </span>
+                        <span class="gcost-model-usd">$${qrMainStats.usd.toFixed(4)}</span>
+                        <span class="gcost-model-krw">${Math.round(qrMainStats.krw).toLocaleString()}원</span>
+                    </div>
+                ` : "";
+                return `
+                    <div class="gcost-compare-row">
+                        <span class="gcost-model-name">
+                            <span class="gcost-cat-badge cat-${escapeHtml(cat)}">${escapeHtml(CATEGORY_LABELS[cat] || cat)}</span>
+                            <span>${v.calls}회 호출</span>
+                        </span>
+                        <span class="gcost-model-usd">$${v.usd.toFixed(4)}</span>
+                        <span class="gcost-model-krw">${Math.round(v.krw).toLocaleString()}원</span>
+                    </div>
+                    ${subQrRow}
+                `;
+            }).join("") || `<div class="gcost-empty-msg">아직 추적된 API 호출 기록이 없습니다.</div>`;
 
-    const modelRows = Object.entries(monthByModel)
-        .sort((a, b) => b[1].krw - a[1].krw)
-        .map(([m, v]) => `
-            <div class="gcost-compare-row">
-                <span class="gcost-model-name">${escapeHtml(m)} (${v.calls}회)</span>
-                <span class="gcost-model-usd">$${v.usd.toFixed(4)}</span>
-                <span class="gcost-model-krw">${Math.round(v.krw).toLocaleString()}원</span>
-            </div>
-        `).join("") || `<div class="gcost-empty-msg">모델별 집계 내역이 없습니다.</div>`;
-
-    // 각 메인 로그와 직전 메인 로그의 경과 시간 맵 계산
-    const prevMainGapByIdx = new Map();
-    const mainIndices = [];
-    logs.forEach((l, i) => { if (l.category === "main") mainIndices.push(i); });
-    for (let k = 0; k < mainIndices.length - 1; k++) {
-        const curIdx = mainIndices[k];
-        const prevIdx = mainIndices[k + 1];
-        const curTs = getLogTimestamp(logs[curIdx]);
-        const prevTs = getLogTimestamp(logs[prevIdx]);
-        if (curTs && prevTs && curTs >= prevTs) {
-            prevMainGapByIdx.set(curIdx, curTs - prevTs);
-        }
-    }
-
-    const indexedLogs = logs
-        .map((l, origIdx) => ({ log: l, origIdx }))
-        .filter(({ log }) => {
-            if (logFilter === "main") return log.category === "main";
-            if (logFilter === "aux") return log.category !== "main";
-            return true;
-        });
-
-    const visibleLogs = indexedLogs.slice(0, logLimit);
-    const hasMoreLogs = indexedLogs.length > visibleLogs.length;
-
-    const recentRows = visibleLogs.map(({ log: l, origIdx }) => {
-        const showCaller = l.callerLabel && l.callerLabel !== "메인 채팅" && l.callerLabel !== CATEGORY_LABELS[l.category];
-        const callerTag = showCaller ? `<span class="gcost-caller-tag" title="${escapeHtml(l.callerLabel)}">${escapeHtml(l.callerLabel)}</span>` : "";
-        let flexTag = "";
-        let flexNote = "";
-        if (l.isFlex) {
-            const fLabel = l.flexStatus === "verified" ? "Flex ✓" : "Flex";
-            const fTitle = l.flexStatus === "verified"
-                ? "서버 응답으로 Flex(-50%) 적용 확인됨"
-                : (l.flexStatus === "manual" ? "비용 설정에서 Flex(-50%) 수동 적용" : "요청 파라미터(service_tier: flex) 기준 50% 할인 적용");
-            flexTag = `<span class="gcost-flex-tag ${l.flexStatus === "verified" ? "verified" : ""}" title="${escapeHtml(fTitle)}">${fLabel}</span>`;
-            flexNote = `티어: ${fTitle}`;
-        } else if (l.flexStatus === "rejected") {
-            flexTag = `<span class="gcost-flex-tag rejected" title="Flex를 요청했으나 서버가 정가(Standard)로 처리함">Flex 미적용</span>`;
-            flexNote = "티어: Flex 요청했으나 서버가 정가(Standard)로 처리됨";
-        }
-        const totalIn = l.totalInput || 0;
-        const cacheIn = l.cacheTokens || 0;
-        const cacheWriteIn = l.cacheWriteTokens || 0;
-        const normalIn = Math.max(0, totalIn - cacheIn - cacheWriteIn);
-        const outT = l.outTokens || 0;
-        const thinkT = l.thinkTokens || 0;
-        const hitPct = totalIn > 0 ? Math.round((cacheIn / totalIn) * 100) : 0;
-        const savedKrw = getLogSavedKrw(l, settings);
-        const gapMs = prevMainGapByIdx.get(origIdx);
-        const gapLine = gapMs !== undefined ? `직전 메인 호출 후 ${formatElapsedMs(gapMs)} 경과 · 캐시 ${hitPct}%` : `캐시 ${hitPct}%`;
-        const savedLine = savedKrw >= 1 ? ` (약 ${Math.round(savedKrw).toLocaleString()}원 절약)` : "";
-        const thinkCostLine = (l.thinkCostKrw && l.thinkCostKrw >= 1) ? ` · 추론비 약 ${Math.round(l.thinkCostKrw).toLocaleString()}원` : "";
-        const sourceTag = l.costSource === "copilot"
-            ? "Copilot 실측"
-            : (l.costSource === "openrouter"
-                ? "OpenRouter 실측"
-                : (l.isEstimated ? "로컬 추정" : "API 실측"));
-        const fallbackNote = l.costSource === "fallback" ? "단가 미등록 모델 → 기본 프리셋 단가 적용" : "";
-        const cacheWritePart = cacheWriteIn > 0 ? ` / 쓰기 ${cacheWriteIn.toLocaleString()}t` : "";
-        const logTip = [
-            `[${sourceTag}] ${l.modelLabel} (${l.date || ""} ${l.time || ""})`,
-            `입력 ${totalIn.toLocaleString()}t (캐시 ${cacheIn.toLocaleString()}t${cacheWritePart} / 일반 ${normalIn.toLocaleString()}t)`,
-            `출력 ${outT.toLocaleString()}t (생각 ${thinkT.toLocaleString()}t 포함${thinkCostLine})`,
-            `${gapLine}${savedLine}`,
-            flexNote,
-            fallbackNote,
-        ].filter(Boolean).join("\n");
-        return `
-            <div class="gcost-compare-row gcost-log-row" title="${escapeHtml(logTip)}">
-                <span class="gcost-model-name">
-                    <span class="gcost-cat-badge cat-${escapeHtml(l.category)}">${escapeHtml(CATEGORY_LABELS[l.category] || l.category)}</span>
-                    ${callerTag}
-                    ${flexTag}
-                    <span>${escapeHtml(l.modelLabel)}</span>
-                </span>
-                <span class="gcost-model-usd">${escapeHtml(l.time)} · ${fmtK(totalIn)}→${fmtK(outT + thinkT)}</span>
-                <span class="gcost-model-krw">${Math.round(l.costKrw).toLocaleString()}원</span>
-                <button type="button" class="gcost-log-del-btn" data-log-idx="${origIdx}" title="이 로그 삭제 및 통계에서 차감">×</button>
-            </div>
+        const callerEntries = Object.entries(monthByCaller)
+            .filter(([name]) => name !== "메인 채팅" && name !== "QR")
+            .sort((a, b) => b[1].krw - a[1].krw);
+        segBodyHtml = `
+            <div class="gcost-compare-list">${catRows}</div>
+            ${callerEntries.length > 0 ? `
+                <div class="gcost-seg-subhead">확장 · 외부 독립 호출</div>
+                <div class="gcost-compare-list">
+                    ${callerEntries.map(([name, v]) => `
+                        <div class="gcost-compare-row">
+                            <span class="gcost-model-name">
+                                <span class="gcost-cat-badge cat-${escapeHtml(v.category || "ext")}">${escapeHtml(CATEGORY_LABELS[v.category] || "확장")}</span>
+                                <span title="${escapeHtml(name)}">${escapeHtml(name)} (${v.calls}회)</span>
+                            </span>
+                            <span class="gcost-model-usd">$${v.usd.toFixed(4)}</span>
+                            <span class="gcost-model-krw">${Math.round(v.krw).toLocaleString()}원</span>
+                        </div>
+                    `).join("")}
+                </div>
+            ` : ""}
         `;
-    }).join("") || `<div class="gcost-empty-msg">해당 조건의 호출 로그가 없습니다.</div>`;
-
-    const logMoreBtnHtml = hasMoreLogs ? `
-        <div class="gcost-log-more-wrap">
-            <button type="button" id="gcost_log_more_btn" class="gcost-btn gcost-btn-xs">더 보기 (${visibleLogs.length} / ${indexedLogs.length}건)</button>
-        </div>
-    ` : "";
+    } else if (activeSeg === "daily") {
+        const dailyKeySet = new Set();
+        for (let i = 0; i < 7; i++) dailyKeySet.add(getDateKeyOffset(i));
+        Object.keys(stats).forEach(dk => {
+            if (dk.startsWith(monthPrefix)) dailyKeySet.add(dk);
+        });
+        const sortedDailyKeys = [...dailyKeySet].sort((a, b) => (a < b ? 1 : -1));
+        const todayDk = getTodayKey();
+        const yesterdayDk = getDateKeyOffset(1);
+        const dailyRows = sortedDailyKeys.map(dk => {
+            const d = stats[dk];
+            const krw = d?.krw || 0;
+            const calls = d?.turns || 0;
+            const dayTag = dk === todayDk ? "오늘" : (dk === yesterdayDk ? "어제" : dk.slice(5));
+            const mainK = d?.byCategory?.main?.krw || 0;
+            const auxK = Math.max(0, krw - mainK);
+            const dayTip = calls > 0
+                ? `${dk} · 총 ${calls}회 (메인 ${Math.round(mainK).toLocaleString()}원 / 부가 ${Math.round(auxK).toLocaleString()}원)`
+                : `${dk} · 기록 없음`;
+            return `
+                <div class="gcost-compare-row" title="${escapeHtml(dayTip)}">
+                    <span class="gcost-model-name">${dayTag} <span class="gcost-compare-note">(${dk})</span></span>
+                    <span class="gcost-model-usd">${calls}회</span>
+                    <span class="gcost-model-krw">${Math.round(krw).toLocaleString()}원</span>
+                </div>
+            `;
+        });
+        segBodyHtml = `<div class="gcost-compare-list gcost-seg-scroll">${dailyRows.join("")}</div>`;
+    } else {
+        const byChatMap = new Map();
+        for (const l of logs) {
+            if (!l || l.category !== "main" || !l.chatId) continue;
+            const prev = byChatMap.get(l.chatId) || { usd: 0, krw: 0, calls: 0 };
+            prev.usd += Number(l.costUsd) || 0;
+            prev.krw += Number(l.costKrw) || 0;
+            prev.calls += 1;
+            byChatMap.set(l.chatId, prev);
+        }
+        const topChats = [...byChatMap.entries()]
+            .sort((a, b) => b[1].krw - a[1].krw)
+            .slice(0, 5);
+        const chatRowsHtml = topChats.length > 0
+            ? topChats.map(([cid, v]) => `
+                <div class="gcost-compare-row" title="${escapeHtml(cid)} · ${v.calls}회">
+                    <span class="gcost-model-name">${escapeHtml(formatChatRoomLabel(cid))} <span class="gcost-compare-note">(${v.calls}회)</span></span>
+                    <span class="gcost-model-usd">$${v.usd.toFixed(4)}</span>
+                    <span class="gcost-model-krw">${Math.round(v.krw).toLocaleString()}원</span>
+                </div>
+            `).join("")
+            : `<div class="gcost-empty-msg">최근 100건 내 채팅방별 기록이 아직 없습니다.</div>`;
+        segBodyHtml = `<div class="gcost-compare-list">${chatRowsHtml}</div><div class="gcost-seg-foot-note">최근 호출 로그 100건 메인 채팅 기준 (상위 5개 방)</div>`;
+    }
 
     const prevMonthSub = prevMonthTotalKrw > 0
         ? ` · 지난달 ${Math.round(prevMonthTotalKrw).toLocaleString()}원`
         : "";
 
-    const walletCardHtml = buildWalletCardHtml(settings);
+    const walletCardHtml = buildWalletCardHtml(settings, { stats, logs });
+    const csvTooltip = getCsvExportRangeTooltip(stats, logs);
+
+    // 2열 컴팩트 인사이트 스트립 (캐시 적중률 + 추론 비용을 1줄로 통합 압축)
+    let cacheStripCard = "";
+    if (measuredMainLogs.length > 0) {
+        const sumIn = measuredMainLogs.reduce((acc, l) => acc + (l.totalInput || 0), 0);
+        const sumCache = measuredMainLogs.reduce((acc, l) => acc + (l.cacheTokens || 0), 0);
+        const sumSavedKrw = measuredMainLogs.reduce((acc, l) => acc + getLogSavedKrw(l, settings), 0);
+        const hitPct = sumIn > 0 ? Math.round((sumCache / sumIn) * 100) : 0;
+        const isWarn = hitPct < 50;
+        const subText = sumSavedKrw >= 1 ? `약 ${Math.round(sumSavedKrw).toLocaleString()}원 절약` : `최근 ${measuredMainLogs.length}회 평균`;
+        cacheStripCard = `
+            <div class="gcost-mini-insight ${isWarn ? "warn" : "ok"}" title="최근 실측 ${measuredMainLogs.length}회 기준${sumSavedKrw >= 1 ? ` · 약 ${Math.round(sumSavedKrw).toLocaleString()}원 절약` : ""}">
+                <div class="gcost-mini-insight-left">
+                    <span class="gcost-mini-insight-k">실측 캐시 적중률</span>
+                    <span class="gcost-mini-insight-s">${subText}</span>
+                </div>
+                <strong class="gcost-mini-insight-v">${hitPct}%</strong>
+            </div>
+        `;
+    } else if (belowThresholdMainCount > 0) {
+        cacheStripCard = `
+            <div class="gcost-mini-insight" title="최근 호출이 최소 캐싱 임계값(2,048~4,096t) 미만이에요">
+                <div class="gcost-mini-insight-left">
+                    <span class="gcost-mini-insight-k">실측 캐시 대기</span>
+                    <span class="gcost-mini-insight-s">임계값 미만 ${belowThresholdMainCount}건</span>
+                </div>
+                <strong class="gcost-mini-insight-v">-</strong>
+            </div>
+        `;
+    }
 
     const monthThinkPct = monthTotalKrw > 0 ? Math.min(100, Math.round((monthThinkKrw / monthTotalKrw) * 100)) : 0;
-    const monthThinkInsightHtml = monthThinkKrw >= 1 ? `
-        <div class="gcost-insight-bar">
-            <span class="gcost-insight-label">이번 달 추론(생각) 비용 <strong>약 ${Math.round(monthThinkKrw).toLocaleString()}원</strong></span>
-            <span class="gcost-insight-note">전체 지출의 ${monthThinkPct}% · ${fmtK(monthThinkTokens)}t</span>
+    const thinkStripCard = monthThinkKrw >= 1 ? `
+        <div class="gcost-mini-insight" title="이번 달 추론(생각) 비용 약 ${Math.round(monthThinkKrw).toLocaleString()}원 (${fmtK(monthThinkTokens)}t)">
+            <div class="gcost-mini-insight-left">
+                <span class="gcost-mini-insight-k">추론(생각) 비용</span>
+                <span class="gcost-mini-insight-s">약 ${Math.round(monthThinkKrw).toLocaleString()}원 · ${fmtK(monthThinkTokens)}t</span>
+            </div>
+            <strong class="gcost-mini-insight-v">${monthThinkPct}%</strong>
         </div>
     ` : "";
+
+    const stripCards = [cacheStripCard, thinkStripCard].filter(Boolean);
+    const compactInsightStripHtml = stripCards.length > 0
+        ? `<div class="gcost-mini-insight-grid ${stripCards.length === 1 ? "single" : ""}">${stripCards.join("")}</div>`
+        : "";
 
     return `
         ${walletCardHtml}
 
         <div class="gcost-live-top-bar">
             <span class="gcost-live-month-label">${monthPrefix.replace("-", "년 ")}월 요약</span>
-            <button type="button" id="gcost_open_monthly_report_btn" class="gcost-receipt-open-btn" title="이번 달 총 비용·일자별 내역·다음 달 예상 비용을 영수증으로 확인">
-                <i class="fa-solid fa-receipt"></i>
-                <span>월간 리포트</span>
-            </button>
+            <div class="gcost-live-top-actions">
+                <button type="button" id="gcost_live_csv_btn" class="gcost-receipt-open-btn" title="${escapeHtml(csvTooltip)}">
+                    <i class="fa-solid fa-file-csv"></i>
+                    <span>CSV</span>
+                </button>
+                <button type="button" id="gcost_open_monthly_report_btn" class="gcost-receipt-open-btn" title="이번 달 총 비용·일자별 내역·다음 달 예상 비용을 영수증으로 확인">
+                    <i class="fa-solid fa-receipt"></i>
+                    <span>월간 리포트</span>
+                </button>
+            </div>
         </div>
 
         <div class="gcost-summary-cards">
@@ -4053,33 +4388,18 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8) {
         </div>
 
         ${budgetHtml}
-        ${cacheInsightHtml}
-        ${monthThinkInsightHtml}
-        ${last7Html}
-        ${callerSectionHtml}
+        ${compactInsightStripHtml}
 
-        <div class="gcost-compare-header">
-            <span class="gcost-compare-title">용도별 사용량 (이번 달)</span>
-            <span class="gcost-compare-note">네트워크 자동 감지</span>
-        </div>
-        <div class="gcost-compare-list">${catRows}</div>
-
-        <div class="gcost-compare-header">
-            <span class="gcost-compare-title">모델별 사용량 (이번 달)</span>
-            <span class="gcost-compare-note">모델별 단가 자동 적용</span>
-        </div>
-        <div class="gcost-compare-list">${modelRows}</div>
-
-        <div class="gcost-compare-header gcost-log-header">
-            <span class="gcost-compare-title">최근 API 호출 로그 (${indexedLogs.length}건)</span>
-            <div class="gcost-log-filters">
-                <button type="button" class="gcost-filter-chip ${logFilter === "all" ? "active" : ""}" data-filter="all">전체</button>
-                <button type="button" class="gcost-filter-chip ${logFilter === "main" ? "active" : ""}" data-filter="main">메인</button>
-                <button type="button" class="gcost-filter-chip ${logFilter === "aux" ? "active" : ""}" data-filter="aux">확장·부가</button>
+        <div class="gcost-live-seg-wrap">
+            <div class="gcost-live-seg-bar" role="tablist" aria-label="지출 상세 분류">
+                <button type="button" class="gcost-live-seg-btn ${activeSeg === "logs" ? "active" : ""}" data-seg="logs">최근 로그</button>
+                <button type="button" class="gcost-live-seg-btn ${activeSeg === "model" ? "active" : ""}" data-seg="model">모델별</button>
+                <button type="button" class="gcost-live-seg-btn ${activeSeg === "cat" ? "active" : ""}" data-seg="cat">용도·확장</button>
+                <button type="button" class="gcost-live-seg-btn ${activeSeg === "daily" ? "active" : ""}" data-seg="daily">일자별</button>
+                <button type="button" class="gcost-live-seg-btn ${activeSeg === "chat" ? "active" : ""}" data-seg="chat">채팅방별</button>
             </div>
+            <div class="gcost-live-seg-body">${segBodyHtml}</div>
         </div>
-        <div class="gcost-compare-list">${recentRows}</div>
-        ${logMoreBtnHtml}
     `;
 }
 
@@ -4513,7 +4833,7 @@ function buildModalSettingsHtml(settings, basePromptInfo = null, cacheRateInfo =
         </div>
     ` : "";
 
-    const quickRates = [1350, 1400, 1450, 1500];
+    const quickRates = [1300, 1350, 1400, 1450, 1500];
     const rateChips = quickRates.map(r => {
         const active = Number(settings.exchangeRate) === r ? "active" : "";
         return `<button type="button" class="gcost-rate-chip ${active}" data-rate="${r}">${r.toLocaleString()}원</button>`;
@@ -5362,6 +5682,7 @@ function openExtensionSettingsModal(onChanged) {
                     </div>
 
                     <div class="gcost-extset-danger-row">
+                        <button type="button" id="gcost_ext_prune_old" class="gcost-btn gcost-btn-xs" title="90일 이전의 오래된 일별 통계만 안전하게 정리">90일 이전 정리</button>
                         <button type="button" id="gcost_ext_reset_today" class="gcost-btn gcost-btn-xs">오늘 지출 초기화</button>
                         <button type="button" id="gcost_ext_reset_all" class="gcost-btn gcost-btn-xs">전체 통계 초기화</button>
                     </div>
@@ -5467,6 +5788,21 @@ function openExtensionSettingsModal(onChanged) {
 
     extModal.find("#gcost_ext_open_diag_btn").on("click", () => {
         openDiagnosticModal();
+    });
+
+    extModal.find("#gcost_ext_prune_old").on("click", () => {
+        const stats = loadDailyStats();
+        const cutoff = getDateKeyOffset(90);
+        const oldKeys = Object.keys(stats).filter(dk => /^\d{4}-\d{2}-\d{2}$/.test(dk) && dk < cutoff);
+        if (oldKeys.length === 0) {
+            if (window.toastr) toastr.info("90일 이전의 오래된 일별 통계가 없어요.");
+            return;
+        }
+        if (!confirm(`${cutoff} 이전의 오래된 일별 통계 ${oldKeys.length}일 치를 정리할까요?\n(최근 90일 통계와 크레딧 지갑은 유지됩니다.)`)) return;
+        oldKeys.forEach(k => delete stats[k]);
+        saveDailyStats(stats);
+        if (typeof onChanged === "function") onChanged();
+        if (window.toastr) toastr.success(`90일 이전 일별 통계 ${oldKeys.length}일 치를 정리했습니다.`);
     });
 
     extModal.find("#gcost_ext_reset_today").on("click", () => {
@@ -5817,8 +6153,9 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
 
     let modalLogFilter = "all";
     let modalLogLimit = 8;
+    let modalLiveSeg = "logs";
 
-    const liveTabHtml = buildLiveStatsHtml(modalLogFilter, modalLogLimit);
+    const liveTabHtml = buildLiveStatsHtml(modalLogFilter, modalLogLimit, modalLiveSeg);
     const cacheTabHtml = buildCacheAnalysisHtml();
     const settingsTabHtml = buildModalSettingsHtml(settings, basePromptInfo, cacheRateInfo);
     const isChatTab = defaultTab === "chat";
@@ -5895,7 +6232,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
     applyThemeClass(settings);
 
     const refreshLiveAndCachePanels = () => {
-        modalHtml.find(".gcost-live-inner").html(buildLiveStatsHtml(modalLogFilter, modalLogLimit));
+        modalHtml.find(".gcost-live-inner").html(buildLiveStatsHtml(modalLogFilter, modalLogLimit, modalLiveSeg));
         modalHtml.find(".gcost-cache-inner").html(buildCacheAnalysisHtml());
         syncDarkThemeInputs(modalHtml[0], resolveEffectiveDarkTheme(getSettings()));
     };
@@ -5934,10 +6271,10 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         const resolved = resolveTargetWalletWithReason(wData);
         if (nextId && resolved.wallet && resolved.wallet.id !== nextId && (resolved.matchedBy === "keyLabel" || resolved.matchedBy === "profile")) {
             if (window.toastr) {
-                toastr.info(`현재 활성 키/프로필(${resolved.matchedName})이 [${resolved.wallet.name}]에 자동 매칭되어 있어요.`);
+                toastr.info(`현재 활성 키/프로필(${escapeHtml(resolved.matchedName)})이 [${escapeHtml(resolved.wallet.name)}]에 자동 매칭되어 있어요.`);
             }
         }
-            modalHtml.find(".gcost-live-inner").html(buildLiveStatsHtml(modalLogFilter, modalLogLimit));
+        modalHtml.find(".gcost-live-inner").html(buildLiveStatsHtml(modalLogFilter, modalLogLimit, modalLiveSeg));
         syncDarkThemeInputs(modalHtml[0], resolveEffectiveDarkTheme(getSettings()));
     });
 
@@ -5976,7 +6313,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         notifiedWalletFlags.delete(`w20:${target.id}`);
         saveWallets(wData);
             const activeTab = modalHtml.find(".gcost-tab-btn.active").data("tab") || "live";
-        if (window.toastr) toastr.success(`[${target.name}] ${formatWalletAmount(add, target.currency)} 충전 완료`);
+        if (window.toastr) toastr.success(`[${escapeHtml(target.name)}] ${formatWalletAmount(add, target.currency)} 충전 완료`);
         openCostModal(upToIndex, activeTab, { silent: true });
     });
 
@@ -6000,7 +6337,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         if (nextBal > 0) notifiedWalletFlags.delete(`w0:${target.id}`);
         saveWallets(wData);
             const activeTab = modalHtml.find(".gcost-tab-btn.active").data("tab") || "live";
-        if (window.toastr) toastr.success(`[${target.name}] 잔액을 ${formatWalletAmount(nextBal, target.currency)}으로 보정했습니다.`);
+        if (window.toastr) toastr.success(`[${escapeHtml(target.name)}] 잔액을 ${formatWalletAmount(nextBal, target.currency)}으로 보정했습니다.`);
         openCostModal(upToIndex, activeTab, { silent: true });
     });
 
@@ -6093,7 +6430,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         target.platformType = nextPlatformType;
         target.updatedAt = Date.now();
         saveWallets(wData);
-            if (window.toastr) toastr.success(`[${target.name}] 지갑 정보를 저장했습니다.`);
+            if (window.toastr) toastr.success(`[${escapeHtml(target.name)}] 지갑 정보를 저장했습니다.`);
         openCostModal(upToIndex, "settings", { silent: true });
     });
 
@@ -6137,7 +6474,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         wData.activeId = newId;
         wData.paused = false;
         saveWallets(wData);
-            if (window.toastr) toastr.success(`"${name}" 크레딧 지갑을 추가하고 활성화했습니다.`);
+            if (window.toastr) toastr.success(`"${escapeHtml(name)}" 크레딧 지갑을 추가하고 활성화했습니다.`);
         openCostModal(upToIndex, "settings", { silent: true });
     });
 
@@ -6152,7 +6489,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
             wData.activeId = wData.items[0]?.id || "";
         }
         saveWallets(wData);
-            if (window.toastr) toastr.info(`"${target.name}" 지갑을 삭제했습니다.`);
+            if (window.toastr) toastr.info(`"${escapeHtml(target.name)}" 지갑을 삭제했습니다.`);
         openCostModal(upToIndex, "settings", { silent: true });
     });
 
@@ -6237,16 +6574,24 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         openCacheGuideModal();
     });
 
+    modalHtml.on("click", ".gcost-live-seg-btn", function () {
+        modalLiveSeg = String($(this).data("seg") || "logs");
+        modalHtml.find(".gcost-live-inner").html(buildLiveStatsHtml(modalLogFilter, modalLogLimit, modalLiveSeg));
+        syncDarkThemeInputs(modalHtml[0], resolveEffectiveDarkTheme(getSettings()));
+    });
+
+    modalHtml.on("click", "#gcost_live_csv_btn", () => exportLogsCsv());
+
     modalHtml.on("click", ".gcost-filter-chip[data-filter]", function () {
         modalLogFilter = String($(this).data("filter") || "all");
         modalLogLimit = 8;
-        modalHtml.find(".gcost-live-inner").html(buildLiveStatsHtml(modalLogFilter, modalLogLimit));
+        modalHtml.find(".gcost-live-inner").html(buildLiveStatsHtml(modalLogFilter, modalLogLimit, modalLiveSeg));
         syncDarkThemeInputs(modalHtml[0], resolveEffectiveDarkTheme(getSettings()));
     });
 
     modalHtml.on("click", "#gcost_log_more_btn", () => {
         modalLogLimit += 15;
-        modalHtml.find(".gcost-live-inner").html(buildLiveStatsHtml(modalLogFilter, modalLogLimit));
+        modalHtml.find(".gcost-live-inner").html(buildLiveStatsHtml(modalLogFilter, modalLogLimit, modalLiveSeg));
         syncDarkThemeInputs(modalHtml[0], resolveEffectiveDarkTheme(getSettings()));
     });
 
@@ -6307,10 +6652,34 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
 
     // 탭 2 최근 로그 행 터치/클릭 시 상세 토큰 내역 표시 (모바일 호버 불가 대응)
     modalHtml.on("click", ".gcost-log-row", function (e) {
-        if ($(e.target).closest(".gcost-log-del-btn").length) return;
+        if ($(e.target).closest(".gcost-log-del-btn, .gcost-log-reg-btn").length) return;
         const tip = $(this).attr("title");
         if (tip && window.toastr) {
             toastr.info(tip.replace(/\n/g, " · "), "호출 상세", { timeOut: 4000 });
+        }
+    });
+
+    // 미인식 모델 원클릭 커스텀 단가 등록 (비용 설정 탭으로 이동해 이름·키워드 자동 채움)
+    modalHtml.on("click", ".gcost-log-reg-btn", function (e) {
+        e.stopPropagation();
+        const modelName = String($(this).data("model-name") || "").trim();
+        if (!modelName) return;
+        modalHtml.find(".gcost-tab-btn").removeClass("active");
+        modalHtml.find('.gcost-tab-btn[data-tab="settings"]').addClass("active");
+        modalHtml.find(".gcost-tab-panel").removeClass("active");
+        modalHtml.find('.gcost-tab-panel[data-panel="settings"]').addClass("active");
+        modalHtml.find("#gcost_apply_badges_btn").addClass("gcost-hidden");
+
+        modalHtml.find("#gcost_modal_preset").val("custom").trigger("change");
+        modalHtml.find("#gcost_modal_custom_name").val(modelName.slice(0, 30));
+        modalHtml.find("#gcost_modal_custom_keywords").val(modelName.slice(0, 100));
+        const boxEl = modalHtml.find("#gcost_modal_custom_box")[0];
+        if (boxEl && typeof boxEl.scrollIntoView === "function") {
+            boxEl.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+        modalHtml.find("#gcost_modal_in_base").trigger("focus").trigger("select");
+        if (window.toastr) {
+            toastr.info(`"${escapeHtml(modelName)}" 단가를 입력한 뒤 [+ 프리셋 추가]를 눌러주세요.`);
         }
     });
 
@@ -6994,6 +7363,10 @@ jQuery(async () => {
                 lastMainGenType = pendingGenerationType;
                 lastMainGenStartedAt = Date.now();
                 lastQuietGenStartedAt = 0;
+                if (pendingGenerationType === "regenerate" || pendingGenerationType === "swipe" || pendingGenerationType === "continue") {
+                    lastQrTriggerAt = 0;
+                    lastPromptTriggeredByQr = false;
+                }
             });
         }
         // 일반 Send와 Quick Reply(QR) 생성을 구분하기 위한 경량 클릭/키 입력 감시
@@ -7076,7 +7449,9 @@ jQuery(async () => {
                 if ($(".gcost-modal-overlay").length) {
                     const $live = $(".gcost-live-inner");
                     if ($live.length) {
-                        $live.html(buildLiveStatsHtml("all", 8));
+                        const curSeg = String($live.find(".gcost-live-seg-btn.active").data("seg") || "logs");
+                        const curFilter = String($live.find(".gcost-log-filters .gcost-filter-chip.active").data("filter") || "all");
+                        $live.html(buildLiveStatsHtml(curFilter, 8, curSeg));
                         syncDarkThemeInputs($live[0], resolveEffectiveDarkTheme(getSettings()));
                     }
                     const $cache = $(".gcost-cache-inner");
