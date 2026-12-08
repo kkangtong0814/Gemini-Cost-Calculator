@@ -1104,7 +1104,7 @@
         <div class="side-title">Gemini Cost Calculator</div>
         <div class="side-meta mono">
           <span class="side-dot"></span>
-          <span>SillyTavern Extension · v3.4.0</span>
+          <span>SillyTavern Extension · v3.4.1</span>
         </div>
       </div>
 
@@ -1746,24 +1746,35 @@
 
         <div class="log-card" style="border-color:var(--ink);border-left:4px solid var(--ink);background:#f8fafc;margin-bottom:14px;">
           <div class="log-head">
-            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · 이번 업데이트(v3.4.0)에서 달라지는 핵심 포인트</strong></div>
+            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · 최근 업데이트(v3.4.1) 핵심 포인트</strong></div>
           </div>
           <p style="font-size:13.5px;color:var(--ink-2);margin:6px 0 10px;">
-            복잡했던 <strong>전체 내역</strong> 화면을 한 번에 보기 쉽게 정돈하고, 지갑 잔액 관리와 엑셀 정리, 타 확장 호환성까지 대폭 다듬었습니다.
+            <strong>전체 내역</strong> 5종 통합 탭·지갑 소진일·CSV 내보내기 개편에 이어, 캐시 타임라인 날짜 표시와 다중 API 키 실시간 매칭 등 실사용 안정화까지 모두 반영했습니다.
           </p>
           <ul>
-            <li><strong>전체 내역 5종 통합 탭 &amp; 한눈에 보는 요약:</strong> 길게 늘어져 있던 내역들을 <code>최근 로그 | 모델별 | 용도·확장 | 일자별 | 채팅방별</code> 5개 탭으로 묶어 스크롤 없이 깔끔하게 전환합니다.</li>
-            <li><strong>지갑 예상 소진일(약 N일 남음) &amp; 통합 CSV:</strong> 최근 7일 활동일 평균을 기준으로 남은 크레딧 소진일을 알려주고, <code>CSV</code> 버튼(호버 시 기간 안내)으로 전체 일별 요약과 최근 로그를 엑셀 파일로 바로 내려받을 수 있습니다.</li>
-            <li><strong>미인식 모델 원클릭 <code>+단가</code> &amp; 90일 이전 정리:</strong> 단가표에 없는 신규·중계 모델도 버튼 한 번으로 커스텀 단가에 바로 등록할 수 있고, 오래된 일별 통계만 골라 비우는 정리 기능도 추가했습니다.</li>
-            <li><strong>자동 번역·확장 배지 덮어쓰기 차단 &amp; 안정화:</strong> 번역 확장을 함께 쓸 때 메인 말풍선 배지나 연결 모델이 바뀌던 버그를 해결하고, 채팅방 전환 가드 · 백업 형식 검증까지 함께 반영했습니다.</li>
+            <li><strong>전체 내역 5종 통합 탭 &amp; 캐시 타임라인 날짜:</strong> 길게 늘어져 있던 내역들을 <code>최근 로그 | 모델별 | 용도·확장 | 일자별 | 채팅방별</code> 5개 탭으로 묶고, <code>캐싱 분석</code> 타임라인에 <code>MM/DD HH:mm</code> 날짜 표시와 모델별 캐시 분리 집계를 적용했습니다.</li>
+            <li><strong>지갑 예상 소진일 · ST 키 실시간 매칭 · 통합 CSV:</strong> 최근 7일 활동일 평균 기준 남은 소진일과 쉼표 입력 지원, 실행 중 API 키 전환 즉시 반영, <code>D-Day</code> 정확도 보정 및 <code>CSV</code> 내보내기를 지원합니다.</li>
+            <li><strong>미인식 모델 원클릭 <code>+단가</code> &amp; <code>3.8 Flash</code> 정가 자동 전환:</strong> 단가표에 없는 신규·중계 모델도 버튼 한 번으로 커스텀 단가에 등록할 수 있고, <code>Gemini 3.8 Flash</code> 2027-01-01 정가 전환과 90일 이전 정리 기능도 함께 제공합니다.</li>
+            <li><strong>번역 확장 배지 보호 &amp; QA 엣지 케이스 안정화:</strong> 자동 번역·요약 확장의 메인 배지 덮어쓰기 차단, 로그 고유 ID 기반 안전 삭제, 알림 이중 이스케이프 방지, 진단 모달 간섭 차단까지 해결했습니다.</li>
           </ul>
         </div>
 
         <div class="log-timeline">
           <div class="log-card latest">
             <div class="log-head">
-              <div><span class="tag tag-dark mono">v3.4.0</span><strong>지갑 예상 소진일 · 채팅방별 요약 · 원클릭 +단가 · CSV 내보내기 · 90일 정리 · QA 안정화</strong></div>
+              <div><span class="tag tag-dark mono">v3.4.1</span><strong>캐시 타임라인 날짜 표시 · 모델별 캐시 분리 · ST 키 동적 매칭 · QA 안정화 패치</strong></div>
               <span class="tag mono" style="margin:0;">최신</span>
+            </div>
+            <ul>
+              <li><strong>캐싱 분석 &amp; 프롬프트 정확도 개선:</strong> 최근 실측 턴별 캐시 타임라인에 <code>MM/DD HH:mm</code> 날짜를 함께 표시하고, 모델별 캐시 적중률 분리 집계와 프롬프트 내용 해시·채팅방 전환 가드를 보강했습니다.</li>
+              <li><strong>지갑 · API 키 · 단가 안정화:</strong> SillyTavern 다중 API 키 변경 시 지갑 자동 매칭이 즉시 반영되도록 동적 참조로 개선하고, <code>Gemini 3.8 Flash</code> 2027-01-01 정가 자동 전환, 만료일 <code>D-Day</code> 정확도 보정, 충전·보정 쉼표 입력 지원을 적용했습니다.</li>
+              <li><strong>로그·알림·모달 엣지 케이스 수정:</strong> 최근 로그 고유 ID 기반 삭제·환불, <code>toastr</code> 이중 이스케이프 방지, 진단 모달 열 때 확장 설정 창 보호, 5종 세그먼트 좁은 화면 말줄임을 반영했습니다.</li>
+            </ul>
+          </div>
+
+          <div class="log-card">
+            <div class="log-head">
+              <div><span class="tag tag-dark mono">v3.4.0</span><strong>지갑 예상 소진일 · 채팅방별 요약 · 원클릭 +단가 · CSV 내보내기 · 90일 정리 · QA 안정화</strong></div>
             </div>
             <ul>
               <li><strong>지갑 예상 소진일 &amp; 채팅방별 비용 요약:</strong> 크레딧 지갑에 최근 7일 활동일 평균 기준 <strong>예상 소진일(약 N일 남음)</strong>을 함께 표시하고, <code>[전체 내역]</code> 탭에 최근 100건 기준 <strong>채팅방별 지출 요약</strong>을 추가했습니다.</li>

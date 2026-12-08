@@ -3,7 +3,7 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.4.0";
+const EXT_VERSION = "3.4.1";
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
 const STATS_STORAGE_KEY = "gemini_cost_daily_stats_v2";
 const RECENT_LOGS_KEY = "gemini_cost_recent_logs_v2";
@@ -284,13 +284,17 @@ let modalOpenSeq = 0;
 const notifiedBudgetFlags = new Set();
 const notifiedWalletFlags = new Set();
 const tokenCountCache = new Map();
-let cachedSecretState = null;
+let cachedSecretsModule = null;
 let cachedOpenAiModule = null;
+
+function getSecretState() {
+    return cachedSecretsModule?.secret_state ?? null;
+}
 
 // SillyTavern 다중 API 키 관리(secret_state)에서 키 원문은 절대 읽지 않고 '키 이름(label)'만 안전하게 참조
 import("../../../secrets.js")
     .then(mod => {
-        if (mod && mod.secret_state) cachedSecretState = mod.secret_state;
+        if (mod) cachedSecretsModule = mod;
     })
     .catch(() => { /* 구버전 ST 호환: 미지원 시 무시 */ });
 
@@ -333,6 +337,16 @@ function getTodayKey() {
     const mm = String(now.getMonth() + 1).padStart(2, "0");
     const dd = String(now.getDate()).padStart(2, "0");
     return `${yyyy}-${mm}-${dd}`;
+}
+
+function deleteRecentLogById(id, fallbackIdx = -1) {
+    const logs = loadRecentLogs();
+    let idx = id ? logs.findIndex(l => l && l.id === id) : -1;
+    if (idx < 0 && !id && fallbackIdx >= 0 && fallbackIdx < logs.length) {
+        idx = fallbackIdx;
+    }
+    if (idx < 0 || idx >= logs.length) return false;
+    return deleteRecentLogByIndex(idx, logs);
 }
 
 function getTimeStr() {
@@ -465,11 +479,15 @@ function getCurrentPromptFingerprint() {
     try {
         const ctx = window.SillyTavern?.getContext?.() || {};
         const presetName = String(ctx.chatCompletionSettings?.preset_settings_openai || "");
+        const oaiPrompts = Array.isArray(ctx.chatCompletionSettings?.prompts)
+            ? ctx.chatCompletionSettings.prompts.map(p => (p && p.content ? `${p.identifier || ""}:${p.content.length}` : "")).filter(Boolean).join("|")
+            : "";
+        const presetHash = oaiPrompts ? hashShortText(oaiPrompts) : "";
         const charId = String(ctx.characterId ?? "");
         const charObj = (ctx.characterId !== undefined && ctx.characters) ? ctx.characters[ctx.characterId] : null;
-        const charLen = charObj
-            ? (String(charObj.description || "").length + String(charObj.personality || "").length + String(charObj.scenario || "").length)
-            : 0;
+        const charHash = charObj
+            ? hashShortText(`${charObj.description || ""}|${charObj.personality || ""}|${charObj.scenario || ""}`)
+            : "0";
         const worlds = [];
         const charWorld = charObj?.data?.extensions?.world;
         if (typeof charWorld === "string" && charWorld.trim()) worlds.push(charWorld.trim());
@@ -481,7 +499,7 @@ function getCurrentPromptFingerprint() {
         }
         const worldKey = [...new Set(worlds)].sort().join(",");
         const persona = String(ctx.powerUserSettings?.persona_description || $("#persona_description").val() || "").trim();
-        return `${presetName}|${charId}:${charLen}|${worldKey}|${persona.length}:${persona.slice(0, 24)}`;
+        return `${presetName}:${presetHash}|${charId}:${charHash}|${worldKey}|${hashShortText(persona)}`;
     } catch {
         return "";
     }
@@ -576,6 +594,7 @@ async function onPromptReadyLast(eventData) {
         }
         const curChatId = getCurrentChatId();
         if (!curChatId) return;
+        const startSeq = chatGenerationSeq;
 
         // 태그가 제대로 붙었는지 검증 (확장이 d.chat 객체들을 통째로 새로 교체해 태그가 유실된 경우 스냅샷 덮어쓰기 방지)
         let taggedChatCount = 0;
@@ -601,6 +620,7 @@ async function onPromptReadyLast(eventData) {
             if (!text) continue;
             groups[grp] += await getCachedTokenCount(text);
         }
+        if (startSeq !== chatGenerationSeq) return;
         saveSysPromptBreakdownSnapshot(curChatId, groups);
     } catch { /* ignore */ }
 }
@@ -652,7 +672,7 @@ function getActiveConnectionProfileName() {
 function getActiveSecretLabels(preferredSource = "", strictSource = false) {
     const labels = [];
     try {
-        const state = cachedSecretState;
+        const state = getSecretState();
         if (!state || typeof state !== "object") return labels;
 
         const ctx = window.SillyTavern?.getContext?.() || {};
@@ -699,7 +719,8 @@ function inferWalletSourceBucket(wallet) {
     if (!wallet) return "";
     try {
         const names = parseWalletMatchNames(wallet.profileName).map(n => n.toLowerCase());
-        if (names.length > 0 && cachedSecretState && typeof cachedSecretState === "object") {
+        const secretState = getSecretState();
+        if (names.length > 0 && secretState && typeof secretState === "object") {
             const keyToSource = {
                 api_key_vertexai: "vertexai",
                 api_key_makersuite: "makersuite",
@@ -712,7 +733,7 @@ function inferWalletSourceBucket(wallet) {
                 api_key_custom: "custom",
             };
             for (const [sKey, src] of Object.entries(keyToSource)) {
-                const arr = cachedSecretState[sKey];
+                const arr = secretState[sKey];
                 if (!Array.isArray(arr)) continue;
                 if (arr.some(e => e && typeof e.label === "string" && names.includes(e.label.trim().toLowerCase()))) {
                     return src;
@@ -838,9 +859,12 @@ function formatWalletAmount(amount, currency) {
 
 function getWalletDdayLabel(expiresAt) {
     if (!expiresAt) return "";
-    const target = Date.parse(`${expiresAt}T23:59:59`);
-    if (!Number.isFinite(target)) return "";
-    const diffDays = Math.ceil((target - Date.now()) / (24 * 60 * 60 * 1000));
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(expiresAt).trim());
+    if (!m) return "";
+    const exp = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime();
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const diffDays = Math.round((exp - today) / (24 * 60 * 60 * 1000));
     if (diffDays < 0) return "만료됨";
     if (diffDays === 0) return "D-Day";
     return `D-${diffDays}`;
@@ -857,13 +881,13 @@ function checkWalletAlert(wallet) {
         if (!notifiedWalletFlags.has(flag0)) {
             notifiedWalletFlags.add(flag0);
             notifiedWalletFlags.add(`w20:${wallet.id}`);
-            toastr.error(`잔액 ${balStr}`, `[${escapeHtml(wallet.name)}] 크레딧 소진`);
+            toastr.error(`잔액 ${balStr}`, `[${toastText(wallet.name)}] 크레딧 소진`);
         }
     } else if (init > 0 && (bal / init) <= 0.2) {
         const flag20 = `w20:${wallet.id}`;
         if (!notifiedWalletFlags.has(flag20)) {
             notifiedWalletFlags.add(flag20);
-            toastr.warning(`남은 잔액 ${balStr} (${Math.round((bal / init) * 100)}%)`, `[${escapeHtml(wallet.name)}] 크레딧 부족`);
+            toastr.warning(`남은 잔액 ${balStr} (${Math.round((bal / init) * 100)}%)`, `[${toastText(wallet.name)}] 크레딧 부족`);
         }
     }
 }
@@ -878,7 +902,8 @@ function resolveWalletProviderLabel(wallet) {
     }
     try {
         const names = parseWalletMatchNames(wallet.profileName).map(n => n.toLowerCase());
-        if (names.length > 0 && cachedSecretState && typeof cachedSecretState === "object") {
+        const secretState = getSecretState();
+        if (names.length > 0 && secretState && typeof secretState === "object") {
             const bucketLabels = {
                 api_key_vertexai: "Vertex AI",
                 api_key_makersuite: "AI Studio",
@@ -890,7 +915,7 @@ function resolveWalletProviderLabel(wallet) {
                 api_key_xai: "xAI",
             };
             for (const [sKey, provLabel] of Object.entries(bucketLabels)) {
-                const arr = cachedSecretState[sKey];
+                const arr = secretState[sKey];
                 if (!Array.isArray(arr)) continue;
                 if (arr.some(e => e && typeof e.label === "string" && names.includes(e.label.trim().toLowerCase()))) {
                     return provLabel;
@@ -1036,6 +1061,8 @@ async function copyTextToClipboard(text) {
 
 // Google Cloud Billing 기준 PST 2026-12-01 00:00 (= KST 2026-12-01 17:00) 정각 프로모션 종료
 const CARBON_PROMO_END_TS = Date.parse("2026-12-01T00:00:00-08:00");
+// Gemini 3.8 Flash 인트로 단가($0.75/$0.075/$3.75) 종료 후 정가($1.50/$0.15/$7.50) 자동 전환 (UTC 2027-01-01 00:00)
+const FLASH_38_INTRO_END_TS = Date.parse("2027-01-01T00:00:00Z");
 
 function getEffectivePresetPricing(key, basePricing) {
     if (key === "gemini-4-carbon-std" && Date.now() < CARBON_PROMO_END_TS) {
@@ -1044,6 +1071,14 @@ function getEffectivePresetPricing(key, basePricing) {
             shortLabel: "Carbon (프로모션)",
             inBase: 2.00, cacheBase: 0.10, outBase: 10.00,
             inHigh: 2.00, cacheHigh: 0.10, outHigh: 10.00,
+        };
+    }
+    if (key === "gemini-3.8-flash" && Date.now() >= FLASH_38_INTRO_END_TS) {
+        return {
+            ...basePricing,
+            label: "Gemini 3.8 Flash",
+            inBase: 1.50, cacheBase: 0.15, outBase: 7.50,
+            inHigh: 1.50, cacheHigh: 0.15, outHigh: 7.50,
         };
     }
     return basePricing;
@@ -1523,7 +1558,7 @@ function resolveModelPricing(modelName, settings, connInfo = null) {
         }
 
         // 2순위: 내장 Gemini 7종 (타사 브랜드명 포함 시 Gemini 3.1/3.5/3.8/Neon 오매칭 방지)
-        const isOtherVendorBrand = lower.includes("claude") || lower.includes("gpt") || lower.includes("deepseek") || lower.includes("glm") || lower.includes("mimo") || lower.includes("gemma") || lower.includes("qwen") || lower.includes("llama") || lower.includes("mistral") || lower.includes("grok") || lower.includes("kimi") || lower.includes("minimax") || lower.includes("command") || lower.includes("sonar");
+        const isOtherVendorBrand = lower.includes("claude") || lower.includes("gpt") || lower.includes("deepseek") || lower.includes("glm") || lower.includes("mimo") || lower.includes("gemma") || lower.includes("qwen") || lower.includes("llama") || lower.includes("mistral") || lower.includes("grok") || lower.includes("kimi") || lower.includes("minimax") || lower.includes("command") || lower.includes("sonar") || lower.includes("phi") || lower.includes("nemotron") || lower.includes("olmo") || lower.includes("hermes") || /\byi\b|[-_]yi[-_.]/.test(lower);
         if (lower.includes("carbon") || lower.includes("argon")) {
             const key = "gemini-4-carbon-std";
             const eff = getEffectivePresetPricing(key, PRESETS[key]);
@@ -1535,13 +1570,14 @@ function resolveModelPricing(modelName, settings, connInfo = null) {
         if (!isOtherVendorBrand && lower.includes("neon")) {
             return { key: "gemini-4-neon", shortLabel: PRESETS["gemini-4-neon"].shortLabel, pricing: PRESETS["gemini-4-neon"], matched: true, isGemini: true };
         }
-        if (!isOtherVendorBrand && (lower.includes("3.8") || lower.includes("3-8"))) {
-            return { key: "gemini-3.8-flash", shortLabel: PRESETS["gemini-3.8-flash"].shortLabel, pricing: PRESETS["gemini-3.8-flash"], matched: true, isGemini: true };
+        if (!isOtherVendorBrand && /(^|[^0-9])3[.-]8([^0-9]|$)/.test(lower)) {
+            const eff = getEffectivePresetPricing("gemini-3.8-flash", PRESETS["gemini-3.8-flash"]);
+            return { key: "gemini-3.8-flash", shortLabel: eff.shortLabel, pricing: eff, matched: true, isGemini: true };
         }
-        if (!isOtherVendorBrand && (lower.includes("3.1-flash-lite") || lower.includes("3.1_flash_lite") || lower.includes("3-1-flash-lite") || ((lower.includes("3.1") || lower.includes("3-1")) && lower.includes("lite")))) {
+        if (!isOtherVendorBrand && (lower.includes("3.1-flash-lite") || lower.includes("3.1_flash_lite") || lower.includes("3-1-flash-lite") || (/(^|[^0-9])3[.-]1([^0-9]|$)/.test(lower) && lower.includes("lite")))) {
             return { key: "gemini-3.1-flash-lite", shortLabel: PRESETS["gemini-3.1-flash-lite"].shortLabel, pricing: PRESETS["gemini-3.1-flash-lite"], matched: true, isGemini: true };
         }
-        if (!isOtherVendorBrand && ((lower.includes("3.5") || lower.includes("3-5")) && (lower.includes("flash-lite") || lower.includes("flash_lite") || lower.includes("lite")))) {
+        if (!isOtherVendorBrand && (/(^|[^0-9])3[.-]5([^0-9]|$)/.test(lower) && (lower.includes("flash-lite") || lower.includes("flash_lite") || lower.includes("lite")))) {
             return { key: "gemini-3.5-flash-lite", shortLabel: PRESETS["gemini-3.5-flash-lite"].shortLabel, pricing: PRESETS["gemini-3.5-flash-lite"], matched: true, isGemini: true };
         }
         if (!isOtherVendorBrand && (lower.includes("3.1-pro") || lower.includes("3.1_pro"))) {
@@ -1801,8 +1837,8 @@ function checkBudgetAlerts(stats, today) {
 /**
  * 최근 로그 개별 삭제 + 해당 날짜 일별 통계에서 정확히 차감
  */
-function deleteRecentLogByIndex(idx) {
-    const logs = loadRecentLogs();
+function deleteRecentLogByIndex(idx, preloadedLogs = null) {
+    const logs = Array.isArray(preloadedLogs) ? preloadedLogs : loadRecentLogs();
     if (idx < 0 || idx >= logs.length) return false;
     const [removed] = logs.splice(idx, 1);
     saveRecentLogs(logs);
@@ -2210,7 +2246,7 @@ function triggerImportCostData(onImported) {
             if (typeof onImported === "function") onImported();
         } catch (err) {
             recordErrorLog("GCOST-IMPORT", "백업 JSON 복원", err);
-            if (window.toastr) toastr.error(`복원 실패: ${escapeHtml(err?.message || "파일을 읽을 수 없습니다.")}`);
+            if (window.toastr) toastr.error(`복원 실패: ${toastText(err?.message || "파일을 읽을 수 없습니다.")}`);
         }
     };
     input.click();
@@ -3409,35 +3445,29 @@ async function measureContextPromptBreakdown() {
     ]);
 
     // 5. 시스템 프롬프트 프리셋 토큰 산출 (전송 전 폴백용)
-    let presetTokens = 0;
-    let usedLiveSystemSnapshot = false;
-
-    // 2순위(전송 전 폴백): oai.prompts에서 현재 활성 order 기준으로 측정
-    if (!usedLiveSystemSnapshot) {
-        let presetText = "";
-        const oai = ctx.chatCompletionSettings;
-        if (oai && Array.isArray(oai.prompts)) {
-            const enabledIds = new Set();
-            if (Array.isArray(oai.prompt_order)) {
-                const orderEntry =
-                    oai.prompt_order.find(o => o.character_id === 100001)
-                    || oai.prompt_order.find(o => o.character_id === 100000)
-                    || oai.prompt_order[oai.prompt_order.length - 1];
-                if (Array.isArray(orderEntry?.order)) {
-                    orderEntry.order.forEach(item => {
-                        if (item?.enabled && item?.identifier) enabledIds.add(item.identifier);
-                    });
-                }
+    let presetText = "";
+    const oai = ctx.chatCompletionSettings;
+    if (oai && Array.isArray(oai.prompts)) {
+        const enabledIds = new Set();
+        if (Array.isArray(oai.prompt_order)) {
+            const orderEntry =
+                oai.prompt_order.find(o => o.character_id === 100001)
+                || oai.prompt_order.find(o => o.character_id === 100000)
+                || oai.prompt_order[oai.prompt_order.length - 1];
+            if (Array.isArray(orderEntry?.order)) {
+                orderEntry.order.forEach(item => {
+                    if (item?.enabled && item?.identifier) enabledIds.add(item.identifier);
+                });
             }
-            const activePrompts = oai.prompts.filter(p => {
-                if (!p || p.marker || !p.content || typeof p.content !== "string" || !p.content.trim()) return false;
-                if (enabledIds.size > 0) return enabledIds.has(p.identifier);
-                return p.enabled !== false;
-            });
-            presetText = stripStComments(activePrompts.map(p => p.content).join("\n"));
         }
-        presetTokens = presetText ? await getCachedTokenCount(presetText) : 0;
+        const activePrompts = oai.prompts.filter(p => {
+            if (!p || p.marker || !p.content || typeof p.content !== "string" || !p.content.trim()) return false;
+            if (enabledIds.size > 0) return enabledIds.has(p.identifier);
+            return p.enabled !== false;
+        });
+        presetText = stripStComments(activePrompts.map(p => p.content).join("\n"));
     }
+    const presetTokens = presetText ? await getCachedTokenCount(presetText) : 0;
 
     return {
         presetTokens,
@@ -3445,7 +3475,6 @@ async function measureContextPromptBreakdown() {
         loreTokens,
         personaTokens,
         metaTokens,
-        usedLiveSystemSnapshot,
         total: presetTokens + charTokens + loreTokens + personaTokens + metaTokens,
     };
 }
@@ -3455,8 +3484,7 @@ async function measureContextPromptBreakdown() {
  */
 function formatBasePromptTooltip(headerLine, breakdown, extraOtherTokens = 0, isReferenceOnly = false) {
     const items = [];
-    const presetLabel = breakdown.usedLiveSystemSnapshot ? "프리셋·확장" : "프리셋";
-    if (breakdown.presetTokens > 0) items.push(`${presetLabel} ${breakdown.presetTokens.toLocaleString()}t`);
+    if (breakdown.presetTokens > 0) items.push(`프리셋 ${breakdown.presetTokens.toLocaleString()}t`);
     if (breakdown.charTokens > 0) items.push(`캐릭터(디스크립션 등) ${breakdown.charTokens.toLocaleString()}t`);
     if (breakdown.personaTokens > 0) items.push(`페르소나 ${breakdown.personaTokens.toLocaleString()}t`);
     if (breakdown.loreTokens > 0) items.push(`상시 로어북 ${breakdown.loreTokens.toLocaleString()}t`);
@@ -3628,7 +3656,7 @@ async function estimateBasePromptTokens(maxIdx = null) {
  * 최근 API 실측 메인 호출 기록에서 평균 프롬프트 캐시 적중률 자동 산출 (AI 호출 없음)
  * 모델별 공식 암묵적 캐싱 최소 임계값(Gemini 2.5: 2,048t / Gemini 3.x·4: 4,096t) 미만 호출 제외
  */
-function estimateMeasuredCacheRate(fallbackRate = 0) {
+function estimateMeasuredCacheRate(fallbackRate = 0, preferredModelKey = "") {
     try {
         const logs = loadRecentLogs();
         const measured = logs.filter(l => {
@@ -3637,13 +3665,17 @@ function estimateMeasuredCacheRate(fallbackRate = 0) {
             return (l.totalInput || 0) >= minTok;
         });
         if (measured.length > 0) {
-            const sumIn = measured.reduce((acc, l) => acc + (l.totalInput || 0), 0);
-            const sumCache = measured.reduce((acc, l) => acc + (l.cacheTokens || 0), 0);
+            const targetKey = String(preferredModelKey || "").trim();
+            const sameModel = targetKey ? measured.filter(l => l.modelKey === targetKey) : [];
+            const targetList = sameModel.length > 0 ? sameModel : measured;
+            const sumIn = targetList.reduce((acc, l) => acc + (l.totalInput || 0), 0);
+            const sumCache = targetList.reduce((acc, l) => acc + (l.cacheTokens || 0), 0);
             const pct = sumIn > 0 ? Math.min(99, Math.max(0, Math.round((sumCache / sumIn) * 100))) : 0;
+            const modelTag = sameModel.length > 0 ? "동일 모델 " : "";
             return {
                 rate: pct,
                 source: "measured",
-                detail: `최근 실측 ${measured.length}회 평균`,
+                detail: `최근 ${modelTag}실측 ${targetList.length}회 평균`,
             };
         }
     } catch { /* ignore */ }
@@ -3664,7 +3696,7 @@ function estimateMeasuredCacheRate(fallbackRate = 0) {
  */
 function getEffectiveFallbackCacheRate(settings) {
     if (settings?.autoCacheRate) {
-        return estimateMeasuredCacheRate(0).rate;
+        return estimateMeasuredCacheRate(0, settings?.preset || "").rate;
     }
     const raw = Number(settings?.cacheRate);
     return Number.isFinite(raw) ? Math.min(99, Math.max(0, raw)) : 0;
@@ -3690,7 +3722,7 @@ async function openCostModal(upToIndex = null, defaultTab = "chat", opts = {}) {
     };
 
     if (settings.autoCacheRate) {
-        cacheRateInfo = estimateMeasuredCacheRate(0);
+        cacheRateInfo = estimateMeasuredCacheRate(0, settings.preset || "");
         if (cacheRateInfo.rate !== settings.cacheRate) {
             updateSettings({ cacheRate: cacheRateInfo.rate });
             settings = getSettings();
@@ -3859,6 +3891,17 @@ function escapeHtml(str) {
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#39;");
+}
+
+function toastText(str) {
+    const s = String(str ?? "");
+    return window.toastr?.options?.escapeHtml ? s : escapeHtml(s);
+}
+
+function parseMoneyInput(raw) {
+    const cleaned = String(raw ?? "").replace(/[\s,$₩원]/g, "").replace(/KRW|USD/gi, "");
+    if (!/^-?\d+(\.\d+)?$/.test(cleaned)) return NaN;
+    return Number(cleaned);
 }
 
 function getPrevMonthPrefix() {
@@ -4168,7 +4211,7 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs") {
                     </span>
                     <span class="gcost-model-usd">${escapeHtml(l.time)} · ${fmtK(totalIn)}→${fmtK(outT + thinkT)}</span>
                     <span class="gcost-model-krw">${Math.round(l.costKrw).toLocaleString()}원</span>
-                    <button type="button" class="gcost-log-del-btn" data-log-idx="${origIdx}" title="이 로그 삭제 및 통계에서 차감">×</button>
+                    <button type="button" class="gcost-log-del-btn" data-log-id="${escapeHtml(l.id || "")}" data-log-idx="${origIdx}" title="이 로그 삭제 및 통계에서 차감">×</button>
                 </div>
             `;
         }).join("") || `<div class="gcost-empty-msg">해당 조건의 호출 로그가 없습니다.</div>`;
@@ -4390,7 +4433,7 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs") {
         ${budgetHtml}
         ${compactInsightStripHtml}
 
-        <div class="gcost-live-seg-wrap">
+        <div class="gcost-live-seg-wrap" data-log-limit="${logLimit}">
             <div class="gcost-live-seg-bar" role="tablist" aria-label="지출 상세 분류">
                 <button type="button" class="gcost-live-seg-btn ${activeSeg === "logs" ? "active" : ""}" data-seg="logs">최근 로그</button>
                 <button type="button" class="gcost-live-seg-btn ${activeSeg === "model" ? "active" : ""}" data-seg="model">모델별</button>
@@ -4532,9 +4575,11 @@ function buildCacheAnalysisHtml() {
         const gapMs = gapByIdx.get(idx);
         const gapBadge = gapMs !== undefined ? formatElapsedMs(gapMs) : "첫 기록";
         const barClass = pct >= 70 ? "high" : (pct >= 30 ? "mid" : "low");
+        const dateMmDd = (typeof l.date === "string" && l.date.length >= 10) ? l.date.slice(5).replace("-", "/") : "";
+        const timeText = dateMmDd ? `${dateMmDd} ${l.time || ""}`.trim() : (l.time || "");
         return `
             <div class="gcost-cache-tl-row" title="${escapeHtml(`${l.date || ""} ${l.time || ""} · ${l.modelLabel} · 입력 ${totalIn.toLocaleString()}t (캐시 ${cacheIn.toLocaleString()}t)`)}">
-                <span class="gcost-cache-tl-time">${escapeHtml(l.time || "")}</span>
+                <span class="gcost-cache-tl-time">${escapeHtml(timeText)}</span>
                 <span class="gcost-cache-tl-gap">${escapeHtml(gapBadge)}</span>
                 <span class="gcost-cache-tl-in">${fmtK(totalIn)}t</span>
                 <div class="gcost-cache-bar-track gcost-cache-tl-bar">
@@ -4617,7 +4662,7 @@ function buildCacheAnalysisHtml() {
 
         <div class="gcost-compare-header">
             <span class="gcost-compare-title">최근 실측 턴별 캐시 타임라인</span>
-            <span class="gcost-compare-note">시각 · 경과 · 입력 · 적중률 · 절약액</span>
+            <span class="gcost-compare-note">날짜·시각 · 경과 · 입력 · 적중률 · 절약액</span>
         </div>
         <div class="gcost-cache-tl-list">${timelineRowsHtml}</div>
 
@@ -4739,7 +4784,7 @@ function buildPriceTablePopoverHtml(settings) {
         const nameSuffix = isPromoNow ? " <small>(~12/1 17시)</small>" : "";
         const baseRow = `
             <tr>
-                <td class="gcost-pt-name">${escapeHtml(p.label)}${nameSuffix}</td>
+                <td class="gcost-pt-name">${escapeHtml(eff.label || p.label)}${nameSuffix}</td>
                 <td>${formatUsdRate(eff.inBase * rowMult)}</td>
                 <td>${formatUsdRate(eff.cacheBase * rowMult)}</td>
                 <td>${formatUsdRate(eff.outBase * rowMult)}</td>
@@ -4798,7 +4843,10 @@ function buildPriceTablePopoverHtml(settings) {
 function buildPresetSelectOptionsHtml(selectedKey, customs = []) {
     const geminiOpts = Object.entries(PRESETS)
         .filter(([, p]) => p.group === "gemini")
-        .map(([key, p]) => `<option value="${key}" ${selectedKey === key ? "selected" : ""}>${escapeHtml(p.label)}</option>`)
+        .map(([key, p]) => {
+            const eff = getEffectivePresetPricing(key, p);
+            return `<option value="${key}" ${selectedKey === key ? "selected" : ""}>${escapeHtml(eff.label || p.label)}</option>`;
+        })
         .join("");
     const otherOpts = Object.entries(PRESETS)
         .filter(([, p]) => p.group === "other")
@@ -5490,7 +5538,7 @@ function openMonthlyReportModal(targetMonth = null, initialView = "list") {
  * 오류 확인 및 제보용 진단 모달 열기
  */
 function openDiagnosticModal() {
-    $(".gcost-diag-overlay").remove();
+    $(".gcost-diag-overlay:not(.gcost-extset-overlay)").remove();
 
     const errors = loadErrorLogs();
     const hasErrors = errors.length > 0;
@@ -5957,14 +6005,17 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
 
         const primaryEntries = Object.entries(PRESETS)
             .filter(([, preset]) => preset.group === "gemini")
-            .map(([key, preset]) => ({
-                key,
-                label: preset.label,
-                pricing: getEffectivePresetPricing(key, preset),
-                isGemini: true,
-                platforms: preset.platforms || "",
-                platformNote: preset.platformNote || "",
-            }));
+            .map(([key, preset]) => {
+                const eff = getEffectivePresetPricing(key, preset);
+                return {
+                    key,
+                    label: eff.label || preset.label,
+                    pricing: eff,
+                    isGemini: true,
+                    platforms: preset.platforms || "",
+                    platformNote: preset.platformNote || "",
+                };
+            });
 
         if (pinnedOtherKey && PRESETS[pinnedOtherKey]) {
             const p = PRESETS[pinnedOtherKey];
@@ -6271,7 +6322,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         const resolved = resolveTargetWalletWithReason(wData);
         if (nextId && resolved.wallet && resolved.wallet.id !== nextId && (resolved.matchedBy === "keyLabel" || resolved.matchedBy === "profile")) {
             if (window.toastr) {
-                toastr.info(`현재 활성 키/프로필(${escapeHtml(resolved.matchedName)})이 [${escapeHtml(resolved.wallet.name)}]에 자동 매칭되어 있어요.`);
+                toastr.info(`현재 활성 키/프로필(${toastText(resolved.matchedName)})이 [${toastText(resolved.wallet.name)}]에 자동 매칭되어 있어요.`);
             }
         }
         modalHtml.find(".gcost-live-inner").html(buildLiveStatsHtml(modalLogFilter, modalLogLimit, modalLiveSeg));
@@ -6301,7 +6352,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         const unit = target.currency === "KRW" ? "원" : "USD($)";
         const raw = prompt(`[${target.name}] 추가로 충전할 금액(${unit})을 입력해 주세요.`, "");
         if (raw === null) return;
-        const add = parseFloat(raw);
+        const add = parseMoneyInput(raw);
         if (isNaN(add) || add <= 0) {
             if (window.toastr) toastr.warning("0보다 큰 숫자를 입력해 주세요.");
             return;
@@ -6313,7 +6364,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         notifiedWalletFlags.delete(`w20:${target.id}`);
         saveWallets(wData);
             const activeTab = modalHtml.find(".gcost-tab-btn.active").data("tab") || "live";
-        if (window.toastr) toastr.success(`[${escapeHtml(target.name)}] ${formatWalletAmount(add, target.currency)} 충전 완료`);
+        if (window.toastr) toastr.success(`[${toastText(target.name)}] ${formatWalletAmount(add, target.currency)} 충전 완료`);
         openCostModal(upToIndex, activeTab, { silent: true });
     });
 
@@ -6326,7 +6377,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         const curVal = target.currency === "KRW" ? Math.round(target.balance || 0) : Number((target.balance || 0).toFixed(2));
         const raw = prompt(`[${target.name}] 현재 실제 잔액(${unit})으로 보정할 금액을 입력해 주세요.`, String(curVal));
         if (raw === null) return;
-        const nextBal = parseFloat(raw);
+        const nextBal = parseMoneyInput(raw);
         if (isNaN(nextBal)) {
             if (window.toastr) toastr.warning("올바른 숫자를 입력해 주세요.");
             return;
@@ -6337,7 +6388,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         if (nextBal > 0) notifiedWalletFlags.delete(`w0:${target.id}`);
         saveWallets(wData);
             const activeTab = modalHtml.find(".gcost-tab-btn.active").data("tab") || "live";
-        if (window.toastr) toastr.success(`[${escapeHtml(target.name)}] 잔액을 ${formatWalletAmount(nextBal, target.currency)}으로 보정했습니다.`);
+        if (window.toastr) toastr.success(`[${toastText(target.name)}] 잔액을 ${formatWalletAmount(nextBal, target.currency)}으로 보정했습니다.`);
         openCostModal(upToIndex, activeTab, { silent: true });
     });
 
@@ -6430,7 +6481,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         target.platformType = nextPlatformType;
         target.updatedAt = Date.now();
         saveWallets(wData);
-            if (window.toastr) toastr.success(`[${escapeHtml(target.name)}] 지갑 정보를 저장했습니다.`);
+            if (window.toastr) toastr.success(`[${toastText(target.name)}] 지갑 정보를 저장했습니다.`);
         openCostModal(upToIndex, "settings", { silent: true });
     });
 
@@ -6474,7 +6525,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         wData.activeId = newId;
         wData.paused = false;
         saveWallets(wData);
-            if (window.toastr) toastr.success(`"${escapeHtml(name)}" 크레딧 지갑을 추가하고 활성화했습니다.`);
+            if (window.toastr) toastr.success(`"${toastText(name)}" 크레딧 지갑을 추가하고 활성화했습니다.`);
         openCostModal(upToIndex, "settings", { silent: true });
     });
 
@@ -6489,7 +6540,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
             wData.activeId = wData.items[0]?.id || "";
         }
         saveWallets(wData);
-            if (window.toastr) toastr.info(`"${escapeHtml(target.name)}" 지갑을 삭제했습니다.`);
+            if (window.toastr) toastr.info(`"${toastText(target.name)}" 지갑을 삭제했습니다.`);
         openCostModal(upToIndex, "settings", { silent: true });
     });
 
@@ -6615,7 +6666,8 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
     });
 
     modalHtml.find("#gcost_modal_auto_cache_btn").on("click", function () {
-        const est = estimateMeasuredCacheRate(0);
+        const curPresetVal = String(modalHtml.find("#gcost_modal_preset").val() || settings.preset || "");
+        const est = estimateMeasuredCacheRate(0, curPresetVal);
         modalAutoCacheRate = true;
         modalHtml.find("#gcost_modal_cache_rate").val(est.rate);
         modalHtml.find("#gcost_modal_cache_val").text(`${est.rate}%`);
@@ -6679,16 +6731,17 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         }
         modalHtml.find("#gcost_modal_in_base").trigger("focus").trigger("select");
         if (window.toastr) {
-            toastr.info(`"${escapeHtml(modelName)}" 단가를 입력한 뒤 [+ 프리셋 추가]를 눌러주세요.`);
+            toastr.info(`"${toastText(modelName)}" 단가를 입력한 뒤 [+ 프리셋 추가]를 눌러주세요.`);
         }
     });
 
     // 탭 2 최근 로그 개별 삭제 이벤트 (위임 바인딩)
     modalHtml.on("click", ".gcost-log-del-btn", function () {
-        const idx = parseInt($(this).data("log-idx"), 10);
-        if (isNaN(idx)) return;
+        const logId = String($(this).attr("data-log-id") || "");
+        const idx = parseInt($(this).attr("data-log-idx"), 10);
+        if (!logId && isNaN(idx)) return;
         if (!confirm("이 호출 로그를 삭제하고 해당 날짜 통계에서도 차감할까요?")) return;
-        if (deleteRecentLogByIndex(idx)) {
+        if (deleteRecentLogById(logId, isNaN(idx) ? -1 : idx)) {
             refreshLiveAndCachePanels();
             if (window.toastr) toastr.info("로그를 삭제하고 통계를 갱신했습니다.");
         }
@@ -6817,7 +6870,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
             inHigh: cIn, cacheHigh: cCache, outHigh: cOut,
         });
 
-        if (window.toastr) toastr.success(`"${cName}" 커스텀 프리셋을 추가했습니다.`);
+        if (window.toastr) toastr.success(`"${toastText(cName)}" 커스텀 프리셋을 추가했습니다.`);
         openCostModal(upToIndex, "settings", { silent: true });
     });
 
@@ -7451,7 +7504,8 @@ jQuery(async () => {
                     if ($live.length) {
                         const curSeg = String($live.find(".gcost-live-seg-btn.active").data("seg") || "logs");
                         const curFilter = String($live.find(".gcost-log-filters .gcost-filter-chip.active").data("filter") || "all");
-                        $live.html(buildLiveStatsHtml(curFilter, 8, curSeg));
+                        const curLimit = parseInt($live.find(".gcost-live-seg-wrap").attr("data-log-limit"), 10) || 8;
+                        $live.html(buildLiveStatsHtml(curFilter, curLimit, curSeg));
                         syncDarkThemeInputs($live[0], resolveEffectiveDarkTheme(getSettings()));
                     }
                     const $cache = $(".gcost-cache-inner");
