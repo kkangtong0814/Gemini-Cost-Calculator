@@ -3,7 +3,7 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.4.1";
+const EXT_VERSION = "3.4.2";
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
 const STATS_STORAGE_KEY = "gemini_cost_daily_stats_v2";
 const RECENT_LOGS_KEY = "gemini_cost_recent_logs_v2";
@@ -279,6 +279,8 @@ let lastCapturedMainRecord = null;
 let pendingMainFetchPromise = null;
 let pendingMainFetchIsQr = false;
 let chatGenerationSeq = 0;
+let mainFetchSeq = 0;
+let stBackendFetchSeq = 0;
 let storageQuotaWarned = false;
 let modalOpenSeq = 0;
 const notifiedBudgetFlags = new Set();
@@ -480,9 +482,14 @@ function getCurrentPromptFingerprint() {
         const ctx = window.SillyTavern?.getContext?.() || {};
         const presetName = String(ctx.chatCompletionSettings?.preset_settings_openai || "");
         const oaiPrompts = Array.isArray(ctx.chatCompletionSettings?.prompts)
-            ? ctx.chatCompletionSettings.prompts.map(p => (p && p.content ? `${p.identifier || ""}:${p.content.length}` : "")).filter(Boolean).join("|")
+            ? ctx.chatCompletionSettings.prompts.map(p => (p ? `${p.identifier || ""}:${p.enabled === false ? "0" : "1"}:${hashShortText(p.content || "")}` : "")).filter(Boolean).join("|")
             : "";
-        const presetHash = oaiPrompts ? hashShortText(oaiPrompts) : "";
+        const promptOrder = Array.isArray(ctx.chatCompletionSettings?.prompt_order)
+            ? ctx.chatCompletionSettings.prompt_order.map(po => Array.isArray(po?.order)
+                ? po.order.map(o => `${o?.identifier || ""}:${o?.enabled === false ? "0" : "1"}`).join(",")
+                : "").filter(Boolean).join(";")
+            : "";
+        const presetHash = (oaiPrompts || promptOrder) ? hashShortText(`${oaiPrompts}||${promptOrder}`) : "";
         const charId = String(ctx.characterId ?? "");
         const charObj = (ctx.characterId !== undefined && ctx.characters) ? ctx.characters[ctx.characterId] : null;
         const charHash = charObj
@@ -548,15 +555,31 @@ function flattenPromptManagerMessages(collection, out = []) {
     return out;
 }
 
-function classifyPromptTag(tag) {
+function getActivePresetPromptIdSet() {
+    const ids = new Set(["main", "nsfw", "jailbreak", "enhanceDefinitions", "impersonate", "bias", "quietPrompt"]);
+    try {
+        const ctx = window.SillyTavern?.getContext?.() || {};
+        if (Array.isArray(ctx.chatCompletionSettings?.prompts)) {
+            for (const p of ctx.chatCompletionSettings.prompts) {
+                if (p && typeof p.identifier === "string" && p.identifier.trim()) {
+                    ids.add(p.identifier.trim());
+                }
+            }
+        }
+    } catch { /* ignore */ }
+    return ids;
+}
+
+function classifyPromptTag(tag, presetIdSet = null) {
     if (!tag) return "ext";
-    const id = String(tag.identifier || "");
-    const parentId = String(tag.parentId || "");
+    const id = String(tag.identifier || "").trim();
+    const parentId = String(tag.parentId || "").trim();
     if (parentId === "chatHistory" || /^chatHistory/i.test(id) || id === "conversation") return "chat";
     if (["charDescription", "charPersonality", "scenario", "dialogueExamples", "examples", "prompt"].includes(id)) return "char";
     if (id === "personaDescription") return "persona";
     if (/^worldInfo(Before|After)$/i.test(id)) return "lore";
     if (!id) return "ext";
+    if (presetIdSet && presetIdSet.size > 0 && !presetIdSet.has(id)) return "ext";
     return "preset";
 }
 
@@ -585,7 +608,7 @@ function onPromptReadyFirst(eventData) {
     } catch { /* ignore */ }
 }
 
-async function onPromptReadyLast(eventData) {
+function onPromptReadyLast(eventData) {
     try {
         const settings = getSettings();
         if (!settings.enabled || eventData?.dryRun || !Array.isArray(eventData?.chat)) return;
@@ -595,33 +618,39 @@ async function onPromptReadyLast(eventData) {
         const curChatId = getCurrentChatId();
         if (!curChatId) return;
         const startSeq = chatGenerationSeq;
+        const presetIdSet = getActivePresetPromptIdSet();
 
         // 태그가 제대로 붙었는지 검증 (확장이 d.chat 객체들을 통째로 새로 교체해 태그가 유실된 경우 스냅샷 덮어쓰기 방지)
         let taggedChatCount = 0;
         let anyTagged = false;
+        const pendingItems = [];
         for (const m of eventData.chat) {
             const tag = (m && typeof m === "object") ? promptMsgTagMap.get(m) : null;
+            const grp = classifyPromptTag(tag, presetIdSet);
             if (tag) {
                 anyTagged = true;
-                if (classifyPromptTag(tag) === "chat") taggedChatCount += 1;
+                if (grp === "chat") taggedChatCount += 1;
             }
+            if (grp === "chat") continue;
+            const text = getPromptMessageText(m).trim();
+            if (text) pendingItems.push({ grp, text });
         }
         if (!anyTagged) return;
         const activeChatMsgs = Array.isArray(chat) ? chat.filter(c => c && !c.is_system).length : 0;
         if (activeChatMsgs >= 4 && taggedChatCount < Math.ceil(activeChatMsgs * 0.5)) return;
 
-        // 최종 전송 배열(d.chat)에서 채팅 기록 제외하고 그룹별 토큰 직접 집계
-        const groups = { preset: 0, char: 0, persona: 0, lore: 0, ext: 0, chat: 0 };
-        for (const m of eventData.chat) {
-            const tag = (m && typeof m === "object") ? promptMsgTagMap.get(m) : null;
-            const grp = classifyPromptTag(tag);
-            if (grp === "chat") continue;
-            const text = getPromptMessageText(m).trim();
-            if (!text) continue;
-            groups[grp] += await getCachedTokenCount(text);
-        }
-        if (startSeq !== chatGenerationSeq) return;
-        saveSysPromptBreakdownSnapshot(curChatId, groups);
+        // CHAT_COMPLETION_PROMPT_READY 전송을 블로킹하지 않도록 토크나이저 집계는 백그라운드 비동기 처리
+        void (async () => {
+            try {
+                const groups = { preset: 0, char: 0, persona: 0, lore: 0, ext: 0, chat: 0 };
+                for (const item of pendingItems) {
+                    if (startSeq !== chatGenerationSeq) return;
+                    groups[item.grp] += await getCachedTokenCount(item.text);
+                }
+                if (startSeq !== chatGenerationSeq) return;
+                saveSysPromptBreakdownSnapshot(curChatId, groups);
+            } catch { /* ignore */ }
+        })();
     } catch { /* ignore */ }
 }
 
@@ -715,7 +744,7 @@ function getActiveSecretLabels(preferredSource = "", strictSource = false) {
     return labels;
 }
 
-function inferWalletSourceBucket(wallet) {
+function inferWalletSourceBucket(wallet, strictBindingOnly = false) {
     if (!wallet) return "";
     try {
         const names = parseWalletMatchNames(wallet.profileName).map(n => n.toLowerCase());
@@ -741,7 +770,7 @@ function inferWalletSourceBucket(wallet) {
             }
         }
     } catch { /* ignore */ }
-    const prov = String(wallet.customProvider || wallet.lastProvider || "").toLowerCase();
+    const prov = String(strictBindingOnly ? (wallet.customProvider || "") : (wallet.customProvider || wallet.lastProvider || "")).toLowerCase();
     if (!prov) return "";
     if (prov.includes("vertex")) return "vertexai";
     if (prov.includes("ai studio") || prov.includes("makersuite")) return "makersuite";
@@ -802,7 +831,7 @@ function resolveTargetWalletWithReason(walletsData, preferredSource = "") {
         if (!normSource || !w) return false;
         const hasKeyBinding = parseWalletMatchNames(w.profileName).length > 0;
         if (!hasKeyBinding) return false;
-        const wBucket = inferWalletSourceBucket(w);
+        const wBucket = inferWalletSourceBucket(w, true);
         return Boolean(wBucket && wBucket !== normSource);
     };
 
@@ -1467,10 +1496,12 @@ function getSettings() {
         Object.assign(merged, { preset: defKey, ...pricing });
         extension_settings[MODULE_NAME] = merged;
     }
-    if (merged.preset === "gemini-4-carbon-std") {
-        const { label, shortLabel, ...effPricing } = getEffectivePresetPricing("gemini-4-carbon-std", PRESETS["gemini-4-carbon-std"]);
+    if (merged.preset && PRESETS[merged.preset]) {
+        const { label, shortLabel, ...effPricing } = getEffectivePresetPricing(merged.preset, PRESETS[merged.preset]);
         Object.assign(merged, effPricing);
     }
+    // 레거시 autoCache: false 저장값으로 API 실측 usage/OpenRouter 청구액이 영구 무시되는 현상 방지
+    merged.autoCache = true;
     return merged;
 }
 
@@ -1559,12 +1590,12 @@ function resolveModelPricing(modelName, settings, connInfo = null) {
 
         // 2순위: 내장 Gemini 7종 (타사 브랜드명 포함 시 Gemini 3.1/3.5/3.8/Neon 오매칭 방지)
         const isOtherVendorBrand = lower.includes("claude") || lower.includes("gpt") || lower.includes("deepseek") || lower.includes("glm") || lower.includes("mimo") || lower.includes("gemma") || lower.includes("qwen") || lower.includes("llama") || lower.includes("mistral") || lower.includes("grok") || lower.includes("kimi") || lower.includes("minimax") || lower.includes("command") || lower.includes("sonar") || lower.includes("phi") || lower.includes("nemotron") || lower.includes("olmo") || lower.includes("hermes") || /\byi\b|[-_]yi[-_.]/.test(lower);
-        if (lower.includes("carbon") || lower.includes("argon")) {
+        if (!isOtherVendorBrand && (lower.includes("carbon") || lower.includes("argon"))) {
             const key = "gemini-4-carbon-std";
             const eff = getEffectivePresetPricing(key, PRESETS[key]);
             return { key, shortLabel: eff.shortLabel, pricing: eff, matched: true, isGemini: true };
         }
-        if (lower.includes("hydrogen")) {
+        if (!isOtherVendorBrand && lower.includes("hydrogen")) {
             return { key: "gemini-4-hydrogen", shortLabel: PRESETS["gemini-4-hydrogen"].shortLabel, pricing: PRESETS["gemini-4-hydrogen"], matched: true, isGemini: true };
         }
         if (!isOtherVendorBrand && lower.includes("neon")) {
@@ -1687,7 +1718,7 @@ function safeStatKey(raw, fallback = "Unknown") {
     return FORBIDDEN_STAT_KEYS.has(k) ? `_${k}` : k;
 }
 
-function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, rawModel = "", costUsd, costKrw, thinkCostUsd = 0, thinkCostKrw = 0, savedUsd = 0, savedKrw = 0, normalInput, cacheTokens, cacheWriteTokens = 0, outTokens, thinkTokens, isEstimated, costSource = "", reqSource = "", providerLabel = "", exchangeRate, isFlex = false, flexStatus = "", prefixHash = "", configSig = "" }) {
+function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, rawModel = "", chatId = "", cacheReported = true, costUsd, costKrw, thinkCostUsd = 0, thinkCostKrw = 0, savedUsd = 0, savedKrw = 0, normalInput, cacheTokens, cacheWriteTokens = 0, outTokens, thinkTokens, isEstimated, costSource = "", reqSource = "", providerLabel = "", exchangeRate, isFlex = false, flexStatus = "", prefixHash = "", configSig = "" }) {
     const stats = loadDailyStats();
     const today = getTodayKey();
     const hasOwn = Object.prototype.hasOwnProperty;
@@ -1743,7 +1774,7 @@ function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, r
         ts: Date.now(),
         date: today,
         time: getTimeStr(),
-        chatId: category === "main" ? getCurrentChatId() : "",
+        chatId: category === "main" ? (chatId || getCurrentChatId()) : "",
         category,
         caller: caller || category,
         callerLabel: cKey,
@@ -1765,6 +1796,7 @@ function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, r
         outTokens,
         thinkTokens,
         isEstimated,
+        cacheReported: cacheReported !== false,
         costSource: costSource || "",
         isFlex: Boolean(isFlex),
         flexStatus: flexStatus || "",
@@ -1780,7 +1812,7 @@ function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, r
         const curS = getSettings();
         const totalIn = (normalInput || 0) + (cacheTokens || 0) + (cacheWriteTokens || 0);
         const minTok = getMinCacheTokens(modelLabel || modelKey || "");
-        if (curS.notifyCacheMiss && window.toastr && category === "main" && isEstimated === false && totalIn >= minTok && (cacheTokens || 0) === 0) {
+        if (curS.notifyCacheMiss && window.toastr && category === "main" && isEstimated === false && cacheReported !== false && totalIn >= minTok && (cacheTokens || 0) === 0) {
             toastr.warning(
                 `입력 ${fmtK(totalIn)}t 전액 일반 과금 (약 ${Math.round(costKrw).toLocaleString()}원)`,
                 "이번 턴 캐시 미적중 (0%)"
@@ -2106,6 +2138,7 @@ function normalizeImportedBackup(parsed) {
                 outTokens: Math.max(0, Math.round(numOr(l.outTokens, 0))),
                 thinkTokens: Math.max(0, Math.round(numOr(l.thinkTokens, 0))),
                 isEstimated: Boolean(l.isEstimated),
+                cacheReported: l.cacheReported !== false,
                 costSource: cleanStr(l.costSource, 24),
                 isFlex: Boolean(l.isFlex),
                 flexStatus: cleanStr(l.flexStatus, 24),
@@ -2670,6 +2703,24 @@ function extractUsageFromPayload(data) {
         }
     }
 
+    const hasExplicitCacheField = (
+        u.cachedContentTokenCount !== undefined
+        || u.cached_content_token_count !== undefined
+        || u.prompt_tokens_details?.cached_tokens !== undefined
+        || u.prompt_tokens_details?.cached_content_token_count !== undefined
+        || u.input_tokens_details?.cached_tokens !== undefined
+        || u.cached_tokens !== undefined
+        || u.cache_read_input_tokens !== undefined
+        || u.prompt_cache_hit_tokens !== undefined
+    );
+    const isGeminiNativeUsage = (
+        u.candidatesTokenCount !== undefined
+        || u.promptTokenCount !== undefined
+        || data.usageMetadata !== undefined
+        || data.response?.usageMetadata !== undefined
+    );
+    const cacheReported = Boolean(hasExplicitCacheField || isGeminiNativeUsage || isAnthropicNative || cacheTokens > 0);
+
     if (totalInput === 0 && outTokens === 0 && thinkTokens === 0 && exactCostUsd === null) return null;
     return {
         totalInput,
@@ -2680,6 +2731,7 @@ function extractUsageFromPayload(data) {
         exactCostUsd,
         exactCostSource,
         isCopilotUsage: Boolean(copilotUsage),
+        cacheReported,
     };
 }
 
@@ -2694,8 +2746,16 @@ function mergeUsage(prev, next) {
     let cacheTokens = Math.max(Number(prev.cacheTokens) || 0, Number(next.cacheTokens) || 0);
     if (totalInput > 0 && cacheTokens > totalInput) cacheTokens = totalInput;
     const cacheWriteTokens = Math.max(Number(prev.cacheWriteTokens) || 0, Number(next.cacheWriteTokens) || 0);
-    const outTokens = Math.max(Number(prev.outTokens) || 0, Number(next.outTokens) || 0);
-    const thinkTokens = Math.max(Number(prev.thinkTokens) || 0, Number(next.thinkTokens) || 0);
+    const prevOut = Number(prev.outTokens) || 0;
+    const nextOut = Number(next.outTokens) || 0;
+    const prevThink = Number(prev.thinkTokens) || 0;
+    const nextThink = Number(next.thinkTokens) || 0;
+    let outTokens = Math.max(prevOut, nextOut);
+    const thinkTokens = Math.max(prevThink, nextThink);
+    // OpenAI 호환 SSE에서 reasoning_tokens가 마지막 청크에만 도착할 때 본문/생각 이중 합산 방지
+    if (nextThink > prevThink && (nextOut + nextThink) >= (prevOut + prevThink)) {
+        outTokens = nextOut;
+    }
     const hasNextCost = next.exactCostUsd !== null && next.exactCostUsd !== undefined;
     return {
         totalInput,
@@ -2706,6 +2766,7 @@ function mergeUsage(prev, next) {
         exactCostUsd: hasNextCost ? next.exactCostUsd : prev.exactCostUsd,
         exactCostSource: hasNextCost ? next.exactCostSource : prev.exactCostSource,
         isCopilotUsage: Boolean(prev.isCopilotUsage || next.isCopilotUsage),
+        cacheReported: Boolean(prev.cacheReported || next.cacheReported),
     };
 }
 
@@ -2795,20 +2856,38 @@ function installFetchInterceptor() {
         // fetch 호출 시점의 동기 스택에서 호출자(확장명 또는 메인) 및 QR 경유 여부를 캡처
         const rawStack = new Error().stack || "";
         const detectedCaller = detectCallerFromStack();
+        const isQuietNow = lastQuietGenStartedAt > lastMainGenStartedAt && (Date.now() - lastQuietGenStartedAt) < 15000;
+        const hasMainSigNow = (Date.now() - lastMainGenStartedAt) < 30000;
         const isQrMain = lastPromptTriggeredByQr
             || /\/quick-reply\//i.test(rawStack)
-            || (Date.now() - lastQrTriggerAt) < 60000;
+            || (!isQuietNow && hasMainSigNow && (Date.now() - lastQrTriggerAt) < 15000);
 
         let reqBody = null;
         try {
             if (typeof options.body === "string") {
                 reqBody = JSON.parse(options.body);
+            } else if (options.body === undefined && typeof Request !== "undefined" && req0 instanceof Request) {
+                const clonedReqText = await req0.clone().text();
+                if (clonedReqText) reqBody = JSON.parse(clonedReqText);
             }
         } catch { /* ignore */ }
 
-        const { requestedFlex } = extractFlexSignalsFromRequest(options, reqBody);
+        const flexOptions = (options.headers === undefined && typeof Request !== "undefined" && req0 instanceof Request)
+            ? { ...options, headers: req0.headers }
+            : options;
+        const { requestedFlex } = extractFlexSignalsFromRequest(flexOptions, reqBody);
         const { category, caller, callerLabel } = classifyCall(url, reqBody, detectedCaller, isQrMain);
         const callGenType = (category === "main") ? lastMainGenType : "";
+        const reqChatSeq = chatGenerationSeq;
+        const reqChatId = category === "main" ? getCurrentChatId() : "";
+        const reqPrefixHash = (category === "main" && lastPromptPrefixHash && (!lastPromptPrefixChatId || lastPromptPrefixChatId === reqChatId))
+            ? lastPromptPrefixHash
+            : "";
+        const reqPromptTokens = category === "main" ? lastPromptTokens : 0;
+        const reqPendingPromptMessages = (category === "main" && Array.isArray(lastPendingPromptMessages))
+            ? lastPendingPromptMessages.slice()
+            : null;
+        const reqMainSeq = category === "main" ? ++mainFetchSeq : 0;
         if (category === "main") {
             lastPromptTriggeredByQr = false;
             lastQrTriggerAt = 0;
@@ -2823,12 +2902,12 @@ function installFetchInterceptor() {
             || reqBody?.chat_completion_source
             || "";
 
-        const isStBackendReq = lowerUrl.includes("/api/backends/") && category !== "translate" && category !== "summary" && category !== "ext";
+        const isStBackendReq = lowerUrl.includes("/api/backends/") && category !== "translate" && category !== "summary" && category !== "ext" && category !== "aux";
+        const reqBackendSeq = isStBackendReq ? ++stBackendFetchSeq : 0;
         if (isStBackendReq) {
             lastStBackendFetchStartedAt = Date.now();
             lastStBackendRecord = null;
         }
-        const reqChatSeq = chatGenerationSeq;
         const response = await originalFetch(...args);
 
         // 비동기 백그라운드에서 복제된 응답 분석 (실리태번 스트리밍/성능에 영향 없음)
@@ -2911,9 +2990,27 @@ function installFetchInterceptor() {
                     if (reader) {
                         const decoder = new TextDecoder("utf-8");
                         let buffer = "";
+                        let wasAborted = false;
                         while (true) {
-                            const { done, value } = await reader.read();
-                            if (done) break;
+                            let step;
+                            try {
+                                step = await reader.read();
+                            } catch (readErr) {
+                                if (readErr?.name === "AbortError" || /abort/i.test(String(readErr?.message || ""))) {
+                                    wasAborted = true;
+                                    break;
+                                }
+                                throw readErr;
+                            }
+                            const { done, value } = step;
+                            if (done) {
+                                const tail = decoder.decode();
+                                if (tail) {
+                                    sseTail = (sseTail + tail).slice(-16384);
+                                    buffer += tail;
+                                }
+                                break;
+                            }
                             const decoded = decoder.decode(value, { stream: true });
                             sseTail = (sseTail + decoded).slice(-16384);
                             buffer += decoded;
@@ -2922,10 +3019,17 @@ function installFetchInterceptor() {
                             for (const line of lines) processSseLine(line);
                         }
                         if (buffer.trim()) processSseLine(buffer);
+                        if (wasAborted) {
+                            // 생성 중지(Stop) 시에도 이미 전송된 입력·일부 출력 비용을 보수적으로 보존
+                            cloned.body?.cancel().catch(() => {});
+                        }
                     }
                     if (usage && usage.totalInput > 0 && usage.cacheTokens === 0) {
                         const fallbackCache = extractCacheTokensFromSseTail(sseTail, usage.totalInput);
-                        if (fallbackCache > 0) usage.cacheTokens = fallbackCache;
+                        if (fallbackCache > 0) {
+                            usage.cacheTokens = fallbackCache;
+                            usage.cacheReported = true;
+                        }
                     }
                 } else {
                     const rawText = await cloned.text();
@@ -2965,6 +3069,7 @@ function installFetchInterceptor() {
                 let outTokens = 0;
                 let thinkTokens = 0;
                 let isEstimated = true;
+                let cacheReported = true;
                 let exactCostUsd = null;
 
                 if (curSettings.autoCache && usage) {
@@ -2975,15 +3080,29 @@ function installFetchInterceptor() {
                     outTokens = usage.outTokens;
                     thinkTokens = usage.thinkTokens;
                     exactCostUsd = usage.exactCostUsd ?? null;
+                    cacheReported = usage.cacheReported !== false;
                     isEstimated = false;
                 } else {
                     // API가 usage 실측도 안 주고 출력·생각 텍스트도 0글자면 스트림 내부 429/연결 실패로 판단해 0원(무시) 처리
                     // (단, 검열 차단이라도 서버가 usage를 내려준 경우는 위 분기에서 입력 토큰만 정상 과금됨)
                     if (outChunks.length === 0 && thinkChunks.length === 0) return;
 
-                    // 메타데이터가 없을 때만 로컬 토크나이저로 지연 추정
+                    // 메타데이터가 없을 때만 로컬 토크나이저로 지연 추정 (요청 시점 스냅샷 우선 사용)
                     if (category === "main") {
-                        totalInput = await resolveLastPromptTokens();
+                        if (reqPromptTokens > 0) {
+                            totalInput = reqPromptTokens;
+                        } else if (reqPendingPromptMessages && reqPendingPromptMessages.length > 0) {
+                            let sum = 0;
+                            for (const m of reqPendingPromptMessages) {
+                                const text = typeof m?.content === "string"
+                                    ? m.content
+                                    : (Array.isArray(m?.content) ? m.content.map(c => c?.text || "").join("") : "");
+                                if (text) sum += await getTokenCountAsync(text);
+                            }
+                            totalInput = sum;
+                        } else {
+                            totalInput = await resolveLastPromptTokens();
+                        }
                     }
                     if (!totalInput) {
                         const inputText = extractInputTextFromBody(reqBody);
@@ -3029,13 +3148,12 @@ function installFetchInterceptor() {
                     ? { savedUsd: 0, savedKrw: 0 }
                     : calcCacheSaved(cacheTokens, totalInput, resolved.pricing, curSettings.exchangeRate, tierDecision.effectiveMult);
 
-                const curChatId = category === "main" ? getCurrentChatId() : "";
-                const prefixHash = (category === "main" && lastPromptPrefixHash && (!lastPromptPrefixChatId || lastPromptPrefixChatId === curChatId))
-                    ? lastPromptPrefixHash
-                    : "";
+                const curChatId = reqChatId;
+                const prefixHash = reqPrefixHash;
                 const configSig = category === "main" ? extractRequestConfigSig(reqBody) : "";
 
                 const record = {
+                    chatId: curChatId,
                     category,
                     caller,
                     callerLabel,
@@ -3050,6 +3168,7 @@ function installFetchInterceptor() {
                     totalInput,
                     isHighTier,
                     isEstimated,
+                    cacheReported,
                     costSource,
                     reqSource: connInfo.reqSource || "",
                     providerLabel: connInfo.provider || "",
@@ -3092,13 +3211,13 @@ function installFetchInterceptor() {
                 recordApiUsage(record);
                 if (isStBackendReq) {
                     lastStBackendRecordedAt = Date.now();
-                    if (reqChatSeq === chatGenerationSeq) {
+                    if (reqChatSeq === chatGenerationSeq && reqBackendSeq === stBackendFetchSeq) {
                         lastStBackendRecord = record;
                     }
                 }
                 resolveErrorCode("GCOST-FETCH");
 
-                if (category === "main" && reqChatSeq === chatGenerationSeq) {
+                if (category === "main" && reqChatSeq === chatGenerationSeq && reqMainSeq === mainFetchSeq) {
                     lastCapturedMainRecord = record;
                 }
             } catch (err) {
@@ -3110,7 +3229,7 @@ function installFetchInterceptor() {
             }
         })();
 
-        if (category === "main") {
+        if (category === "main" && reqChatSeq === chatGenerationSeq && reqMainSeq === mainFetchSeq) {
             pendingMainFetchIsQr = (caller === "qr");
             let wrappedPromise = null;
             wrappedPromise = analyzePromise.finally(() => {
@@ -3121,7 +3240,7 @@ function installFetchInterceptor() {
             });
             pendingMainFetchPromise = wrappedPromise;
         }
-        if (isStBackendReq) {
+        if (isStBackendReq && reqChatSeq === chatGenerationSeq && reqBackendSeq === stBackendFetchSeq) {
             let wrappedBackendPromise = null;
             wrappedBackendPromise = analyzePromise.finally(() => {
                 if (pendingStBackendFetchPromise === wrappedBackendPromise) {
@@ -3203,6 +3322,7 @@ function attachCostToMessage(message, newRecord) {
         if (newRecord.genType === "continue") {
             merged.costUsd = prev.costUsd + (Number(newRecord.costUsd) || 0);
             merged.costKrw = (prev.costKrw || 0) + (Number(newRecord.costKrw) || 0);
+            merged.lastTurnInput = Number(newRecord.totalInput) || 0;
             merged.totalInput = (prev.totalInput || 0) + (Number(newRecord.totalInput) || 0);
             merged.cacheTokens = (prev.cacheTokens || 0) + (Number(newRecord.cacheTokens) || 0);
             merged.cacheWriteTokens = (prev.cacheWriteTokens || 0) + (Number(newRecord.cacheWriteTokens) || 0);
@@ -3232,6 +3352,7 @@ function attachCostToMessage(message, newRecord) {
 async function onMessageReceived(messageId) {
     const settings = getSettings();
     if (!settings.enabled) return;
+    const startSeq = chatGenerationSeq;
 
     const message = chat[messageId];
     if (!message || message.is_user) return;
@@ -3256,6 +3377,7 @@ async function onMessageReceived(messageId) {
                 new Promise(resolve => setTimeout(resolve, 800)),
             ]);
         } catch { /* ignore */ }
+        if (startSeq !== chatGenerationSeq) return;
     }
 
     // fetch 인터셉터가 방금 메인(또는 QR 경유 ST 백엔드) 응답을 캡처했다면 그 실측/모델 데이터를 그대로 말풍선에 연결 (중복 집계 방지)
@@ -3270,6 +3392,7 @@ async function onMessageReceived(messageId) {
             lastPromptTokens = 0;
             lastPendingPromptMessages = null;
             await saveChatConditional();
+            if (startSeq !== chatGenerationSeq) return;
             renderAllBadges();
             return;
         }
@@ -3279,6 +3402,7 @@ async function onMessageReceived(messageId) {
     // 스트림 분석이 끝난 직후 말풍선 배지만 안전하게 연결
     if (activeFetchPromise && (pendingMainFetchPromise === activeFetchPromise || pendingStBackendFetchPromise === activeFetchPromise)) {
         activeFetchPromise.then(async () => {
+            if (startSeq !== chatGenerationSeq) return;
             const lateMain = (lastCapturedMainRecord && (Date.now() - lastCapturedMainRecord.capturedAt) < 30000) ? lastCapturedMainRecord : null;
             const lateBackend = (!lateMain && !message.is_system && lastStBackendRecord && (Date.now() - lastStBackendRecord.capturedAt) < 30000) ? lastStBackendRecord : null;
             const lateRec = lateMain || lateBackend;
@@ -3290,6 +3414,7 @@ async function onMessageReceived(messageId) {
                     lastPromptTokens = 0;
                     lastPendingPromptMessages = null;
                     await saveChatConditional();
+                    if (startSeq !== chatGenerationSeq) return;
                     renderAllBadges();
                 }
             }
@@ -3311,10 +3436,11 @@ async function onMessageReceived(messageId) {
     }
 
     const totalInput = await resolveLastPromptTokens();
-    if (totalInput <= 0) return;
+    if (startSeq !== chatGenerationSeq || totalInput <= 0) return;
 
     let outTokens = message.extra?.token_count || await getTokenCountAsync(message.mes || "");
     let thinkTokens = message.extra?.reasoning ? await getTokenCountAsync(message.extra.reasoning) : 0;
+    if (startSeq !== chatGenerationSeq) return;
     const estCachePct = getEffectiveFallbackCacheRate(settings);
     let cacheTokens = Math.floor(totalInput * (estCachePct / 100));
     let normalInput = Math.max(0, totalInput - cacheTokens);
@@ -3660,7 +3786,7 @@ function estimateMeasuredCacheRate(fallbackRate = 0, preferredModelKey = "") {
     try {
         const logs = loadRecentLogs();
         const measured = logs.filter(l => {
-            if (l.category !== "main" || l.isEstimated !== false) return false;
+            if (l.category !== "main" || l.isEstimated !== false || l.cacheReported === false) return false;
             const minTok = getMinCacheTokens(l.modelLabel || l.modelKey || "");
             return (l.totalInput || 0) >= minTok;
         });
@@ -3796,15 +3922,17 @@ async function openCostModal(upToIndex = null, defaultTab = "chat", opts = {}) {
             let outTokens = msgTokens;
             let thinkTokens = 0;
 
+            let ctxInput = 0;
             if (hasMeasured) {
                 measuredTurnCount += 1;
                 totalInput = prevCost.totalInput;
+                ctxInput = (Number(prevCost.lastTurnInput) > 0) ? Number(prevCost.lastTurnInput) : totalInput;
                 cacheTokens = Math.min(prevCost.cacheTokens || 0, totalInput);
                 cacheWriteTokens = Math.min(prevCost.cacheWriteTokens || 0, Math.max(0, totalInput - cacheTokens));
                 normalInput = Math.max(0, totalInput - cacheTokens - cacheWriteTokens);
                 outTokens = prevCost.outTokens ?? msgTokens;
                 thinkTokens = prevCost.thinkTokens || 0;
-                runningContext = Math.max(runningContext, totalInput);
+                runningContext = Math.max(runningContext, ctxInput);
             } else {
                 thinkTokens = msg.extra?.reasoning ? await getCachedTokenCount(msg.extra.reasoning) : 0;
                 totalInput = runningContext;
@@ -3812,6 +3940,7 @@ async function openCostModal(upToIndex = null, defaultTab = "chat", opts = {}) {
                     totalInput = maxContextLimit;
                     contextCapped = true;
                 }
+                ctxInput = totalInput;
 
                 // 공식 암묵적 캐싱 최소 토큰 임계값(2,048t / 4,096t) 이상일 때만 캐시 추정 적용
                 if (aiTurnCount > 1 && prevContextForCache >= minCacheTokens && totalInput >= minCacheTokens) {
@@ -3821,7 +3950,7 @@ async function openCostModal(upToIndex = null, defaultTab = "chat", opts = {}) {
             }
 
             const { costUsd, thinkCostUsd, isHighTier } = calcTurnCostUsd(
-                normalInput, cacheTokens, outTokens, thinkTokens, totalInput, settings, activeRegionalMult, cacheWriteTokens
+                normalInput, cacheTokens, outTokens, thinkTokens, ctxInput, settings, activeRegionalMult, cacheWriteTokens
             );
 
             sumNormalIn += normalInput;
@@ -3832,8 +3961,8 @@ async function openCostModal(upToIndex = null, defaultTab = "chat", opts = {}) {
             sumThinkUsd += thinkCostUsd;
 
             turnRecords.push({
-                index: i, normalInput, cacheTokens, outTokens, thinkTokens,
-                totalInput, isHighTier, hasMeasured, costUsd, costKrw: costUsd * settings.exchangeRate,
+                index: i, normalInput, cacheTokens, cacheWriteTokens, outTokens, thinkTokens,
+                totalInput, ctxInput, isHighTier, hasMeasured, costUsd, costKrw: costUsd * settings.exchangeRate,
                 thinkCostUsd, thinkCostKrw: thinkCostUsd * settings.exchangeRate,
             });
 
@@ -3858,12 +3987,10 @@ async function openCostModal(upToIndex = null, defaultTab = "chat", opts = {}) {
         chatResult = {
             maxIdx, aiTurnCount, measuredTurnCount,
             runningContext: effectiveNextContext,
-            rawRunningContext: runningContext,
             maxContextLimit, contextCapped,
             sumNormalIn, sumCacheIn, sumOut, sumThink,
             sumUsd, sumKrw: sumUsd * settings.exchangeRate,
             sumThinkUsd, sumThinkKrw: sumThinkUsd * settings.exchangeRate,
-            isFlexEstimate: activeTierState.isFlex,
             nextTurnUsd, nextTurnKrw: nextTurnUsd * settings.exchangeRate,
             nextTurnMissUsd, nextTurnMissKrw: nextTurnMissUsd * settings.exchangeRate,
             nextAvgOut, turnRecords,
@@ -3920,7 +4047,8 @@ function buildWalletCardHtml(settings, preloaded = null) {
     const wallets = loadWallets();
     if (!wallets.items.length) return "";
 
-    const { wallet: current, matchedBy, matchedName } = resolveTargetWalletWithReason(wallets);
+    const curConnSource = detectCurrentStConnection("", null, settings, false).reqSource || "";
+    const { wallet: current, matchedBy, matchedName } = resolveTargetWalletWithReason(wallets, curConnSource);
 
     const optionsHtml = `<option value="" ${!current ? "selected" : ""}>차감 안 함 (선택 해제)</option>`
         + wallets.items.map(w => {
@@ -4496,28 +4624,22 @@ function buildCacheAnalysisHtml() {
     const writeSimMult = 1.25 - (1.20 * hitRatio);
     const writeSimDiffPct = Math.round(Math.abs(1 - writeSimMult) * 100);
     const writeSimIsProfit = writeSimMult <= 1.0;
+    const writeSimTip = `내 실측 캐시율 ${totalHitPct}% (본전선 20.8% 대비 ${writeSimIsProfit ? "초과" : "미만"}) · ${writeSimIsProfit ? "Hydrogen 이후 모델에서도 캐싱 유지가 유리한 패턴이에요." : "프롬프트 앞부분 고정·간격 점검 시 절감 효과가 커져요."} ※ 참고 시뮬레이션이며 현재 실제 과금에는 반영되지 않아요.`;
     const writeSimBoxHtml = `
-        <div class="gcost-cache-sim-box ${writeSimIsProfit ? "ok" : "warn"}">
-            <div class="gcost-cache-sim-head">
-                <strong>2027/1/12 캐시 쓰기(1.25배) 예고 기준 참고 진단</strong>
-                <span>${writeSimIsProfit ? `입력비 약 ${writeSimDiffPct}% 절감 (이득)` : `입력비 약 ${writeSimDiffPct}% 증가 (주의)`}</span>
-            </div>
-            <div class="gcost-cache-sim-desc">
-                내 실측 캐시율 <strong>${totalHitPct}%</strong> (본전선 20.8% 대비 ${writeSimIsProfit ? "초과" : "미만"}) ·
-                ${writeSimIsProfit ? "Hydrogen 이후 모델에서도 캐싱 유지가 유리한 패턴이에요." : "프롬프트 앞부분 고정·간격 점검 시 절감 효과가 커져요."}
-                <span class="gcost-cache-sim-note">※ 참고 시뮬레이션이며 현재 실제 과금에는 반영되지 않아요.</span>
-            </div>
+        <div class="gcost-cache-diag-card ${writeSimIsProfit ? "ok" : "warn"}" tabindex="0" role="button" data-diag-title="2027/1/12 캐시 쓰기(1.25배) 예고 참고" data-diag-tip="${escapeHtml(writeSimTip)}" title="${escapeHtml(writeSimTip)}">
+            <span class="gcost-cache-diag-k"><span>1/12 캐시 쓰기(1.25x) 참고</span><span class="gcost-cache-diag-info" aria-hidden="true">i</span></span>
+            <strong class="gcost-cache-diag-v">${writeSimIsProfit ? `입력비 약 ${writeSimDiffPct}% 절감 (이득)` : `입력비 약 ${writeSimDiffPct}% 증가 (주의)`}</strong>
         </div>
     `;
 
     // 호출 간격 구간별 집계 (logs는 최신순이므로 i가 newer, i+1이 older)
     const buckets = [
-        { id: "0-1", label: "0 ~ 1분", min: 0, max: 60_000, count: 0, sumHit: 0, hitCalls: 0 },
-        { id: "1-3", label: "1 ~ 3분", min: 60_000, max: 180_000, count: 0, sumHit: 0, hitCalls: 0 },
-        { id: "3-5", label: "3 ~ 5분", min: 180_000, max: 300_000, count: 0, sumHit: 0, hitCalls: 0 },
-        { id: "5-10", label: "5 ~ 10분", min: 300_000, max: 600_000, count: 0, sumHit: 0, hitCalls: 0 },
-        { id: "10-30", label: "10 ~ 30분", min: 600_000, max: 1_800_000, count: 0, sumHit: 0, hitCalls: 0 },
-        { id: "30+", label: "30분 이상", min: 1_800_000, max: Infinity, count: 0, sumHit: 0, hitCalls: 0 },
+        { id: "0-1", label: "0 ~ 1분", min: 0, max: 60_000, count: 0, sumHit: 0 },
+        { id: "1-3", label: "1 ~ 3분", min: 60_000, max: 180_000, count: 0, sumHit: 0 },
+        { id: "3-5", label: "3 ~ 5분", min: 180_000, max: 300_000, count: 0, sumHit: 0 },
+        { id: "5-10", label: "5 ~ 10분", min: 300_000, max: 600_000, count: 0, sumHit: 0 },
+        { id: "10-30", label: "10 ~ 30분", min: 600_000, max: 1_800_000, count: 0, sumHit: 0 },
+        { id: "30+", label: "30분 이상", min: 1_800_000, max: Infinity, count: 0, sumHit: 0 },
     ];
 
     const gapByIdx = new Map();
@@ -4539,12 +4661,12 @@ function buildCacheAnalysisHtml() {
             totalGapMs += diff;
             gapCount += 1;
         }
+        if (cur.cacheReported === false) continue;
         const hitRate = cur.totalInput > 0 ? (cur.cacheTokens || 0) / cur.totalInput : 0;
         const bucket = buckets.find(b => diff >= b.min && diff < b.max);
         if (bucket) {
             bucket.count += 1;
             bucket.sumHit += hitRate * 100;
-            if (hitRate > 0) bucket.hitCalls += 1;
         }
     }
 
@@ -4577,8 +4699,14 @@ function buildCacheAnalysisHtml() {
         const barClass = pct >= 70 ? "high" : (pct >= 30 ? "mid" : "low");
         const dateMmDd = (typeof l.date === "string" && l.date.length >= 10) ? l.date.slice(5).replace("-", "/") : "";
         const timeText = dateMmDd ? `${dateMmDd} ${l.time || ""}`.trim() : (l.time || "");
+        const isCacheUnreported = l.cacheReported === false && cacheIn === 0;
+        const savedCellHtml = savedKrw >= 1
+            ? `-${Math.round(savedKrw).toLocaleString()}원`
+            : (isCacheUnreported
+                ? `<span class="gcost-cache-miss-badge" title="프록시·중계 응답에 캐시 필드가 없어 보수적으로 0% 계산됨 (자동 평균 제외)">측정 미스</span>`
+                : "-");
         return `
-            <div class="gcost-cache-tl-row" title="${escapeHtml(`${l.date || ""} ${l.time || ""} · ${l.modelLabel} · 입력 ${totalIn.toLocaleString()}t (캐시 ${cacheIn.toLocaleString()}t)`)}">
+            <div class="gcost-cache-tl-row" title="${escapeHtml(`${l.date || ""} ${l.time || ""} · ${l.modelLabel} · 입력 ${totalIn.toLocaleString()}t (캐시 ${cacheIn.toLocaleString()}t)${isCacheUnreported ? " · 프록시 캐시 필드 미보고" : ""}`)}">
                 <span class="gcost-cache-tl-time">${escapeHtml(timeText)}</span>
                 <span class="gcost-cache-tl-gap">${escapeHtml(gapBadge)}</span>
                 <span class="gcost-cache-tl-in">${fmtK(totalIn)}t</span>
@@ -4586,48 +4714,54 @@ function buildCacheAnalysisHtml() {
                     <div class="gcost-cache-bar-fill ${barClass}" style="width:${pct > 0 ? Math.max(4, pct) : 0}%"></div>
                 </div>
                 <span class="gcost-cache-tl-pct">${pct}%</span>
-                <span class="gcost-cache-tl-saved">${savedKrw >= 1 ? `-${Math.round(savedKrw).toLocaleString()}원` : "-"}</span>
+                <span class="gcost-cache-tl-saved">${savedCellHtml}</span>
             </div>
         `;
     }).join("");
 
-    // [v3.3.0] 최근 5턴 이내 캐시 0% 풀미스 원인 4종 자동 구분 (모델 변경 · 도구/추론 설정 변경 · 앞부분 4,096t+ 고정 구간 변경 · 간격/서버 요인)
+    // [v3.3.0 / v3.4.2] 최근 5턴 이내 캐시 0% 풀미스 원인 4종 자동 구분 (2열 컴팩트 카드 + 호버/탭 상세 안내)
     let prefixDiagHtml = "";
     const diagWindow = Math.min(eligibleLogs.length - 1, 5);
     for (let i = 0; i < diagWindow; i++) {
         const cur = eligibleLogs[i];
-        if ((cur.cacheTokens || 0) !== 0) continue;
+        if ((cur.cacheTokens || 0) !== 0 || cur.cacheReported === false) continue;
         const prev = eligibleLogs[i + 1];
         if (cur.chatId && prev.chatId && cur.chatId !== prev.chatId) continue;
+        let diagTone = "";
+        let diagShort = "";
+        let diagDetail = "";
         if (cur.modelKey && prev.modelKey && cur.modelKey !== prev.modelKey) {
-            const fromModel = escapeHtml(prev.modelLabel || prev.modelKey);
-            const toModel = escapeHtml(cur.modelLabel || cur.modelKey);
-            prefixDiagHtml = `
-                <div class="gcost-insight-bar ok">
-                    <span class="gcost-insight-label">최근 캐시 0% 진단 · <strong>모델 변경 감지</strong></span>
-                    <span class="gcost-insight-note">직전 턴(${fromModel})에서 ${toModel}(으)로 모델이 바뀌어 새 KV 캐시가 생성됐어요 (모델별 캐시 독립 유지 · 정상 동작)</span>
-                </div>
-            `;
+            const fromModel = prev.modelLabel || prev.modelKey;
+            const toModel = cur.modelLabel || cur.modelKey;
+            diagTone = "ok";
+            diagShort = "모델 변경 감지";
+            diagDetail = `직전 턴(${fromModel})에서 ${toModel}(으)로 모델이 바뀌어 새 KV 캐시가 생성됐어요 (모델별 캐시 독립 유지 · 정상 동작)`;
         } else if ((cur.configSig || prev.configSig) && (cur.configSig || "") !== (prev.configSig || "")) {
-            prefixDiagHtml = `
-                <div class="gcost-insight-bar warn">
-                    <span class="gcost-insight-label">최근 캐시 0% 진단 · <strong>도구 · 추론 강도 변경 감지</strong></span>
-                    <span class="gcost-insight-note">직전 턴과 도구(Tools) 선언 또는 추론 강도(Thinking Level)가 달라져 캐시가 초기화됐어요 (Token 0 직렬화 규칙)</span>
-                </div>
-            `;
+            diagTone = "warn";
+            diagShort = "도구 · 추론 강도 변경";
+            diagDetail = "직전 턴과 도구(Tools) 선언 또는 추론 강도(Thinking Level)가 달라져 캐시가 초기화됐어요 (Token 0 직렬화 규칙)";
         } else if (cur.prefixHash && prev.prefixHash) {
             const changed = cur.prefixHash !== prev.prefixHash;
+            diagTone = changed ? "warn" : "ok";
+            diagShort = changed ? "앞부분 고정 구간 변경" : "앞부분 · 설정 동일";
+            diagDetail = changed
+                ? "직전 턴 대비 앞부분 고정 구간(4,096t+ 영역)이 바뀌어 캐시가 초기화됐어요 (시간·랜덤 매크로, 동적 로어북·요약 위치 점검)"
+                : "앞부분과 도구·추론 설정은 동일하므로 호출 간격 경과, 리전 이동 또는 서버 일시 축출일 가능성이 높아요";
+        }
+        if (diagShort) {
             prefixDiagHtml = `
-                <div class="gcost-insight-bar ${changed ? "warn" : "ok"}">
-                    <span class="gcost-insight-label">최근 캐시 0% 진단 · <strong>${changed ? "앞부분 고정 구간 변경 감지" : "앞부분 · 설정 동일"}</strong></span>
-                    <span class="gcost-insight-note">${changed
-                        ? "직전 턴 대비 앞부분 고정 구간(4,096t+ 영역)이 바뀌어 캐시가 초기화됐어요 (시간·랜덤 매크로, 동적 로어북·요약 위치 점검)"
-                        : "앞부분과 도구·추론 설정은 동일하므로 호출 간격 경과, 리전 이동 또는 서버 일시 축출일 가능성이 높아요"}</span>
+                <div class="gcost-cache-diag-card ${diagTone}" tabindex="0" role="button" data-diag-title="최근 캐시 0% 진단 · ${escapeHtml(diagShort)}" data-diag-tip="${escapeHtml(diagDetail)}" title="${escapeHtml(diagDetail)}">
+                    <span class="gcost-cache-diag-k"><span>최근 캐시 0% 진단</span><span class="gcost-cache-diag-info" aria-hidden="true">i</span></span>
+                    <strong class="gcost-cache-diag-v">${escapeHtml(diagShort)}</strong>
                 </div>
             `;
         }
         break;
     }
+
+    const cacheDiagStripHtml = (prefixDiagHtml || writeSimBoxHtml)
+        ? `<div class="gcost-cache-diag-strip">${prefixDiagHtml}${writeSimBoxHtml}</div>`
+        : "";
 
     return `
         <div class="gcost-summary-cards gcost-cards-3">
@@ -4648,8 +4782,7 @@ function buildCacheAnalysisHtml() {
             </div>
         </div>
 
-        ${prefixDiagHtml}
-        ${writeSimBoxHtml}
+        ${cacheDiagStripHtml}
 
         <div class="gcost-compare-header">
             <span class="gcost-compare-title-wrap">
@@ -6065,14 +6198,19 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         }
 
         const activeGeminiPlatform = detectActiveGeminiPlatform(settings);
+        const compareConn = detectCurrentStConnection("", null, settings, false);
+        const compareWallet = resolveTargetWallet(loadWallets(), compareConn.reqSource || "");
+        const geminiRowMult = getEstimateTierState(settings, false, true, compareWallet).effectiveMult;
+        const otherRowMult = getEstimateTierState(settings, false, false, compareWallet).effectiveMult;
+        const customRowMult = getEstimateTierState(settings, true, false, compareWallet).effectiveMult;
 
         const renderCompareRow = ({ key, label, pricing, isGemini, isPinnedOther, platforms, platformNote }) => {
             const isCustomRow = key === "custom" || key.startsWith("custom_");
-            const rowMult = getEstimateTierState(settings, isCustomRow, isGemini).effectiveMult;
+            const rowMult = isCustomRow ? customRowMult : (isGemini ? geminiRowMult : otherRowMult);
             let modelUsd = 0;
             result.turnRecords.forEach(t => {
                 const { costUsd } = calcTurnCostUsd(
-                    t.normalInput, t.cacheTokens, t.outTokens, t.thinkTokens, t.totalInput, pricing, rowMult
+                    t.normalInput, t.cacheTokens, t.outTokens, t.thinkTokens, t.ctxInput || t.totalInput, pricing, rowMult, t.cacheWriteTokens || 0
                 );
                 modelUsd += costUsd;
             });
@@ -6319,7 +6457,8 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
             wData.paused = false;
         }
         saveWallets(wData);
-        const resolved = resolveTargetWalletWithReason(wData);
+        const curConnSource = detectCurrentStConnection("", null, getSettings(), false).reqSource || "";
+        const resolved = resolveTargetWalletWithReason(wData, curConnSource);
         if (nextId && resolved.wallet && resolved.wallet.id !== nextId && (resolved.matchedBy === "keyLabel" || resolved.matchedBy === "profile")) {
             if (window.toastr) {
                 toastr.info(`현재 활성 키/프로필(${toastText(resolved.matchedName)})이 [${toastText(resolved.wallet.name)}]에 자동 매칭되어 있어요.`);
@@ -6707,7 +6846,15 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         if ($(e.target).closest(".gcost-log-del-btn, .gcost-log-reg-btn").length) return;
         const tip = $(this).attr("title");
         if (tip && window.toastr) {
-            toastr.info(tip.replace(/\n/g, " · "), "호출 상세", { timeOut: 4000 });
+            toastr.info(toastText(tip.replace(/\n/g, " · ")), "호출 상세", { timeOut: 4000 });
+        }
+    });
+
+    modalHtml.on("click", ".gcost-cache-diag-card", function () {
+        const title = String($(this).attr("data-diag-title") || "캐싱 진단");
+        const tip = String($(this).attr("data-diag-tip") || "");
+        if (tip && window.toastr) {
+            toastr.info(toastText(tip), toastText(title), { timeOut: 5000 });
         }
     });
 

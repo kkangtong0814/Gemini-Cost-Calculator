@@ -1,5 +1,5 @@
 /* =========================================================
-   Gemini Cost Calculator v3.4.0 - Clean Slate UI + Dark Slate
+   Gemini Cost Calculator v3.4.2 - Clean Slate UI + Dark Slate
    ========================================================= */
 
 .gcost-row {
@@ -150,6 +150,7 @@
     align-items: flex-start !important;
     justify-content: center !important;
     overflow-y: auto !important;
+    overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
     padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom)) 14px !important;
     box-sizing: border-box !important;
@@ -293,6 +294,7 @@
     padding: 14px 16px !important;
     margin: 0 !important;
     overflow-y: auto !important;
+    overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
     flex: 1 1 auto !important;
     min-height: 0 !important;
@@ -832,7 +834,7 @@
     font-size: 11px;
     line-height: 1.45;
     opacity: 0.92;
-    text-align: right;
+    text-align: left;
     white-space: normal;
     word-break: keep-all;
     overflow: visible;
@@ -1591,13 +1593,13 @@
    ========================================================= */
 @media (max-width: 520px) {
     .gcost-modal-overlay {
-        padding: 8px;
+        padding: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom)) 8px !important;
     }
 
     .gcost-modal {
         max-height: 88vh !important;
         max-height: 88dvh !important;
-        border-radius: 12px;
+        border-radius: 12px !important;
     }
 
     .gcost-modal:not(.gcost-diag-modal):not(.gcost-receipt-modal):not(.gcost-cguide-modal) {
@@ -1606,28 +1608,28 @@
     }
 
     .gcost-modal-header {
-        padding: 10px 12px;
+        padding: 10px 12px !important;
     }
 
     .gcost-modal-header h3 {
-        font-size: 14px;
+        font-size: 14px !important;
     }
 
     .gcost-modal-header-right {
-        gap: 8px;
+        gap: 8px !important;
     }
 
     .gcost-tabs {
-        padding: 6px 10px 0 10px;
+        padding: 6px 10px 0 10px !important;
     }
 
     .gcost-tab-btn {
-        padding: 7px 9px;
-        font-size: 12px;
+        padding: 7px 9px !important;
+        font-size: 12px !important;
     }
 
     .gcost-modal-body {
-        padding: 10px 12px;
+        padding: 10px 12px !important;
     }
 
     .gcost-summary-cards.gcost-cards-3 {
@@ -1996,6 +1998,11 @@ html body.gcost-theme-dark .gcost-modal-overlay .gcost-modal select.gcost-wallet
     background-color: #12161d !important;
     box-shadow: inset 0 0 0 100px #12161d !important;
     border-color: var(--gcost-d-accent-border) !important;
+}
+
+html body.gcost-theme-dark .gcost-modal-overlay .gcost-modal input.gcost-mset-input:focus:not(:focus-visible),
+html body.gcost-theme-dark .gcost-modal-overlay .gcost-modal select.gcost-mset-select:focus:not(:focus-visible),
+html body.gcost-theme-dark .gcost-modal-overlay .gcost-modal select.gcost-wallet-select:focus:not(:focus-visible) {
     outline: none !important;
 }
 
@@ -2168,6 +2175,16 @@ body.gcost-theme-dark .gcost-cache-bar-fill.low {
 }
 
 /* 상태 배너 (저채도 파스텔 + 깊은 틴트) */
+body.gcost-theme-dark .gcost-insight-bar {
+    background: var(--gcost-d-surface) !important;
+    border-color: var(--gcost-d-border) !important;
+    color: var(--gcost-d-text-2) !important;
+}
+
+body.gcost-theme-dark .gcost-insight-bar strong {
+    color: var(--gcost-d-text-1) !important;
+}
+
 body.gcost-theme-dark .gcost-insight-bar.ok,
 body.gcost-theme-dark .gcost-cache-sim-box.ok,
 body.gcost-theme-dark .gcost-diag-status.ok {
@@ -3822,7 +3839,7 @@ body.gcost-theme-dark .gcost-other-pin-tag {
 }
 
 .gcost-drawer-open-btn {
-    width: 100%;
+    width: 100% !important;
     padding: 8px 12px !important;
     font-size: 13px !important;
     font-weight: 700 !important;
@@ -4526,5 +4543,150 @@ body.gcost-theme-dark .gcost-live-seg-btn.active {
     .gcost-live-seg-btn {
         font-size: 10.5px !important;
         padding: 5px 2px !important;
+    }
+    .gcost-modal-header-right {
+        gap: 8px !important;
+    }
+}
+
+/* [v3.4.2] 프록시 캐시 필드 미보고(측정 미스) 강조 배지 */
+.gcost-cache-miss-badge {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1.4;
+    color: #b45309;
+    background: #fef3c7;
+    border: 1px solid #fcd34d;
+    white-space: nowrap;
+}
+
+body.gcost-theme-dark .gcost-cache-miss-badge {
+    color: #fbbf24 !important;
+    background: rgba(245, 158, 11, 0.16) !important;
+    border-color: rgba(245, 158, 11, 0.42) !important;
+}
+
+/* [v3.4.2] 캐싱 분석 2열 컴팩트 진단 스트립 (호버/탭 상세 안내) */
+.gcost-cache-diag-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 8px;
+    margin: 2px 0 10px 0;
+}
+
+.gcost-cache-diag-card {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 11px;
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #334155;
+    cursor: pointer;
+    box-sizing: border-box;
+    min-width: 0;
+    transition: border-color 0.15s ease, filter 0.15s ease;
+}
+
+.gcost-cache-diag-card:hover {
+    filter: brightness(0.98);
+}
+
+.gcost-cache-diag-card.ok {
+    background: #f0fdf4;
+    border-color: #bbf7d0;
+    color: #166534;
+}
+
+.gcost-cache-diag-card.warn {
+    background: #fffbeb;
+    border-color: #fde68a;
+    color: #92400e;
+}
+
+.gcost-cache-diag-k {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    width: 100%;
+    font-size: 10.5px;
+    font-weight: 600;
+    opacity: 0.9;
+    line-height: 1.35;
+    min-width: 0;
+}
+
+.gcost-cache-diag-k > span:first-child {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.gcost-cache-diag-info {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.65);
+    border: 1px solid currentColor;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 9.5px;
+    font-weight: 800;
+    font-style: normal;
+    line-height: 1;
+    opacity: 0.72;
+}
+
+body.gcost-theme-dark .gcost-cache-diag-info {
+    background: rgba(255, 255, 255, 0.08) !important;
+}
+
+.gcost-cache-diag-v {
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.35;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+body.gcost-theme-dark .gcost-cache-diag-card.ok {
+    background: #182923 !important;
+    border-color: #274c3e !important;
+    color: #86dfb2 !important;
+}
+
+body.gcost-theme-dark .gcost-cache-diag-card.warn {
+    background: #2c2417 !important;
+    border-color: #574523 !important;
+    color: #f5cf76 !important;
+}
+
+@media (max-width: 520px) {
+    .gcost-cache-diag-strip {
+        grid-template-columns: 1fr;
+        gap: 6px;
+    }
+}
+
+/* [v3.4.2] SillyTavern toastr 알림이 GCC 모달 뒤로 가려지지 않도록 최상단 보장 */
+body:has(.gcost-modal-overlay) #toast-container {
+    z-index: 2147483647 !important;
+}
+
+/* [v3.4.2] 접근성: 모션 최소화 선호 시 트랜지션 완화 */
+@media (prefers-reduced-motion: reduce) {
+    .gcost-modal *,
+    .gcost-modal-overlay * {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
     }
 }

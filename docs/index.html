@@ -33,7 +33,7 @@
       --surface-3: #2a3344;
       --ink: #eef2f7;
       --ink-2: #aeb8c9;
-      --ink-3: #7d899e;
+      --ink-3: #8e9ab0;
       --line: rgba(148, 163, 184, 0.14);
       --line-strong: rgba(148, 163, 184, 0.28);
       --dash: rgba(148, 163, 184, 0.25);
@@ -45,6 +45,9 @@
 
     * { box-sizing: border-box; }
     html { scroll-behavior: smooth; }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+    }
 
     body {
       margin: 0;
@@ -1082,9 +1085,10 @@
       .spec-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
 
+    .kpi-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     @media (max-width: 520px) {
       .section-card { padding: 20px 16px; }
-      .f-row2, .kpi-grid { grid-template-columns: 1fr; }
+      .f-row2, .kpi-grid, .kpi-grid-3 { grid-template-columns: 1fr; }
       .f-group select,
       .f-group input[type="number"] { font-size: 16px; }
       .url-bar { flex-wrap: wrap; padding: 8px 10px; }
@@ -1104,7 +1108,7 @@
         <div class="side-title">Gemini Cost Calculator</div>
         <div class="side-meta mono">
           <span class="side-dot"></span>
-          <span>SillyTavern Extension · v3.4.1</span>
+          <span>SillyTavern Extension · v3.4.2</span>
         </div>
       </div>
 
@@ -1303,7 +1307,7 @@
                 <span style="color:var(--ink-3);">·</span>
                 <span>누적 4,720원 ($3.5758)</span>
               </div>
-              <div class="kpi-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:12px;">
+              <div class="kpi-grid kpi-grid-3" style="margin-bottom:12px;">
                 <div class="kpi primary" style="padding:12px;">
                   <div class="kpi-k">이번 턴 (#23)</div>
                   <div class="kpi-v num" style="font-size:18px;">192원</div>
@@ -1744,9 +1748,9 @@
         <h2 class="sec-h2">업데이트 로그</h2>
         <p class="sec-lead">최근 버전부터 이전 아카이브까지 모든 변경 이력을 확인할 수 있습니다.</p>
 
-        <div class="log-card" style="border-color:var(--ink);border-left:4px solid var(--ink);background:#f8fafc;margin-bottom:14px;">
+        <div class="log-card" style="border-color:var(--ink);border-left:4px solid var(--ink);background:var(--surface-2);margin-bottom:14px;">
           <div class="log-head">
-            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · 최근 업데이트(v3.4.1) 핵심 포인트</strong></div>
+            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · 최근 업데이트(v3.4.2) 핵심 포인트</strong></div>
           </div>
           <p style="font-size:13.5px;color:var(--ink-2);margin:6px 0 10px;">
             <strong>전체 내역</strong> 5종 통합 탭·지갑 소진일·CSV 내보내기 개편에 이어, 캐시 타임라인 날짜 표시와 다중 API 키 실시간 매칭 등 실사용 안정화까지 모두 반영했습니다.
@@ -1762,8 +1766,19 @@
         <div class="log-timeline">
           <div class="log-card latest">
             <div class="log-head">
-              <div><span class="tag tag-dark mono">v3.4.1</span><strong>캐시 타임라인 날짜 표시 · 모델별 캐시 분리 · ST 키 동적 매칭 · QA 안정화 패치</strong></div>
+              <div><span class="tag tag-dark mono">v3.4.2</span><strong>지갑·동시성·중지 과금 보강 · 프록시 측정 미스 배지 · 전송 지연 제거 · 모바일/다크 마감</strong></div>
               <span class="tag mono" style="margin:0;">최신</span>
+            </div>
+            <ul>
+              <li><strong>지갑 · 과금 · 동시성 안정화:</strong> <code>custom</code> 중계 2턴째 지갑 차감 중단, 다중 제공사 지갑 UI 불일치, 스트리밍 중지(Stop) 시 기발생 비용 누락, <code>Continue</code> 컨텍스트 2배 뻥튀기, 동시 요청·채팅방 전환 경합 및 <code>aux</code> 배지 가로채기를 해결했습니다.</li>
+              <li><strong>캐시 <code>측정 미스</code> 배지 · 2열 진단 카드 &amp; 성능 개선:</strong> 프록시 응답에 캐시 필드가 없을 때 타임라인에 <strong>측정 미스</strong> 강조 배지를 표시(자동 평균 제외 · 과금은 보수적 0% 유지)하고, 상단 진단 박스 2종을 2열 컴팩트 카드(<code>i</code> 호버·탭 상세 알림)로 정돈했으며, 프리셋 UUID vs 확장 프롬프트 분리, <code>onPromptReadyLast</code> 비동기화(전송 지연 제거), <code>renderCompareRow</code> 반복 파싱 최적화를 적용했습니다.</li>
+              <li><strong>모바일(390px) · 다크 모드 · 팝업 &amp; 버전 통일:</strong> 추론 비용 바 다크 모드 적용, SillyTavern 알림창(<code>toastr</code>)이 GCC 모달 앞으로 뜨도록 최상단 <code>z-index</code> 보정, 모바일 모달 패딩 <code>!important</code> 정합화, 다크 모드 <code>:focus-visible</code> 복구, 홈페이지 다크 카드 배경·390px KPI 1열 전환, <code>prefers-reduced-motion</code> 및 전 파일 <code>v3.4.2</code> 표기 통일을 완료했습니다.</li>
+            </ul>
+          </div>
+
+          <div class="log-card">
+            <div class="log-head">
+              <div><span class="tag tag-dark mono">v3.4.1</span><strong>캐시 타임라인 날짜 표시 · 모델별 캐시 분리 · ST 키 동적 매칭 · QA 안정화 패치</strong></div>
             </div>
             <ul>
               <li><strong>캐싱 분석 &amp; 프롬프트 정확도 개선:</strong> 최근 실측 턴별 캐시 타임라인에 <code>MM/DD HH:mm</code> 날짜를 함께 표시하고, 모델별 캐시 적중률 분리 집계와 프롬프트 내용 해시·채팅방 전환 가드를 보강했습니다.</li>

@@ -1,4 +1,4 @@
-# Gemini Cost Calculator (v3.4.1)
+# Gemini Cost Calculator (v3.4.2)
 
 SillyTavern에서 Gemini API 및 주요 타사 모델 사용 비용을 원화(KRW)와 달러(USD)로 간편하게 확인하고 관리할 수 있는 서드파티 확장입니다.
 
@@ -7,6 +7,20 @@ SillyTavern에서 Gemini API 및 주요 타사 모델 사용 비용을 원화(KR
 > **로컬 전용 · 외부 전송 없음:** 이 확장은 네트워크 응답의 토큰 메타데이터(`usage`)만 브라우저 메모리에서 로컬 집계하며, API 키 원문·채팅 내용·사용량 데이터를 외부 서버로 일절 전송하지 않습니다.
 
 ## 업데이트 로그
+
+### v3.4.2
+- **지갑 · 과금 · 동시성 핵심 안정화:**
+  - `custom` 연결(Vertex/AIS 중계·직결 등)에서 2턴째부터 지갑 차감이 건너뛰어지던 문제를 해결했습니다.
+  - 다중 제공사 사용 시 `[전체 내역]` 지갑 카드·드롭다운이 실제 차감 지갑과 일치하도록 현재 연결 출처를 반영했습니다.
+  - 스트리밍 도중 생성 중지(Stop) 시에도 기발생 입력·일부 출력 비용을 보수적으로 보존하며, `Continue`(이어쓰기) 시 컨텍스트 2배 뻥튀기 및 `200k+` 오탐을 차단했습니다.
+  - 동시 요청·채팅방 전환 시 요청 시퀀스(`mainFetchSeq`)·채팅 ID 스냅샷·`onMessageReceived` 세대 가드를 추가하고, 백그라운드 `quiet`/`aux` 호출의 메인 배지 가로채기를 차단했습니다.
+  - `getSettings()`에서 `Gemini 3.8 Flash` 2027-01-01 정가 전환을 반영하고, 60초 QR 오분류·OpenAI 후속 청크 `reasoning_tokens` 이중 합산·레거시 `autoCache: false` 복구 불가를 수정했습니다.
+- **프롬프트·캐시 측정 정확도 & 성능 개선:**
+  - `캐싱 분석` 타임라인에서 프록시·중계 응답에 캐시 필드가 없는 경우 **`측정 미스`** 강조 배지를 표시하고 자동 캐시율 평균에서 제외합니다. (과금은 보수적 0% 유지, Gemini 네이티브 0%는 기존 그대로 `0%`)
+  - `classifyPromptTag()`가 활성 프리셋(`oai_settings.prompts`) ID 집합과 대조해 프리셋 UUID와 외부 확장 주입 프롬프트를 정확히 구분하며, `getCurrentPromptFingerprint()`에 프리셋 내용 해시와 `prompt_order` 활성 상태를 반영했습니다.
+  - `onPromptReadyLast`의 토크나이저 집계를 백그라운드 비동기로 분리해 전송 지연(TTFT)을 제거하고, 모델별 비교표의 반복 `localStorage` 파싱을 1회 사전 계산으로 최적화했습니다. (`fetch(new Request(...))` 및 SSE `TextDecoder` EOF 플러시 지원)
+- **UI · 모바일(390px) · 다크 모드 · 버전 통일:**
+  - `style.css` 모바일 미디어쿼리 `!important` 정합화, 다크 모드 `:focus-visible` 포커스 링 복구, `overscroll-behavior: contain`, `prefers-reduced-motion`, 드로어 CTA 풀폭 적용, 홈페이지 다크 모드 카드 배경 및 390px KPI 1열 전환을 반영하고 모든 파일의 버전 표기를 `v3.4.2`로 통일했습니다.
 
 ### v3.4.1
 - **캐싱·프롬프트 측정 정확도 & UI 개선:**
