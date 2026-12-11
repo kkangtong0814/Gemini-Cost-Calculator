@@ -1,5 +1,5 @@
 /* =========================================================
-   Gemini Cost Calculator v3.4.2 - Clean Slate UI + Dark Slate
+   Gemini Cost Calculator v3.4.3 - Clean Slate UI + Dark Slate
    ========================================================= */
 
 .gcost-row {
@@ -1531,11 +1531,6 @@
 }
 
 .gcost-wallet-saved-row {
-    display: grid;
-    grid-template-columns: 1fr auto auto auto auto auto;
-    align-items: center;
-    gap: 5px;
-    padding: 4px 6px;
     border-radius: 7px;
     background: #f8fafc;
     border: 1px solid transparent;
@@ -2909,10 +2904,6 @@ body.gcost-theme-dark .gcost-tier-mode-row {
 }
 
 @media (max-width: 520px) {
-    .gcost-modal-header-right {
-        gap: 4px !important;
-    }
-
     .gcost-conn-toggle-btn {
         padding: 4px 6px !important;
         font-size: 11.5px !important;
@@ -4543,9 +4534,6 @@ body.gcost-theme-dark .gcost-live-seg-btn.active {
     .gcost-live-seg-btn {
         font-size: 10.5px !important;
         padding: 5px 2px !important;
-    }
-    .gcost-modal-header-right {
-        gap: 8px !important;
     }
 }
 

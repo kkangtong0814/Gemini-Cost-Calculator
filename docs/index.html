@@ -1108,7 +1108,7 @@
         <div class="side-title">Gemini Cost Calculator</div>
         <div class="side-meta mono">
           <span class="side-dot"></span>
-          <span>SillyTavern Extension · v3.4.2</span>
+          <span>SillyTavern Extension · v3.4.3</span>
         </div>
       </div>
 
@@ -1750,7 +1750,7 @@
 
         <div class="log-card" style="border-color:var(--ink);border-left:4px solid var(--ink);background:var(--surface-2);margin-bottom:14px;">
           <div class="log-head">
-            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · 최근 업데이트(v3.4.2) 핵심 포인트</strong></div>
+            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · 최근 업데이트(v3.4.3) 핵심 포인트</strong></div>
           </div>
           <p style="font-size:13.5px;color:var(--ink-2);margin:6px 0 10px;">
             <strong>전체 내역</strong> 5종 통합 탭·지갑 소진일·CSV 내보내기 개편에 이어, 캐시 타임라인 날짜 표시와 다중 API 키 실시간 매칭 등 실사용 안정화까지 모두 반영했습니다.
@@ -1766,8 +1766,20 @@
         <div class="log-timeline">
           <div class="log-card latest">
             <div class="log-head">
-              <div><span class="tag tag-dark mono">v3.4.2</span><strong>지갑·동시성·중지 과금 보강 · 프록시 측정 미스 배지 · 전송 지연 제거 · 모바일/다크 마감</strong></div>
+              <div><span class="tag tag-dark mono">v3.4.3</span><strong>제공사별 공식 캐시 임계값 분리 · 배지 배수 표시 · 프롬프트 지문·접근성 마감</strong></div>
               <span class="tag mono" style="margin:0;">최신</span>
+            </div>
+            <ul>
+              <li><strong>제공사·모델별 공식 캐시 최소 임계값 분리:</strong> <code>DeepSeek 64t</code>, <code>Claude 5.5(Opus·Sonnet·Haiku)·Opus 5 512t</code>, <code>OpenAI(GPT·o)·Claude 4.x 1,024t</code>, <code>Gemini 2.5·Opus 4.7 2,048t</code>, <code>Gemini 3.x·4 / Haiku 4.5 4,096t</code> 등 공식 문서 기준으로 분리해 타사 모델의 짧은 채팅도 캐싱 분석에 정확히 반영됩니다.</li>
+              <li><strong>말풍선 배지 적용 배수 가시화:</strong> 말풍선 배지 툴팁의 <code>[모델]</code> 줄에 <code>리전 +10%</code>, <code>중계 ×N</code>, <code>Flex -50%</code> 적용 상태를 함께 표시해 정가 대비 차이 원인을 한눈에 확인할 수 있습니다.</li>
+              <li><strong>미등록 모델 1회 안내 &amp; 단가 소급 재계산:</strong> 단가표에 없는 신모델·구모델이 임시 단가로 계산될 때 세션당 1회 안내 알림을 띄우고, <code>+단가</code>로 새 단가를 등록하면 기존 임시 기록(로그·통계·지갑 차액·채팅 배지)까지 새 단가로 한 번에 소급 교정할 수 있습니다. (DeepSeek·MiMo 버전 가드 보강 포함)</li>
+              <li><strong>프롬프트 지문 · 접근성 · 코드 정리:</strong> 캐릭터 카드의 <code>mes_example</code>·<code>system_prompt</code>·<code>post_history_instructions</code> 변경 감지 추가, 자동 측정 실패 시 <code>"자동 측정 불가 · 기본값 사용"</code> 안내 명확화, 캐시 진단 카드 키보드(<code>Enter</code>/<code>Space</code>) 지원, 프리셋 메타 필드 및 <code>style.css</code> 중복 규칙을 정리했습니다.</li>
+            </ul>
+          </div>
+
+          <div class="log-card">
+            <div class="log-head">
+              <div><span class="tag tag-dark mono">v3.4.2</span><strong>지갑·동시성·중지 과금 보강 · 프록시 측정 미스 배지 · 전송 지연 제거 · 모바일/다크 마감</strong></div>
             </div>
             <ul>
               <li><strong>지갑 · 과금 · 동시성 안정화:</strong> <code>custom</code> 중계 2턴째 지갑 차감 중단, 다중 제공사 지갑 UI 불일치, 스트리밍 중지(Stop) 시 기발생 비용 누락, <code>Continue</code> 컨텍스트 2배 뻥튀기, 동시 요청·채팅방 전환 경합 및 <code>aux</code> 배지 가로채기를 해결했습니다.</li>
@@ -2134,7 +2146,7 @@
       const LIVE_SEG_DEMO = {
         logs: [
           { left: '<span class="tag tag-dark">메인</span>Carbon · kkangtong', right: '21:39 · 192원' },
-          { left: '<span class="tag">QR</span>Carbon · qr', right: '21:35 · 166원' },
+          { left: '<span class="tag">QR</span>Carbon · qrsample', right: '21:35 · 166원' },
           { left: '<span class="tag">확장</span>my-proxy-model <span class="tag">+단가</span> · extension', right: '21:30 · 17원' }
         ],
         model: [
@@ -2143,7 +2155,7 @@
           { left: 'Hydrogen (12회)', right: '$1.3060 · 1,724원' }
         ],
         cat: [
-          { left: '<span class="tag tag-dark">메인</span>94회 호출 (중 qr 6회)', right: '$13.9545 · 18,420원' },
+          { left: '<span class="tag tag-dark">메인</span>94회 호출 (중 qrsample 6회)', right: '$13.9545 · 18,420원' },
           { left: '<span class="tag">확장</span>extension (28회)', right: '$1.3100 · 1,729원' },
           { left: '<span class="tag">요약</span>자동 요약 (5회)', right: '$0.3415 · 451원' }
         ],

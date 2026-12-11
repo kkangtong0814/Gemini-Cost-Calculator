@@ -1,4 +1,4 @@
-# Gemini Cost Calculator (v3.4.2)
+# Gemini Cost Calculator (v3.4.3)
 
 SillyTavern에서 Gemini API 및 주요 타사 모델 사용 비용을 원화(KRW)와 달러(USD)로 간편하게 확인하고 관리할 수 있는 서드파티 확장입니다.
 
@@ -7,6 +7,21 @@ SillyTavern에서 Gemini API 및 주요 타사 모델 사용 비용을 원화(KR
 > **로컬 전용 · 외부 전송 없음:** 이 확장은 네트워크 응답의 토큰 메타데이터(`usage`)만 브라우저 메모리에서 로컬 집계하며, API 키 원문·채팅 내용·사용량 데이터를 외부 서버로 일절 전송하지 않습니다.
 
 ## 업데이트 로그
+
+### v3.4.3
+- **제공사·모델별 공식 프롬프트 캐싱 최소 토큰 임계값 분리:**
+  - `getMinCacheTokens()`를 공식 문서 2차 검증 기준으로 분리했습니다. (`DeepSeek 64t` · `Claude 5.5 / Opus 5 / Fable·Mythos 5.x 512t` · `OpenAI(GPT·o-시리즈) / Claude 4.x·Sonnet 5 1,024t` · `Claude Opus 4.7 / Gemini 2.5 2,048t` · `Claude Haiku 4.5 / Opus 4.5·4.6 / Gemini 3.x·4 4,096t`)
+  - 타사 모델의 짧은 채팅 기록이 Gemini 4,096t 기준 때문에 캐싱 분석 통계에서 빠지던 현상을 개선했습니다.
+- **말풍선 배지 툴팁 적용 배수 표시:**
+  - 말풍선 비용 배지 툴팁의 `[모델]` 줄에 `리전 +10%`, `중계 ×N`, `Flex -50%` 적용 여부를 함께 표시해, 다른 도구나 정가와 차이가 날 때 원인을 바로 확인할 수 있습니다.
+- **미등록 모델 1회 안내 · 단가 등록 시 소급 재계산 · 버전 가드 보강:**
+  - 단가표에 없는 신모델·구모델이 기본 프리셋으로 임시 계산(`fallback`)될 때 세션당 1회 안내 토스트를 띄워주며, 커스텀 단가를 추가하면 기존 임시 기록(최근 로그·일별 통계·지갑 차액·현재 채팅 배지)도 새 단가로 소급 교정할 수 있습니다.
+  - DeepSeek·MiMo 모델 매칭에 버전 가드를 보강해 구버전·미래 신버전의 오매칭을 방지했습니다.
+- **프롬프트 측정 · 접근성 · 코드 품질 다듬기:**
+  - `getCurrentPromptFingerprint()` 캐릭터 해시에 `mes_example`, `data.system_prompt`, `data.post_history_instructions`를 추가해 캐릭터 카드 세부 수정 시 스냅샷이 즉시 갱신되도록 보강했습니다.
+  - 자동 고정 프롬프트 측정 실패 시 표시 문구를 `"자동 측정 불가 · 기본값 사용"`으로 더 명확하게 개선했습니다.
+  - 캐싱 분석 2열 진단 카드(`.gcost-cache-diag-card`)에 키보드 `Enter` / `Space` 접근성 핸들러를 추가했습니다.
+  - 프리셋 저장 시 불필요한 메타 필드(`group`, `provider`, `platforms`, `platformNote`) 유입을 차단하고, `style.css` 중복 규칙(`.gcost-wallet-saved-row`, `.gcost-modal-header-right`)을 정리했습니다.
 
 ### v3.4.2
 - **지갑 · 과금 · 동시성 핵심 안정화:**

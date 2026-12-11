@@ -3,7 +3,7 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.4.2";
+const EXT_VERSION = "3.4.3";
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
 const STATS_STORAGE_KEY = "gemini_cost_daily_stats_v2";
 const RECENT_LOGS_KEY = "gemini_cost_recent_logs_v2";
@@ -284,6 +284,7 @@ let stBackendFetchSeq = 0;
 let storageQuotaWarned = false;
 let modalOpenSeq = 0;
 const notifiedBudgetFlags = new Set();
+const warnedUnknownModels = new Set();
 const notifiedWalletFlags = new Set();
 const tokenCountCache = new Map();
 let cachedSecretsModule = null;
@@ -493,7 +494,7 @@ function getCurrentPromptFingerprint() {
         const charId = String(ctx.characterId ?? "");
         const charObj = (ctx.characterId !== undefined && ctx.characters) ? ctx.characters[ctx.characterId] : null;
         const charHash = charObj
-            ? hashShortText(`${charObj.description || ""}|${charObj.personality || ""}|${charObj.scenario || ""}`)
+            ? hashShortText(`${charObj.description || ""}|${charObj.personality || ""}|${charObj.scenario || ""}|${charObj.mes_example || ""}|${charObj.data?.system_prompt || ""}|${charObj.data?.post_history_instructions || ""}`)
             : "0";
         const worlds = [];
         const charWorld = charObj?.data?.extensions?.world;
@@ -1144,10 +1145,30 @@ function getDefaultPresetKey() {
  * - Gemini 2.5 계열: 2,048 토큰
  * - Gemini 3.x / Gemini 4 계열: 4,096 토큰
  */
+/**
+ * 제공사·모델별 공식 프롬프트 캐싱 최소 토큰 임계값
+ * - DeepSeek: 64t
+ * - Claude 5.5 / Opus 5 / Fable·Mythos 5.x: 512t | Sonnet 5 / 4.x 기본: 1,024t | Opus 4.7: 2,048t | Haiku 4.5 / Opus 4.5·4.6: 4,096t
+ * - OpenAI (GPT / o-시리즈): 1,024t
+ * - Gemini 2.5 계열: 2,048t | Gemini 3.x / 4 계열: 4,096t
+ */
 function getMinCacheTokens(modelHint = "") {
     const lower = String(modelHint || "").toLowerCase();
+    if (lower.includes("deepseek")) return 64;
+    if (lower.includes("claude")) {
+        if (/(haiku[-_\s]*4[.\-_]?5|opus[-_\s]*4[.\-_]?[56])/.test(lower)) return 4096;
+        if (/(opus[-_\s]*4[.\-_]?7|mythos[-_\s]*preview)/.test(lower)) return 2048;
+        if (/(sonnet[-_\s]*5(?![.\-_]?5))/.test(lower)) return 1024;
+        if (/(5[.\-_]?5|opus[-_\s]*5|fable[-_\s]*5|mythos[-_\s]*5)/.test(lower)) return 512;
+        return 1024;
+    }
+    if (/\b(gpt|chatgpt|o[134])([-_\s.\d]|$)/.test(lower) || lower.includes("openai")) return 1024;
     if (lower.includes("2.5") || lower.includes("2-5")) return 2048;
     return 4096;
+}
+
+function minCacheTokensOf(o) {
+    return getMinCacheTokens(`${o?.modelKey || ""} ${o?.modelLabel || ""} ${o?.rawModel || ""}`);
 }
 
 function isGeminiPresetKey(key) {
@@ -1485,19 +1506,19 @@ function getLogTimestamp(log) {
 function getSettings() {
     if (!extension_settings[MODULE_NAME]) {
         const defKey = getDefaultPresetKey();
-        const { label, shortLabel, ...pricing } = PRESETS[defKey];
+        const { label, shortLabel, group, provider, platforms, platformNote, ...pricing } = PRESETS[defKey];
         extension_settings[MODULE_NAME] = { ...DEFAULT_SETTINGS, preset: defKey, ...pricing, customPresets: [] };
     }
     const merged = Object.assign({}, DEFAULT_SETTINGS, extension_settings[MODULE_NAME]);
     if (!Array.isArray(merged.customPresets)) merged.customPresets = [];
     if (merged.preset !== "custom" && !findPresetByKey(merged.preset, merged)) {
         const defKey = getDefaultPresetKey();
-        const { label, shortLabel, ...pricing } = PRESETS[defKey];
+        const { label, shortLabel, group, provider, platforms, platformNote, ...pricing } = PRESETS[defKey];
         Object.assign(merged, { preset: defKey, ...pricing });
         extension_settings[MODULE_NAME] = merged;
     }
     if (merged.preset && PRESETS[merged.preset]) {
-        const { label, shortLabel, ...effPricing } = getEffectivePresetPricing(merged.preset, PRESETS[merged.preset]);
+        const { label, shortLabel, group, provider, platforms, platformNote, ...effPricing } = getEffectivePresetPricing(merged.preset, PRESETS[merged.preset]);
         Object.assign(merged, effPricing);
     }
     // 레거시 autoCache: false 저장값으로 API 실측 usage/OpenRouter 청구액이 영구 무시되는 현상 방지
@@ -1637,7 +1658,7 @@ function resolveModelPricing(modelName, settings, connInfo = null) {
                 const p = PRESETS["deepseek-v4.1-flash"];
                 return { key: "deepseek-v4.1-flash", shortLabel: p.shortLabel, pricing: p, matched: true, isGemini: false };
             }
-            if (lower.includes("v4") || lower.includes("pro") || lower.includes("reasoner")) {
+            if (lower.includes("v4") || ((lower.includes("pro") || lower.includes("reasoner")) && !/(v[0-35-9]|r[0-9]|2\.5|3\.[0-9])/.test(lower))) {
                 const p = PRESETS["deepseek-v4-pro"];
                 return { key: "deepseek-v4-pro", shortLabel: p.shortLabel, pricing: p, matched: true, isGemini: false };
             }
@@ -1652,7 +1673,7 @@ function resolveModelPricing(modelName, settings, connInfo = null) {
                 return { key: "glm-5.4", shortLabel: p.shortLabel, pricing: p, matched: true, isGemini: false };
             }
         }
-        if (lower.includes("mimo")) {
+        if (lower.includes("mimo") && /(^|[^0-9])2[.-]6([^0-9]|$)/.test(lower)) {
             if (lower.includes("flash")) {
                 const p = PRESETS["mimo-v2.6-flash"];
                 return { key: "mimo-v2.6-flash", shortLabel: p.shortLabel, pricing: p, matched: true, isGemini: false };
@@ -1718,7 +1739,7 @@ function safeStatKey(raw, fallback = "Unknown") {
     return FORBIDDEN_STAT_KEYS.has(k) ? `_${k}` : k;
 }
 
-function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, rawModel = "", chatId = "", cacheReported = true, costUsd, costKrw, thinkCostUsd = 0, thinkCostKrw = 0, savedUsd = 0, savedKrw = 0, normalInput, cacheTokens, cacheWriteTokens = 0, outTokens, thinkTokens, isEstimated, costSource = "", reqSource = "", providerLabel = "", exchangeRate, isFlex = false, flexStatus = "", prefixHash = "", configSig = "" }) {
+function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, rawModel = "", chatId = "", cacheReported = true, costUsd, costKrw, thinkCostUsd = 0, thinkCostKrw = 0, savedUsd = 0, savedKrw = 0, normalInput, cacheTokens, cacheWriteTokens = 0, outTokens, thinkTokens, isEstimated, costSource = "", reqSource = "", providerLabel = "", exchangeRate, isFlex = false, flexStatus = "", proxyMult = 1, prefixHash = "", configSig = "" }) {
     const stats = loadDailyStats();
     const today = getTodayKey();
     const hasOwn = Object.prototype.hasOwnProperty;
@@ -1800,6 +1821,7 @@ function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, r
         costSource: costSource || "",
         isFlex: Boolean(isFlex),
         flexStatus: flexStatus || "",
+        proxyMult: Number(proxyMult) > 0 ? Number(proxyMult) : 1,
         prefixHash: prefixHash || "",
         configSig: configSig || "",
     });
@@ -1811,12 +1833,29 @@ function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, r
     try {
         const curS = getSettings();
         const totalIn = (normalInput || 0) + (cacheTokens || 0) + (cacheWriteTokens || 0);
-        const minTok = getMinCacheTokens(modelLabel || modelKey || "");
+        const minTok = getMinCacheTokens(`${modelKey || ""} ${modelLabel || ""} ${rawModel || ""}`);
         if (curS.notifyCacheMiss && window.toastr && category === "main" && isEstimated === false && cacheReported !== false && totalIn >= minTok && (cacheTokens || 0) === 0) {
             toastr.warning(
                 `입력 ${fmtK(totalIn)}t 전액 일반 과금 (약 ${Math.round(costKrw).toLocaleString()}원)`,
                 "이번 턴 캐시 미적중 (0%)"
             );
+        }
+        // [v3.4.3] 미등록 모델 첫 감지 시 세션당 1회 안내 토스트
+        if (costSource === "fallback" && isEstimated === false && window.toastr) {
+            const displayModel = String(rawModel || modelLabel || "").trim();
+            const unkKey = displayModel.toLowerCase();
+            if (unkKey && !warnedUnknownModels.has(unkKey)) {
+                warnedUnknownModels.add(unkKey);
+                const basePresetObj = findPresetByKey(curS.preset, curS);
+                const basePresetLabel = curS.preset === "custom"
+                    ? (curS.customName?.trim() || "직접 입력")
+                    : (basePresetObj?.shortLabel || "기본 프리셋");
+                toastr.warning(
+                    `「${toastText(displayModel)}」은 등록된 모델이 아니에요. [전체 내역]의 +단가 버튼으로 단가를 추가하거나 모델명을 한 번 더 확인해 주세요. (현재는 기본 설정된 ${toastText(basePresetLabel)} 단가로 계산되었어요)`,
+                    "미등록 모델 안내",
+                    { timeOut: 7000 }
+                );
+            }
         }
     } catch { /* ignore */ }
 }
@@ -1923,6 +1962,181 @@ function deleteRecentLogByIndex(idx, preloadedLogs = null) {
     }
 
     return true;
+}
+
+/**
+ * [v3.4.3] 커스텀 단가 등록 시 기존 임시 계산(fallback) 로그·일별 통계·지갑·현재 채팅 배지 소급 재계산
+ */
+function findMatchingFallbackLogs(customPreset, logs = null) {
+    if (!customPreset) return [];
+    const kws = String(customPreset.keywords || "")
+        .split(",")
+        .map(k => k.trim().toLowerCase())
+        .filter(Boolean);
+    if (kws.length === 0 && customPreset.label) {
+        kws.push(String(customPreset.label).trim().toLowerCase());
+    }
+    if (kws.length === 0) return [];
+    const list = Array.isArray(logs) ? logs : loadRecentLogs();
+    return list.filter(l => {
+        if (!l || l.costSource !== "fallback") return false;
+        const target = `${l.rawModel || ""} ${l.modelLabel || ""}`.toLowerCase();
+        return kws.some(kw => target.includes(kw));
+    });
+}
+
+function recalcFallbackLogsForCustomPreset(customPreset) {
+    if (!customPreset) return { updatedLogs: 0, updatedMsgs: 0 };
+    const kws = String(customPreset.keywords || "")
+        .split(",")
+        .map(k => k.trim().toLowerCase())
+        .filter(Boolean);
+    if (kws.length === 0 && customPreset.label) {
+        kws.push(String(customPreset.label).trim().toLowerCase());
+    }
+    if (kws.length === 0) return { updatedLogs: 0, updatedMsgs: 0 };
+
+    const settings = getSettings();
+    const logs = loadRecentLogs();
+    const stats = loadDailyStats();
+    const walletsData = loadWallets();
+    let updatedLogs = 0;
+    let statsDirty = false;
+
+    for (const l of logs) {
+        if (!l || l.costSource !== "fallback") continue;
+        const target = `${l.rawModel || ""} ${l.modelLabel || ""}`.toLowerCase();
+        if (!kws.some(kw => target.includes(kw))) continue;
+
+        const oldUsd = Number(l.costUsd) || 0;
+        const oldKrw = Number(l.costKrw) || 0;
+        const oldThinkUsd = Number(l.thinkCostUsd) || 0;
+        const oldThinkKrw = Number(l.thinkCostKrw) || 0;
+        const oldLabel = l.modelLabel || "";
+        const rate = Number(l.exchangeRate) || settings.exchangeRate || 1400;
+        const totalIn = Number(l.totalInput) || ((Number(l.normalInput) || 0) + (Number(l.cacheTokens) || 0) + (Number(l.cacheWriteTokens) || 0));
+        const normalIn = Math.max(0, totalIn - (Number(l.cacheTokens) || 0) - (Number(l.cacheWriteTokens) || 0));
+        const mult = (Number(l.proxyMult) > 0 ? Number(l.proxyMult) : 1) * (l.isFlex ? 0.5 : 1);
+
+        const calcRes = calcTurnCostUsd(
+            normalIn,
+            l.cacheTokens || 0,
+            l.outTokens || 0,
+            l.thinkTokens || 0,
+            totalIn,
+            customPreset,
+            mult,
+            l.cacheWriteTokens || 0
+        );
+        const newUsd = calcRes.costUsd;
+        const newKrw = newUsd * rate;
+        const newThinkUsd = calcRes.thinkCostUsd;
+        const newThinkKrw = newThinkUsd * rate;
+
+        // 지갑 잔액 차액 보정
+        if (l.walletId && Number(l.walletDeducted) > 0) {
+            const wObj = walletsData.items.find(w => w.id === l.walletId);
+            if (wObj) {
+                const newDeduct = wObj.currency === "KRW" ? newKrw : newUsd;
+                const diff = Number(l.walletDeducted) - newDeduct;
+                if (Math.abs(diff) > 1e-8) {
+                    refundToWallet(l.walletId, diff);
+                }
+                l.walletDeducted = newDeduct;
+            }
+        }
+
+        // 일별 통계 차액 보정
+        if (l.date && stats[l.date]) {
+            const day = stats[l.date];
+            const dUsd = newUsd - oldUsd;
+            const dKrw = newKrw - oldKrw;
+            const dThinkUsd = newThinkUsd - oldThinkUsd;
+            const dThinkKrw = newThinkKrw - oldThinkKrw;
+            day.usd = Math.max(0, (day.usd || 0) + dUsd);
+            day.krw = Math.max(0, (day.krw || 0) + dKrw);
+            day.thinkUsd = Math.max(0, (day.thinkUsd || 0) + dThinkUsd);
+            day.thinkKrw = Math.max(0, (day.thinkKrw || 0) + dThinkKrw);
+
+            const cat = l.category;
+            if (cat && day.byCategory?.[cat]) {
+                day.byCategory[cat].usd = Math.max(0, (day.byCategory[cat].usd || 0) + dUsd);
+                day.byCategory[cat].krw = Math.max(0, (day.byCategory[cat].krw || 0) + dKrw);
+            }
+            const cKey = l.callerLabel;
+            if (cKey && day.byCaller?.[cKey]) {
+                day.byCaller[cKey].usd = Math.max(0, (day.byCaller[cKey].usd || 0) + dUsd);
+                day.byCaller[cKey].krw = Math.max(0, (day.byCaller[cKey].krw || 0) + dKrw);
+            }
+            if (day.byModel) {
+                if (oldLabel && day.byModel[oldLabel]) {
+                    day.byModel[oldLabel].usd = Math.max(0, (day.byModel[oldLabel].usd || 0) - oldUsd);
+                    day.byModel[oldLabel].krw = Math.max(0, (day.byModel[oldLabel].krw || 0) - oldKrw);
+                    day.byModel[oldLabel].calls = Math.max(0, (day.byModel[oldLabel].calls || 0) - 1);
+                    if (day.byModel[oldLabel].calls === 0) delete day.byModel[oldLabel];
+                }
+                const newLabelKey = safeStatKey(customPreset.label, "Custom");
+                if (!day.byModel[newLabelKey]) day.byModel[newLabelKey] = { usd: 0, krw: 0, calls: 0 };
+                day.byModel[newLabelKey].usd += newUsd;
+                day.byModel[newLabelKey].krw += newKrw;
+                day.byModel[newLabelKey].calls += 1;
+            }
+            statsDirty = true;
+        }
+
+        l.modelKey = customPreset.id;
+        l.modelLabel = customPreset.label;
+        l.costSource = "api";
+        l.pricingMatched = true;
+        l.costUsd = newUsd;
+        l.costKrw = newKrw;
+        l.thinkCostUsd = newThinkUsd;
+        l.thinkCostKrw = newThinkKrw;
+        updatedLogs++;
+    }
+
+    if (updatedLogs > 0) saveRecentLogs(logs);
+    if (statsDirty) saveDailyStats(stats);
+
+    // 현재 채팅방 말풍선 배지 소급 교정
+    let updatedMsgs = 0;
+    if (Array.isArray(chat)) {
+        for (const msg of chat) {
+            const info = msg?.extra?.gemini_cost;
+            if (!info || info.pricingMatched !== false || info.costSource === "openrouter" || info.costSource === "copilot") continue;
+            const target = `${info.rawModel || ""} ${info.modelLabel || ""}`.toLowerCase();
+            if (!kws.some(kw => target.includes(kw))) continue;
+
+            const rate = Number(info.exchangeRate) || settings.exchangeRate || 1400;
+            const totalIn = Number(info.totalInput) || ((Number(info.normalInput) || 0) + (Number(info.cacheTokens) || 0) + (Number(info.cacheWriteTokens) || 0));
+            const mult = (Number(info.proxyMult) > 0 ? Number(info.proxyMult) : 1) * (info.isFlex ? 0.5 : 1);
+            const calcRes = calcTurnCostUsd(
+                info.normalInput || 0,
+                info.cacheTokens || 0,
+                info.outTokens || 0,
+                info.thinkTokens || 0,
+                totalIn,
+                customPreset,
+                mult,
+                info.cacheWriteTokens || 0
+            );
+            info.modelKey = customPreset.id;
+            info.modelLabel = customPreset.label;
+            info.costSource = "api";
+            info.pricingMatched = true;
+            info.costUsd = calcRes.costUsd;
+            info.costKrw = calcRes.costUsd * rate;
+            info.thinkCostUsd = calcRes.thinkCostUsd;
+            info.thinkCostKrw = calcRes.thinkCostUsd * rate;
+            updatedMsgs++;
+        }
+    }
+
+    for (const k of [...warnedUnknownModels]) {
+        if (kws.some(kw => k.includes(kw))) warnedUnknownModels.delete(k);
+    }
+
+    return { updatedLogs, updatedMsgs };
 }
 
 function csvEscapeCell(val) {
@@ -3181,6 +3395,8 @@ function installFetchInterceptor() {
                     exchangeRate: curSettings.exchangeRate,
                     isFlex: tierDecision.isFlex,
                     flexStatus: tierDecision.flexStatus,
+                    regionalMult: tierDecision.regionalMult,
+                    proxyMult: tierDecision.proxyMult,
                     prefixHash,
                     configSig,
                     genType: callGenType,
@@ -3473,6 +3689,8 @@ async function onMessageReceived(messageId) {
         thinkCostKrw,
         isFlex: tierState.isFlex,
         flexStatus: tierState.isFlex ? "manual" : "",
+        regionalMult: tierState.regionalMult,
+        proxyMult: tierState.proxyMult,
         exchangeRate: settings.exchangeRate,
     };
 
@@ -3773,8 +3991,8 @@ async function estimateBasePromptTokens(maxIdx = null) {
     return {
         tokens: Math.max(0, Number(getSettings().basePromptTokens) || 2500),
         source: "manual",
-        detail: "기본값 사용",
-        tooltip: "기본값 사용 (수동 입력 가능)",
+        detail: "자동 측정 불가 · 기본값 사용",
+        tooltip: "자동 측정 불가 · 기본값 사용 (수동 입력 가능)",
     };
 }
 
@@ -3787,7 +4005,7 @@ function estimateMeasuredCacheRate(fallbackRate = 0, preferredModelKey = "") {
         const logs = loadRecentLogs();
         const measured = logs.filter(l => {
             if (l.category !== "main" || l.isEstimated !== false || l.cacheReported === false) return false;
-            const minTok = getMinCacheTokens(l.modelLabel || l.modelKey || "");
+            const minTok = minCacheTokensOf(l);
             return (l.totalInput || 0) >= minTok;
         });
         if (measured.length > 0) {
@@ -4247,7 +4465,7 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs") {
         if (!l || l.category !== "main" || l.isEstimated !== false) continue;
         const totIn = l.totalInput || 0;
         if (totIn <= 0) continue;
-        const minTok = getMinCacheTokens(l.modelLabel || l.modelKey || "");
+        const minTok = minCacheTokensOf(l);
         if (totIn >= minTok) measuredMainLogs.push(l);
         else belowThresholdMainCount += 1;
     }
@@ -4585,7 +4803,7 @@ function buildCacheAnalysisHtml() {
     const logs = loadRecentLogs();
 
     const allMeasuredMain = logs.filter(l => l.category === "main" && l.isEstimated === false && (l.totalInput || 0) > 0);
-    const eligibleLogs = allMeasuredMain.filter(l => (l.totalInput || 0) >= getMinCacheTokens(l.modelLabel || l.modelKey || ""));
+    const eligibleLogs = allMeasuredMain.filter(l => (l.totalInput || 0) >= minCacheTokensOf(l));
     const excludedShortCount = allMeasuredMain.length - eligibleLogs.length;
 
     if (eligibleLogs.length === 0) {
@@ -6857,6 +7075,12 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
             toastr.info(toastText(tip), toastText(title), { timeOut: 5000 });
         }
     });
+    modalHtml.on("keydown", ".gcost-cache-diag-card", function (e) {
+        if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            $(this).trigger("click");
+        }
+    });
 
     // 미인식 모델 원클릭 커스텀 단가 등록 (비용 설정 탭으로 이동해 이름·키워드 자동 채움)
     modalHtml.on("click", ".gcost-log-reg-btn", function (e) {
@@ -6996,7 +7220,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         const cur = getSettings();
         const list = Array.isArray(cur.customPresets) ? [...cur.customPresets] : [];
         const newId = `custom_${Date.now()}`;
-        list.push({
+        const newPresetObj = {
             id: newId,
             label: cName,
             keywords: cKeywords,
@@ -7007,7 +7231,8 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
             inHigh: cIn,
             cacheHigh: cCache,
             outHigh: cOut,
-        });
+        };
+        list.push(newPresetObj);
 
         updateSettings({
             customPresets: list,
@@ -7017,7 +7242,19 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
             inHigh: cIn, cacheHigh: cCache, outHigh: cOut,
         });
 
-        if (window.toastr) toastr.success(`"${toastText(cName)}" 커스텀 프리셋을 추가했습니다.`);
+        const matchedFallback = findMatchingFallbackLogs(newPresetObj);
+        if (matchedFallback.length > 0 && confirm(`방금 임시 단가로 계산된 "${cName}" 관련 기존 기록 ${matchedFallback.length}건도 새 단가로 다시 계산할까요?\n(최근 로그 · 일별 통계 · 지갑 차액 · 현재 채팅 배지가 함께 교정됩니다)`)) {
+            const res = recalcFallbackLogsForCustomPreset(newPresetObj);
+            if (res.updatedMsgs > 0) {
+                saveChatConditional();
+                renderAllBadges();
+            }
+            if (window.toastr) {
+                toastr.success(`"${toastText(cName)}" 단가를 추가하고 기존 임시 기록 ${res.updatedLogs}건을 새 단가로 교정했습니다.`);
+            }
+        } else if (window.toastr) {
+            toastr.success(`"${toastText(cName)}" 커스텀 프리셋을 추가했습니다. 다음 턴부터 새 단가로 자동 계산돼요.`);
+        }
         openCostModal(upToIndex, "settings", { silent: true });
     });
 
@@ -7033,7 +7270,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         const patch = { customPresets: nextList };
         if (cur.preset === delId) {
             const defKey = getDefaultPresetKey();
-            const { label, shortLabel, ...pricing } = PRESETS[defKey];
+            const { label, shortLabel, group, provider, platforms, platformNote, ...pricing } = PRESETS[defKey];
             Object.assign(patch, { preset: defKey, ...pricing });
         }
         updateSettings(patch);
@@ -7077,7 +7314,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
 
         const matchedPreset = findPresetByKey(newPreset, getSettings());
         if (newPreset && matchedPreset) {
-            const { label, shortLabel, isCustom, ...pricing } = matchedPreset;
+            const { label, shortLabel, isCustom, group, provider, platforms, platformNote, ...pricing } = matchedPreset;
             Object.assign(patch, { preset: newPreset, ...pricing });
         } else if (newPreset === "custom") {
             const cName = String(modalHtml.find("#gcost_modal_custom_name").val() || "").trim() || "직접 입력";
@@ -7249,7 +7486,7 @@ function renderAllBadges() {
 
         const turnText = formatCost(baseUsd, baseKrw, settings.displayMode);
         const totalText = formatCost(cumulativeUsd, cumulativeKrw, settings.displayMode);
-        const sig = `${settings.displayMode}|${info.modelLabel || ""}|${turnText}|${totalText}|${rerollCount}|${Math.round(turnTotalKrw)}|${info.isHighTier ? 1 : 0}|${info.isEstimated ? 1 : 0}|${info.isFlex ? 1 : 0}`;
+        const sig = `${settings.displayMode}|${info.modelLabel || ""}|${turnText}|${totalText}|${rerollCount}|${Math.round(turnTotalKrw)}|${info.isHighTier ? 1 : 0}|${info.isEstimated ? 1 : 0}|${info.isFlex ? 1 : 0}|${info.regionalMult || 1}|${info.proxyMult || 1}`;
 
         // [최적화] 이미 동일한 내용의 배지가 붙어 있으면 DOM을 건드리지 않고 스킵 (리플로우 99% 감소)
         const existingBadge = blockEl.querySelector(":scope > .gcost-badge");
@@ -7283,8 +7520,14 @@ function renderAllBadges() {
             : "";
         const writePart = safeCacheWriteIn > 0 ? ` / 쓰기 ${safeCacheWriteIn.toLocaleString()}` : "";
 
+        const multTags = [];
+        if (info.isFlex) multTags.push("Flex -50%");
+        else if (Number(info.regionalMult) > 1) multTags.push("리전 +10%");
+        if (Number(info.proxyMult) && Number(info.proxyMult) !== 1) multTags.push(`중계 ×${Number(info.proxyMult)}`);
+        const multSuffix = multTags.length > 0 ? ` (${multTags.join(" · ")})` : "";
+
         const tooltipLines = [
-            `[모델] ${info.modelLabel || "기본"}${info.isFlex ? " (Flex -50%)" : ""}`,
+            `[모델] ${info.modelLabel || "기본"}${multSuffix}`,
             `[입력] 총 ${safeTotalIn.toLocaleString()} (캐시 ${safeCacheIn.toLocaleString()}${writePart} / 일반 ${safeNormalIn.toLocaleString()})`,
             `[출력] ${safeOut.toLocaleString()} (생각 ${safeThink.toLocaleString()} 포함)`,
             `[기준] ${badgeSourceText}${fallbackNote} | 환율 ${safeRate}원`,
