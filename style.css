@@ -1,5 +1,5 @@
 /* =========================================================
-   Gemini Cost Calculator v3.4.3 - Clean Slate UI + Dark Slate
+   Gemini Cost Calculator v3.4.4 - Clean Slate UI + Dark Slate
    ========================================================= */
 
 .gcost-row {
@@ -1676,9 +1676,14 @@
     }
 
     .gcost-cache-tl-row {
-        grid-template-columns: 64px 50px 40px 1fr 30px 46px;
+        grid-template-columns: 64px 50px 40px 1fr 30px minmax(52px, auto);
         gap: 3px;
         font-size: 10px;
+    }
+
+    .gcost-cache-miss-badge {
+        font-size: 9.5px;
+        padding: 1px 4px;
     }
 
     .gcost-wallet-top {
@@ -4041,6 +4046,7 @@ body.gcost-theme-dark .gcost-custom-kw-tag {
 .gcost-modal summary:focus-visible,
 .gcost-modal .gcost-modal-close:focus-visible,
 .gcost-cache-guide-btn:focus-visible,
+.gcost-cache-diag-card:focus-visible,
 .gcost-drawer-open-btn:focus-visible {
     outline: 2px solid #2563eb !important;
     outline-offset: 2px !important;
@@ -4644,6 +4650,16 @@ body.gcost-theme-dark .gcost-cache-diag-info {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+body.gcost-theme-dark .gcost-cache-diag-card {
+    background: #1a2130 !important;
+    border-color: #2e3a4f !important;
+    color: #cbd5e1 !important;
+}
+
+body.gcost-theme-dark .gcost-cache-diag-card:hover {
+    filter: brightness(1.12);
 }
 
 body.gcost-theme-dark .gcost-cache-diag-card.ok {

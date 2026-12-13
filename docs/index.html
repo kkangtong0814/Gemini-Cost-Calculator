@@ -1108,7 +1108,7 @@
         <div class="side-title">Gemini Cost Calculator</div>
         <div class="side-meta mono">
           <span class="side-dot"></span>
-          <span>SillyTavern Extension · v3.4.3</span>
+          <span>SillyTavern Extension · v3.4.4</span>
         </div>
       </div>
 
@@ -1750,7 +1750,7 @@
 
         <div class="log-card" style="border-color:var(--ink);border-left:4px solid var(--ink);background:var(--surface-2);margin-bottom:14px;">
           <div class="log-head">
-            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · 최근 업데이트(v3.4.3) 핵심 포인트</strong></div>
+            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · 최근 업데이트(v3.4.4) 핵심 포인트</strong></div>
           </div>
           <p style="font-size:13.5px;color:var(--ink-2);margin:6px 0 10px;">
             <strong>전체 내역</strong> 5종 통합 탭·지갑 소진일·CSV 내보내기 개편에 이어, 캐시 타임라인 날짜 표시와 다중 API 키 실시간 매칭 등 실사용 안정화까지 모두 반영했습니다.
@@ -1766,8 +1766,18 @@
         <div class="log-timeline">
           <div class="log-card latest">
             <div class="log-head">
-              <div><span class="tag tag-dark mono">v3.4.3</span><strong>제공사별 공식 캐시 임계값 분리 · 배지 배수 표시 · 프롬프트 지문·접근성 마감</strong></div>
+              <div><span class="tag tag-dark mono">v3.4.4</span><strong>429/응답 오류·리롤 시 기본 모델(Carbon) 오표기 핫픽스 &amp; 응답 미완료 안내</strong></div>
               <span class="tag mono" style="margin:0;">최신</span>
+            </div>
+            <ul>
+              <li><strong>429/오류 응답 폴백 오표기 차단:</strong> <code>HTTP 429</code> 등 메인 응답이 정상 완료되지 않았을 때 대기 프롬프트 상태를 즉시 초기화해, 실패한 턴이 기본 프리셋(<code>Carbon</code>)으로 잘못 표기·집계되는 현상을 방지하고 안내 알림을 띄웁니다.</li>
+              <li><strong>실제 선택 모델 우선 참조 (<code>getActiveStModelName</code>):</strong> 리롤·지연 응답으로 폴백 경로가 동작하거나 응답 JSON에 모델명이 누락되어도, 현재 SillyTavern에 선택된 모델(<code>custom_model</code>·<code>vertexai_model</code>·<code>google_model</code> 등)을 우선 읽어와 엉뚱한 기본 프리셋으로 바뀌지 않도록 보강했습니다.</li>
+            </ul>
+          </div>
+
+          <div class="log-card">
+            <div class="log-head">
+              <div><span class="tag tag-dark mono">v3.4.3</span><strong>제공사별 공식 캐시 임계값 분리 · 배지 배수 표시 · 프롬프트 지문·접근성 마감</strong></div>
             </div>
             <ul>
               <li><strong>제공사·모델별 공식 캐시 최소 임계값 분리:</strong> <code>DeepSeek 64t</code>, <code>Claude 5.5(Opus·Sonnet·Haiku)·Opus 5 512t</code>, <code>OpenAI(GPT·o)·Claude 4.x 1,024t</code>, <code>Gemini 2.5·Opus 4.7 2,048t</code>, <code>Gemini 3.x·4 / Haiku 4.5 4,096t</code> 등 공식 문서 기준으로 분리해 타사 모델의 짧은 채팅도 캐싱 분석에 정확히 반영됩니다.</li>

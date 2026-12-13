@@ -3,7 +3,7 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.4.3";
+const EXT_VERSION = "3.4.4";
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
 const STATS_STORAGE_KEY = "gemini_cost_daily_stats_v2";
 const RECENT_LOGS_KEY = "gemini_cost_recent_logs_v2";
@@ -285,6 +285,7 @@ let storageQuotaWarned = false;
 let modalOpenSeq = 0;
 const notifiedBudgetFlags = new Set();
 const warnedUnknownModels = new Set();
+let lastHttpErrorToastAt = 0;
 const notifiedWalletFlags = new Set();
 const tokenCountCache = new Map();
 let cachedSecretsModule = null;
@@ -1141,11 +1142,6 @@ function getDefaultPresetKey() {
 }
 
 /**
- * 모델별 공식 암묵적 캐싱 최소 토큰 임계값 (Google 공식 문서 기준)
- * - Gemini 2.5 계열: 2,048 토큰
- * - Gemini 3.x / Gemini 4 계열: 4,096 토큰
- */
-/**
  * 제공사·모델별 공식 프롬프트 캐싱 최소 토큰 임계값
  * - DeepSeek: 64t
  * - Claude 5.5 / Opus 5 / Fable·Mythos 5.x: 512t | Sonnet 5 / 4.x 기본: 1,024t | Opus 4.7: 2,048t | Haiku 4.5 / Opus 4.5·4.6: 4,096t
@@ -1159,7 +1155,7 @@ function getMinCacheTokens(modelHint = "") {
         if (/(haiku[-_\s]*4[.\-_]?5|opus[-_\s]*4[.\-_]?[56])/.test(lower)) return 4096;
         if (/(opus[-_\s]*4[.\-_]?7|mythos[-_\s]*preview)/.test(lower)) return 2048;
         if (/(sonnet[-_\s]*5(?![.\-_]?5))/.test(lower)) return 1024;
-        if (/(5[.\-_]?5|opus[-_\s]*5|fable[-_\s]*5|mythos[-_\s]*5)/.test(lower)) return 512;
+        if (/((^|[^0-9])5[.\-_]5([^0-9]|$)|opus[-_\s]*5(?![.\-_]?[0-4](?!\d))|fable[-_\s]*5|mythos[-_\s]*5)/.test(lower)) return 512;
         return 1024;
     }
     if (/\b(gpt|chatgpt|o[134])([-_\s.\d]|$)/.test(lower) || lower.includes("openai")) return 1024;
@@ -1583,6 +1579,38 @@ function updateSettings(partial) {
 /**
  * 요청/응답의 모델 문자열로부터 자동으로 단가 프리셋 매칭
  */
+function getActiveStModelName() {
+    try {
+        const oai = window.SillyTavern?.getContext?.()?.chatCompletionSettings;
+        if (!oai) return "";
+        const src = String(oai.chat_completion_source || "").toLowerCase();
+        const bySource = {
+            custom: oai.custom_model,
+            vertexai: oai.vertexai_model,
+            makersuite: oai.google_model,
+            claude: oai.claude_model,
+            openai: oai.openai_model,
+            openrouter: oai.openrouter_model,
+            deepseek: oai.deepseek_model,
+            ai21: oai.ai21_model,
+            mistralai: oai.mistralai_model,
+            cohere: oai.cohere_model,
+            perplexity: oai.perplexity_model,
+            groq: oai.groq_model,
+            nanogpt: oai.nanogpt_model,
+            xai: oai.xai_model,
+        };
+        if (src) {
+            const picked = Object.prototype.hasOwnProperty.call(bySource, src) ? bySource[src] : oai[`${src}_model`];
+            return typeof picked === "string" ? picked.trim() : "";
+        }
+        for (const v of [oai.custom_model, oai.vertexai_model, oai.google_model, oai.claude_model, oai.openai_model, oai.openrouter_model]) {
+            if (typeof v === "string" && v.trim()) return v.trim();
+        }
+    } catch { /* ignore */ }
+    return "";
+}
+
 function resolveModelPricing(modelName, settings, connInfo = null) {
     const raw = String(modelName || "").trim();
     const lower = raw.toLowerCase();
@@ -1704,17 +1732,21 @@ function resolveModelPricing(modelName, settings, connInfo = null) {
 }
 
 function calcTurnCostUsd(normalInput, cacheTokens, outTokens, thinkTokens, totalInput, pricing, multiplier = 1, cacheWriteTokens = 0) {
+    const safeTot = Math.max(0, Number(totalInput) || 0);
     const safeNorm = Math.max(0, Number(normalInput) || 0);
     const safeCache = Math.max(0, Number(cacheTokens) || 0);
     const safeCacheWrite = Math.max(0, Number(cacheWriteTokens) || 0);
     const safeOut = Math.max(0, Number(outTokens) || 0);
     const safeThink = Math.max(0, Number(thinkTokens) || 0);
-    const safeTot = Math.max(0, Number(totalInput) || 0);
     const safeMult = Number.isFinite(Number(multiplier)) && Number(multiplier) >= 0 ? Number(multiplier) : 1;
+    const safePrice = (v) => {
+        const n = Number(v);
+        return Number.isFinite(n) && n >= 0 ? n : 0;
+    };
     const isHighTier = safeTot > (pricing?.tierThreshold || 200000);
-    const pIn = (isHighTier ? (pricing?.inHigh ?? pricing?.inBase ?? 0) : (pricing?.inBase ?? 0)) * safeMult;
-    const pCache = (isHighTier ? (pricing?.cacheHigh ?? pricing?.cacheBase ?? 0) : (pricing?.cacheBase ?? 0)) * safeMult;
-    const pOut = (isHighTier ? (pricing?.outHigh ?? pricing?.outBase ?? 0) : (pricing?.outBase ?? 0)) * safeMult;
+    const pIn = safePrice(isHighTier ? (pricing?.inHigh ?? pricing?.inBase) : pricing?.inBase) * safeMult;
+    const pCache = safePrice(isHighTier ? (pricing?.cacheHigh ?? pricing?.cacheBase) : pricing?.cacheBase) * safeMult;
+    const pOut = safePrice(isHighTier ? (pricing?.outHigh ?? pricing?.outBase) : pricing?.outBase) * safeMult;
 
     const thinkCostUsd = (safeThink * pOut) / 1_000_000;
     // 캐시 쓰기(Claude 5.5 · GPT-6 등)는 기본 입력 단가의 1.25배 (캐시 쓰기 토큰이 0이면 기존과 완전히 동일)
@@ -1851,7 +1883,7 @@ function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, r
                     ? (curS.customName?.trim() || "직접 입력")
                     : (basePresetObj?.shortLabel || "기본 프리셋");
                 toastr.warning(
-                    `「${toastText(displayModel)}」은 등록된 모델이 아니에요. [전체 내역]의 +단가 버튼으로 단가를 추가하거나 모델명을 한 번 더 확인해 주세요. (현재는 기본 설정된 ${toastText(basePresetLabel)} 단가로 계산되었어요)`,
+                    `「${toastText(displayModel)}」 모델은 단가가 등록되어 있지 않아 현재 선택된 ${toastText(basePresetLabel)} 단가로 임시 계산했어요. [전체 내역]의 +단가 버튼으로 직접 등록할 수 있어요.`,
                     "미등록 모델 안내",
                     { timeOut: 7000 }
                 );
@@ -2016,7 +2048,7 @@ function recalcFallbackLogsForCustomPreset(customPreset) {
         const rate = Number(l.exchangeRate) || settings.exchangeRate || 1400;
         const totalIn = Number(l.totalInput) || ((Number(l.normalInput) || 0) + (Number(l.cacheTokens) || 0) + (Number(l.cacheWriteTokens) || 0));
         const normalIn = Math.max(0, totalIn - (Number(l.cacheTokens) || 0) - (Number(l.cacheWriteTokens) || 0));
-        const mult = (Number(l.proxyMult) > 0 ? Number(l.proxyMult) : 1) * (l.isFlex ? 0.5 : 1);
+        const mult = Number(l.proxyMult) > 0 ? Number(l.proxyMult) : 1;
 
         const calcRes = calcTurnCostUsd(
             normalIn,
@@ -2032,13 +2064,17 @@ function recalcFallbackLogsForCustomPreset(customPreset) {
         const newKrw = newUsd * rate;
         const newThinkUsd = calcRes.thinkCostUsd;
         const newThinkKrw = newThinkUsd * rate;
+        const noCacheCalc = calcTurnCostUsd(totalIn, 0, l.outTokens || 0, l.thinkTokens || 0, totalIn, customPreset, mult, 0);
+        const newSavedUsd = Math.max(0, noCacheCalc.costUsd - newUsd);
+        const newSavedKrw = newSavedUsd * rate;
+        const newLabelKey = safeStatKey(customPreset.label, "Custom");
 
-        // 지갑 잔액 차액 보정
-        if (l.walletId && Number(l.walletDeducted) > 0) {
+        // 지갑 잔액 차액 보정 ($0 임시 프리셋 → 유료 커스텀 단가 소급 포함)
+        if (l.walletId) {
             const wObj = walletsData.items.find(w => w.id === l.walletId);
             if (wObj) {
                 const newDeduct = wObj.currency === "KRW" ? newKrw : newUsd;
-                const diff = Number(l.walletDeducted) - newDeduct;
+                const diff = (Number(l.walletDeducted) || 0) - newDeduct;
                 if (Math.abs(diff) > 1e-8) {
                     refundToWallet(l.walletId, diff);
                 }
@@ -2075,7 +2111,6 @@ function recalcFallbackLogsForCustomPreset(customPreset) {
                     day.byModel[oldLabel].calls = Math.max(0, (day.byModel[oldLabel].calls || 0) - 1);
                     if (day.byModel[oldLabel].calls === 0) delete day.byModel[oldLabel];
                 }
-                const newLabelKey = safeStatKey(customPreset.label, "Custom");
                 if (!day.byModel[newLabelKey]) day.byModel[newLabelKey] = { usd: 0, krw: 0, calls: 0 };
                 day.byModel[newLabelKey].usd += newUsd;
                 day.byModel[newLabelKey].krw += newKrw;
@@ -2085,13 +2120,16 @@ function recalcFallbackLogsForCustomPreset(customPreset) {
         }
 
         l.modelKey = customPreset.id;
-        l.modelLabel = customPreset.label;
+        l.modelLabel = newLabelKey;
         l.costSource = "api";
         l.pricingMatched = true;
+        l.isFlex = false;
         l.costUsd = newUsd;
         l.costKrw = newKrw;
         l.thinkCostUsd = newThinkUsd;
         l.thinkCostKrw = newThinkKrw;
+        l.savedUsd = newSavedUsd;
+        l.savedKrw = newSavedKrw;
         updatedLogs++;
     }
 
@@ -2109,9 +2147,10 @@ function recalcFallbackLogsForCustomPreset(customPreset) {
 
             const rate = Number(info.exchangeRate) || settings.exchangeRate || 1400;
             const totalIn = Number(info.totalInput) || ((Number(info.normalInput) || 0) + (Number(info.cacheTokens) || 0) + (Number(info.cacheWriteTokens) || 0));
-            const mult = (Number(info.proxyMult) > 0 ? Number(info.proxyMult) : 1) * (info.isFlex ? 0.5 : 1);
+            const normalIn = Math.max(0, totalIn - (Number(info.cacheTokens) || 0) - (Number(info.cacheWriteTokens) || 0));
+            const mult = Number(info.proxyMult) > 0 ? Number(info.proxyMult) : 1;
             const calcRes = calcTurnCostUsd(
-                info.normalInput || 0,
+                normalIn,
                 info.cacheTokens || 0,
                 info.outTokens || 0,
                 info.thinkTokens || 0,
@@ -2121,9 +2160,11 @@ function recalcFallbackLogsForCustomPreset(customPreset) {
                 info.cacheWriteTokens || 0
             );
             info.modelKey = customPreset.id;
-            info.modelLabel = customPreset.label;
+            info.modelLabel = safeStatKey(customPreset.label, "Custom");
             info.costSource = "api";
             info.pricingMatched = true;
+            info.isFlex = false;
+            info.isHighTier = calcRes.isHighTier;
             info.costUsd = calcRes.costUsd;
             info.costKrw = calcRes.costUsd * rate;
             info.thinkCostUsd = calcRes.thinkCostUsd;
@@ -2936,10 +2977,12 @@ function extractUsageFromPayload(data) {
     const cacheReported = Boolean(hasExplicitCacheField || isGeminiNativeUsage || isAnthropicNative || cacheTokens > 0);
 
     if (totalInput === 0 && outTokens === 0 && thinkTokens === 0 && exactCostUsd === null) return null;
+    const clampedCache = totalInput > 0 ? Math.min(totalInput, Math.max(0, cacheTokens)) : Math.max(0, cacheTokens);
+    const clampedCacheWrite = totalInput > 0 ? Math.min(Math.max(0, totalInput - clampedCache), Math.max(0, extraCacheWrite)) : Math.max(0, extraCacheWrite);
     return {
         totalInput,
-        cacheTokens,
-        cacheWriteTokens: extraCacheWrite,
+        cacheTokens: clampedCache,
+        cacheWriteTokens: clampedCacheWrite,
         outTokens,
         thinkTokens,
         exactCostUsd,
@@ -3110,9 +3153,12 @@ function installFetchInterceptor() {
         }
         const reqModel = reqBody?.model
             || reqBody?.custom_model
+            || reqBody?.vertexai_model
             || reqBody?.google_model
             || reqBody?.claude_model
+            || reqBody?.openai_model
             || extractModelFromUrl(url)
+            || (category === "main" ? getActiveStModelName() : "")
             || reqBody?.chat_completion_source
             || "";
 
@@ -3127,7 +3173,23 @@ function installFetchInterceptor() {
         // 비동기 백그라운드에서 복제된 응답 분석 (실리태번 스트리밍/성능에 영향 없음)
         const analyzePromise = (async () => {
             try {
-                if (!response.ok) return;
+                if (!response.ok) {
+                    // [v3.4.4] 429/5xx 등 메인 응답 실패 시 대기 프롬프트 상태를 비워 기본 프리셋(Carbon) 폴백 오표기 차단
+                    if (category === "main" && reqMainSeq === mainFetchSeq) {
+                        lastPromptTokens = 0;
+                        lastPendingPromptMessages = null;
+                        if (window.toastr && (Date.now() - lastHttpErrorToastAt) > 3000) {
+                            lastHttpErrorToastAt = Date.now();
+                            const statusLabel = response.status ? `HTTP ${response.status}` : "응답 오류";
+                            toastr.info(
+                                `응답이 정상 완료되지 않아(${statusLabel}) 이번 턴은 비용 집계에서 제외했어요.`,
+                                "응답 미완료 안내",
+                                { timeOut: 5000 }
+                            );
+                        }
+                    }
+                    return;
+                }
                 const cloned = response.clone();
                 const contentType = (cloned.headers.get("content-type") || "").toLowerCase();
                 const respTierHeader = String(cloned.headers.get("x-gemini-service-tier") || "").trim().toLowerCase();
@@ -3255,7 +3317,10 @@ function installFetchInterceptor() {
                         trimmedRaw.split("\n").forEach(processSseLine);
                         if (usage && usage.totalInput > 0 && usage.cacheTokens === 0) {
                             const fallbackCache = extractCacheTokensFromSseTail(trimmedRaw.slice(-16384), usage.totalInput);
-                            if (fallbackCache > 0) usage.cacheTokens = fallbackCache;
+                            if (fallbackCache > 0) {
+                                usage.cacheTokens = fallbackCache;
+                                usage.cacheReported = true;
+                            }
                         }
                     } else {
                         const data = JSON.parse(trimmedRaw);
@@ -3661,9 +3726,10 @@ async function onMessageReceived(messageId) {
     let cacheTokens = Math.floor(totalInput * (estCachePct / 100));
     let normalInput = Math.max(0, totalInput - cacheTokens);
 
-    const resolved = resolveModelPricing("", settings);
-    const isCustomPricing = settings.preset === "custom" || Boolean(findPresetByKey(settings.preset, settings)?.isCustom);
-    const tierState = getEstimateTierState(settings, isCustomPricing, isGeminiPresetKey(settings.preset));
+    const resolved = resolveModelPricing(getActiveStModelName(), settings);
+    const isCustomPricing = Boolean(resolved.isCustom);
+    const isGeminiModel = resolved.matched ? Boolean(resolved.isGemini) : isGeminiPresetKey(settings.preset);
+    const tierState = getEstimateTierState(settings, isCustomPricing, isGeminiModel);
     const { costUsd, thinkCostUsd, isHighTier } = calcTurnCostUsd(
         normalInput, cacheTokens, outTokens, thinkTokens, totalInput, resolved.pricing, tierState.effectiveMult
     );
@@ -3998,29 +4064,37 @@ async function estimateBasePromptTokens(maxIdx = null) {
 
 /**
  * 최근 API 실측 메인 호출 기록에서 평균 프롬프트 캐시 적중률 자동 산출 (AI 호출 없음)
- * 모델별 공식 암묵적 캐싱 최소 임계값(Gemini 2.5: 2,048t / Gemini 3.x·4: 4,096t) 미만 호출 제외
+ * 제공사·모델별 공식 프롬프트 캐싱 최소 임계값 미만 호출 및 미등록 폴백 기록 제외
  */
 function estimateMeasuredCacheRate(fallbackRate = 0, preferredModelKey = "") {
     try {
         const logs = loadRecentLogs();
         const measured = logs.filter(l => {
-            if (l.category !== "main" || l.isEstimated !== false || l.cacheReported === false) return false;
+            if (!l || l.category !== "main" || l.isEstimated !== false || l.cacheReported === false || l.costSource === "fallback") return false;
             const minTok = minCacheTokensOf(l);
-            return (l.totalInput || 0) >= minTok;
+            return (Number(l.totalInput) || 0) >= minTok;
         });
         if (measured.length > 0) {
             const targetKey = String(preferredModelKey || "").trim();
             const sameModel = targetKey ? measured.filter(l => l.modelKey === targetKey) : [];
-            const targetList = sameModel.length > 0 ? sameModel : measured;
-            const sumIn = targetList.reduce((acc, l) => acc + (l.totalInput || 0), 0);
-            const sumCache = targetList.reduce((acc, l) => acc + (l.cacheTokens || 0), 0);
-            const pct = sumIn > 0 ? Math.min(99, Math.max(0, Math.round((sumCache / sumIn) * 100))) : 0;
-            const modelTag = sameModel.length > 0 ? "동일 모델 " : "";
-            return {
-                rate: pct,
-                source: "measured",
-                detail: `최근 ${modelTag}실측 ${targetList.length}회 평균`,
-            };
+            const targetProvider = targetKey ? (PRESETS[targetKey]?.provider || "") : "";
+            const sameProvider = (!sameModel.length && targetProvider)
+                ? measured.filter(l => (PRESETS[l.modelKey]?.provider || "") === targetProvider)
+                : [];
+            const targetList = targetKey
+                ? (sameModel.length > 0 ? sameModel : sameProvider)
+                : measured;
+            if (targetList.length > 0) {
+                const sumIn = targetList.reduce((acc, l) => acc + (Number(l.totalInput) || 0), 0);
+                const sumCache = targetList.reduce((acc, l) => acc + (Number(l.cacheTokens) || 0), 0);
+                const pct = sumIn > 0 ? Math.min(99, Math.max(0, Math.round((sumCache / sumIn) * 100))) : 0;
+                const modelTag = sameModel.length > 0 ? "동일 모델 " : (sameProvider.length > 0 ? `${targetProvider} ` : "");
+                return {
+                    rate: pct,
+                    source: "measured",
+                    detail: `최근 ${modelTag}실측 ${targetList.length}회 평균`,
+                };
+            }
         }
     } catch { /* ignore */ }
 
@@ -7243,7 +7317,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         });
 
         const matchedFallback = findMatchingFallbackLogs(newPresetObj);
-        if (matchedFallback.length > 0 && confirm(`방금 임시 단가로 계산된 "${cName}" 관련 기존 기록 ${matchedFallback.length}건도 새 단가로 다시 계산할까요?\n(최근 로그 · 일별 통계 · 지갑 차액 · 현재 채팅 배지가 함께 교정됩니다)`)) {
+        if (matchedFallback.length > 0 && confirm(`임시 단가로 계산된 "${cName}" 기존 기록 ${matchedFallback.length}건도 새 단가로 다시 계산할까요?\n(최근 로그 · 일별 통계 · 지갑 차액 · 현재 채팅 배지가 함께 교정됩니다)`)) {
             const res = recalcFallbackLogsForCustomPreset(newPresetObj);
             if (res.updatedMsgs > 0) {
                 saveChatConditional();
@@ -7530,7 +7604,7 @@ function renderAllBadges() {
             `[모델] ${info.modelLabel || "기본"}${multSuffix}`,
             `[입력] 총 ${safeTotalIn.toLocaleString()} (캐시 ${safeCacheIn.toLocaleString()}${writePart} / 일반 ${safeNormalIn.toLocaleString()})`,
             `[출력] ${safeOut.toLocaleString()} (생각 ${safeThink.toLocaleString()} 포함)`,
-            `[기준] ${badgeSourceText}${fallbackNote} | 환율 ${safeRate}원`,
+            `[기준] ${badgeSourceText}${fallbackNote} · 환율 ${safeRate.toLocaleString()}원`,
         ];
         if (rerollCount > 0) {
             tooltipLines.push(`[리롤] ${rerollCount}회 숨은 비용 +${Math.round(rerollExtraKrw).toLocaleString()}원 (이 턴 총 ${Math.round(turnTotalKrw).toLocaleString()}원)`);
