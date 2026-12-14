@@ -3,7 +3,7 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.4.4";
+const EXT_VERSION = "3.4.5";
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
 const STATS_STORAGE_KEY = "gemini_cost_daily_stats_v2";
 const RECENT_LOGS_KEY = "gemini_cost_recent_logs_v2";
@@ -15,12 +15,24 @@ const LAST_CONN_STORAGE_KEY = "gemini_cost_last_conn_v1";
 // 2026 최신 Gemini 및 타사 주요 모델별 단가 프리셋 (1M 토큰당 USD)
 const PRESETS = {
     "gemini-4-carbon-std": {
-        label: "Gemini 4 Carbon / Argon",
+        label: "Gemini 4 Carbon",
         shortLabel: "Carbon",
         group: "gemini",
         provider: "Gemini",
         platforms: "AIS / Vertex",
-        platformNote: "Google AI Studio 및 Vertex AI 지원 (Argon은 2026/12/15부터 AIS에서 Carbon으로 자동 라우팅)",
+        platformNote: "Google AI Studio 및 Vertex AI 지원",
+        tierThreshold: 200000,
+        inBase: 4.00, cacheBase: 0.20, outBase: 20.00,
+        inHigh: 4.00, cacheHigh: 0.20, outHigh: 20.00,
+    },
+    "gemini-4-argon": {
+        label: "Gemini 4 Argon",
+        shortLabel: "Argon",
+        group: "gemini",
+        provider: "Gemini",
+        platforms: "Vertex",
+        platformNote: "12/15부로 AIS 지원이 종료되어 AI Studio Argon은 Carbon으로 연결됩니다. (Vertex AI 지원)",
+        compareSubNote: "12/15부로 AIS 지원이 종료되어 AI Studio Argon은 Carbon으로 연결됩니다.",
         tierThreshold: 200000,
         inBase: 4.00, cacheBase: 0.20, outBase: 20.00,
         inHigh: 4.00, cacheHigh: 0.20, outHigh: 20.00,
@@ -286,6 +298,7 @@ let modalOpenSeq = 0;
 const notifiedBudgetFlags = new Set();
 const warnedUnknownModels = new Set();
 let lastHttpErrorToastAt = 0;
+let warnedArgonRouted = false;
 const notifiedWalletFlags = new Set();
 const tokenCountCache = new Map();
 let cachedSecretsModule = null;
@@ -1502,19 +1515,19 @@ function getLogTimestamp(log) {
 function getSettings() {
     if (!extension_settings[MODULE_NAME]) {
         const defKey = getDefaultPresetKey();
-        const { label, shortLabel, group, provider, platforms, platformNote, ...pricing } = PRESETS[defKey];
+        const { label, shortLabel, group, provider, platforms, platformNote, compareSubNote, ...pricing } = PRESETS[defKey];
         extension_settings[MODULE_NAME] = { ...DEFAULT_SETTINGS, preset: defKey, ...pricing, customPresets: [] };
     }
     const merged = Object.assign({}, DEFAULT_SETTINGS, extension_settings[MODULE_NAME]);
     if (!Array.isArray(merged.customPresets)) merged.customPresets = [];
     if (merged.preset !== "custom" && !findPresetByKey(merged.preset, merged)) {
         const defKey = getDefaultPresetKey();
-        const { label, shortLabel, group, provider, platforms, platformNote, ...pricing } = PRESETS[defKey];
+        const { label, shortLabel, group, provider, platforms, platformNote, compareSubNote, ...pricing } = PRESETS[defKey];
         Object.assign(merged, { preset: defKey, ...pricing });
         extension_settings[MODULE_NAME] = merged;
     }
     if (merged.preset && PRESETS[merged.preset]) {
-        const { label, shortLabel, group, provider, platforms, platformNote, ...effPricing } = getEffectivePresetPricing(merged.preset, PRESETS[merged.preset]);
+        const { label, shortLabel, group, provider, platforms, platformNote, compareSubNote, ...effPricing } = getEffectivePresetPricing(merged.preset, PRESETS[merged.preset]);
         Object.assign(merged, effPricing);
     }
     // 레거시 autoCache: false 저장값으로 API 실측 usage/OpenRouter 청구액이 영구 무시되는 현상 방지
@@ -1637,10 +1650,15 @@ function resolveModelPricing(modelName, settings, connInfo = null) {
             }
         }
 
-        // 2순위: 내장 Gemini 7종 (타사 브랜드명 포함 시 Gemini 3.1/3.5/3.8/Neon 오매칭 방지)
+        // 2순위: 내장 Gemini 8종 (타사 브랜드명 포함 시 Gemini 3.1/3.5/3.8/Neon 오매칭 방지)
         const isOtherVendorBrand = lower.includes("claude") || lower.includes("gpt") || lower.includes("deepseek") || lower.includes("glm") || lower.includes("mimo") || lower.includes("gemma") || lower.includes("qwen") || lower.includes("llama") || lower.includes("mistral") || lower.includes("grok") || lower.includes("kimi") || lower.includes("minimax") || lower.includes("command") || lower.includes("sonar") || lower.includes("phi") || lower.includes("nemotron") || lower.includes("olmo") || lower.includes("hermes") || /\byi\b|[-_]yi[-_.]/.test(lower);
-        if (!isOtherVendorBrand && (lower.includes("carbon") || lower.includes("argon"))) {
+        if (!isOtherVendorBrand && lower.includes("carbon")) {
             const key = "gemini-4-carbon-std";
+            const eff = getEffectivePresetPricing(key, PRESETS[key]);
+            return { key, shortLabel: eff.shortLabel, pricing: eff, matched: true, isGemini: true };
+        }
+        if (!isOtherVendorBrand && lower.includes("argon")) {
+            const key = "gemini-4-argon";
             const eff = getEffectivePresetPricing(key, PRESETS[key]);
             return { key, shortLabel: eff.shortLabel, pricing: eff, matched: true, isGemini: true };
         }
@@ -3213,8 +3231,10 @@ function installFetchInterceptor() {
                     try {
                         const chunk = JSON.parse(jsonStr);
                         if (chunk.model) respModel = chunk.model;
+                        if (chunk.modelVersion) respModel = chunk.modelVersion;
                         if (chunk.message?.model) respModel = chunk.message.model;
                         if (chunk.response?.model) respModel = chunk.response.model;
+                        if (chunk.response?.modelVersion) respModel = chunk.response.modelVersion;
                         const tInfo = extractTierFromPayload(chunk);
                         if (tInfo.hasTrafficType) hasTrafficType = true;
                         if (tInfo.tier) responseTier = tInfo.tier;
@@ -3325,6 +3345,8 @@ function installFetchInterceptor() {
                     } else {
                         const data = JSON.parse(trimmedRaw);
                         if (data?.model) respModel = data.model;
+                        if (data?.modelVersion) respModel = data.modelVersion;
+                        if (data?.response?.modelVersion) respModel = data.response.modelVersion;
                         const tInfo = extractTierFromPayload(data);
                         if (tInfo.hasTrafficType) hasTrafficType = true;
                         if (tInfo.tier) responseTier = tInfo.tier;
@@ -3339,6 +3361,15 @@ function installFetchInterceptor() {
 
                 const curSettings = getSettings();
                 const connInfo = detectCurrentStConnection(url, reqBody, curSettings, hasTrafficType, Boolean(usage?.isCopilotUsage));
+                // [v3.4.5] 12/15 AI Studio Argon 지원 종료 후 Argon 요청이 Carbon으로 자동 라우팅된 경우 세션당 1회 안내
+                if (!warnedArgonRouted && window.toastr && String(reqModel || "").toLowerCase().includes("argon") && String(respModel || "").toLowerCase().includes("carbon")) {
+                    warnedArgonRouted = true;
+                    toastr.info(
+                        "AI Studio의 Argon 지원이 끝났어요. 방금 요청은 Carbon으로 연결됐어요.",
+                        "Argon → Carbon 자동 연결",
+                        { timeOut: 7000 }
+                    );
+                }
                 const resolved = resolveModelPricing(respModel, curSettings, connInfo);
 
                 let totalInput = 0;
@@ -5190,7 +5221,10 @@ function buildPresetMetaHtml(presetKey, settings) {
     const rightTag = isPromoNow
         ? "프로모션 · 1M 기준"
         : (hasHigh ? `200k+ ${formatUsdRate(found.inHigh)}/${formatUsdRate(found.cacheHigh)}/${formatUsdRate(found.outHigh)}` : "1M 기준");
-    return `<span>${baseText}</span><span class="gcost-preset-meta-tag">${rightTag}</span>`;
+    const subNote = found.compareSubNote
+        ? `<div class="gcost-preset-meta-subnote">※ ${escapeHtml(found.compareSubNote)}</div>`
+        : "";
+    return `<span>${baseText}</span><span class="gcost-preset-meta-tag">${rightTag}</span>${subNote}`;
 }
 
 function buildPriceTablePopoverHtml(settings) {
@@ -6439,6 +6473,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
                     isGemini: true,
                     platforms: preset.platforms || "",
                     platformNote: preset.platformNote || "",
+                    compareSubNote: preset.compareSubNote || "",
                 };
             });
 
@@ -6496,7 +6531,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         const otherRowMult = getEstimateTierState(settings, false, false, compareWallet).effectiveMult;
         const customRowMult = getEstimateTierState(settings, true, false, compareWallet).effectiveMult;
 
-        const renderCompareRow = ({ key, label, pricing, isGemini, isPinnedOther, platforms, platformNote }) => {
+        const renderCompareRow = ({ key, label, pricing, isGemini, isPinnedOther, platforms, platformNote, compareSubNote }) => {
             const isCustomRow = key === "custom" || key.startsWith("custom_");
             const rowMult = isCustomRow ? customRowMult : (isGemini ? geminiRowMult : otherRowMult);
             let modelUsd = 0;
@@ -6521,11 +6556,15 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
                     return `<span class="gcost-platform-badge${isHit ? " is-active" : ""}">${escapeHtml(p)}</span>`;
                 }).join("")}</span>`
                 : "";
+            const subNoteHtml = compareSubNote
+                ? `<div class="gcost-compare-subnote">${escapeHtml(compareSubNote)}</div>`
+                : "";
             return `
-                <div class="gcost-compare-row ${activeClass}">
+                <div class="gcost-compare-row ${activeClass}${subNoteHtml ? " has-subnote" : ""}">
                     <span class="gcost-model-name">${otherTag}<span class="gcost-model-label">${escapeHtml(label)}</span>${platformBadge}</span>
                     <span class="gcost-model-usd">$${modelUsd.toFixed(4)}</span>
                     <span class="gcost-model-krw">약 ${modelKrw}원</span>
+                    ${subNoteHtml}
                 </div>
             `;
         };
@@ -7344,7 +7383,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         const patch = { customPresets: nextList };
         if (cur.preset === delId) {
             const defKey = getDefaultPresetKey();
-            const { label, shortLabel, group, provider, platforms, platformNote, ...pricing } = PRESETS[defKey];
+            const { label, shortLabel, group, provider, platforms, platformNote, compareSubNote, ...pricing } = PRESETS[defKey];
             Object.assign(patch, { preset: defKey, ...pricing });
         }
         updateSettings(patch);
@@ -7388,7 +7427,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
 
         const matchedPreset = findPresetByKey(newPreset, getSettings());
         if (newPreset && matchedPreset) {
-            const { label, shortLabel, isCustom, group, provider, platforms, platformNote, ...pricing } = matchedPreset;
+            const { label, shortLabel, isCustom, group, provider, platforms, platformNote, compareSubNote, ...pricing } = matchedPreset;
             Object.assign(patch, { preset: newPreset, ...pricing });
         } else if (newPreset === "custom") {
             const cName = String(modalHtml.find("#gcost_modal_custom_name").val() || "").trim() || "직접 입력";

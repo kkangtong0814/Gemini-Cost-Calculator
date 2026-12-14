@@ -1108,7 +1108,7 @@
         <div class="side-title">Gemini Cost Calculator</div>
         <div class="side-meta mono">
           <span class="side-dot"></span>
-          <span>SillyTavern Extension · v3.4.4</span>
+          <span>SillyTavern Extension · v3.4.5</span>
         </div>
       </div>
 
@@ -1189,8 +1189,9 @@
               <div class="f-group">
                 <label for="simModel">모델 선택</label>
                 <select id="simModel">
-                  <optgroup label="Gemini 모델 (7종)">
-                    <option value="carbon">Gemini 4 Carbon / Argon</option>
+                  <optgroup label="Gemini 모델 (8종)">
+                    <option value="carbon">Gemini 4 Carbon</option>
+                    <option value="argon">Gemini 4 Argon (Vertex · AIS는 Carbon 연결)</option>
                     <option value="hydrogen">Gemini 4 Hydrogen</option>
                     <option value="neon">Gemini 4 Neon</option>
                     <option value="flash38">Gemini 3.8 Flash (~12/31)</option>
@@ -1325,7 +1326,7 @@
                 </div>
               </div>
               <div class="p-row-list">
-                <div class="p-row strong"><span>Gemini 4 Carbon / Argon</span><span class="mono">$6.9968 · 약 9,236원</span></div>
+                <div class="p-row strong"><span>Gemini 4 Carbon</span><span class="mono">$6.9968 · 약 9,236원</span></div>
                 <div class="p-row"><span>Gemini 4 Hydrogen</span><span class="mono">$2.6238 · 약 3,463원</span></div>
                 <div class="p-row"><span>Gemini 4 Neon</span><span class="mono">$5.2476 · 약 6,927원</span></div>
               </div>
@@ -1493,16 +1494,17 @@
       <!-- 05. 공식 단가표 -->
       <section id="pricing" class="section-card">
         <span class="sec-eyebrow mono">05 · PRICING REFERENCE</span>
-        <h2 class="sec-h2">내장 모델 단가표 (Gemini 7종 + 타사 12종 · 1M 토큰당 USD)</h2>
+        <h2 class="sec-h2">내장 모델 단가표 (Gemini 8종 + 타사 12종 · 1M 토큰당 USD)</h2>
         <p class="sec-lead">공식 정가 기준이며, 타사 모델은 평소 접혀 있다가 선택·호출 시 맨 위에 자동 노출됩니다. 커스텀 프리셋(키워드 자동 매칭) 및 중계 단가 배수도 지원합니다.</p>
 
         <div class="tbl-box mono">
           <table>
             <thead>
-              <tr><th>Gemini 모델 프리셋 (7종 · AIS / Vertex)</th><th>일반 입력</th><th>캐시 입력</th><th>출력 · 생각</th></tr>
+              <tr><th>Gemini 모델 프리셋 (8종 · AIS / Vertex)</th><th>일반 입력</th><th>캐시 입력</th><th>출력 · 생각</th></tr>
             </thead>
             <tbody>
-              <tr><td><strong>Gemini 4 Carbon / Argon</strong></td><td>$4.00</td><td>$0.20</td><td>$20.00</td></tr>
+              <tr><td><strong>Gemini 4 Carbon</strong></td><td>$4.00</td><td>$0.20</td><td>$20.00</td></tr>
+              <tr><td><strong>Gemini 4 Argon</strong> <small>(Vertex · 12/15 AIS 종료 → Carbon 연결)</small></td><td>$4.00</td><td>$0.20</td><td>$20.00</td></tr>
               <tr><td><strong>Gemini 4 Hydrogen</strong></td><td>$1.50</td><td>$0.075</td><td>$7.50</td></tr>
               <tr><td><strong>Gemini 4 Neon</strong></td><td>$3.00</td><td>$0.15</td><td>$15.00</td></tr>
               <tr><td><strong>Gemini 3.8 Flash</strong> (~12/31)</td><td>$0.75</td><td>$0.075</td><td>$3.75</td></tr>
@@ -1750,7 +1752,7 @@
 
         <div class="log-card" style="border-color:var(--ink);border-left:4px solid var(--ink);background:var(--surface-2);margin-bottom:14px;">
           <div class="log-head">
-            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · 최근 업데이트(v3.4.4) 핵심 포인트</strong></div>
+            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · 최근 업데이트(v3.4.5) 핵심 포인트</strong></div>
           </div>
           <p style="font-size:13.5px;color:var(--ink-2);margin:6px 0 10px;">
             <strong>전체 내역</strong> 5종 통합 탭·지갑 소진일·CSV 내보내기 개편에 이어, 캐시 타임라인 날짜 표시와 다중 API 키 실시간 매칭 등 실사용 안정화까지 모두 반영했습니다.
@@ -1766,8 +1768,18 @@
         <div class="log-timeline">
           <div class="log-card latest">
             <div class="log-head">
-              <div><span class="tag tag-dark mono">v3.4.4</span><strong>429/응답 오류·리롤 시 기본 모델(Carbon) 오표기 핫픽스 &amp; 응답 미완료 안내</strong></div>
+              <div><span class="tag tag-dark mono">v3.4.5</span><strong>Gemini 4 Carbon · Argon 프리셋 분리 및 12/15 AIS 종료 안내</strong></div>
               <span class="tag mono" style="margin:0;">최신</span>
+            </div>
+            <ul>
+              <li><strong>Carbon · Argon 프리셋·단가표 분리:</strong> <code>Gemini 4 Carbon</code>(<code>AIS / Vertex</code>)과 <code>Gemini 4 Argon</code>(<code>Vertex</code>)을 설정 드롭다운·단가표·비교표에서 각각 분리해 표시합니다.</li>
+              <li><strong>12/15 AIS 종료 안내 &amp; 자동 라우팅 감지 알림:</strong> <code>Gemini 4 Argon</code> 비교표 행과 설정 프리셋 하단에 안내 문구를 추가하고, 실제 Argon 요청이 Carbon으로 자동 라우팅된 경우(<code>model</code> / <code>modelVersion</code> 감지) 세션당 1회 안내 알림을 띄웁니다.</li>
+            </ul>
+          </div>
+
+          <div class="log-card">
+            <div class="log-head">
+              <div><span class="tag tag-dark mono">v3.4.4</span><strong>429/응답 오류·리롤 시 기본 모델(Carbon) 오표기 핫픽스 &amp; 응답 미완료 안내</strong></div>
             </div>
             <ul>
               <li><strong>429/오류 응답 폴백 오표기 차단:</strong> <code>HTTP 429</code> 등 메인 응답이 정상 완료되지 않았을 때 대기 프롬프트 상태를 즉시 초기화해, 실패한 턴이 기본 프리셋(<code>Carbon</code>)으로 잘못 표기·집계되는 현상을 방지하고 안내 알림을 띄웁니다.</li>
@@ -2047,6 +2059,7 @@
       // 3. 실시간 비용 시뮬레이터
       const MODELS = {
         carbon:     { i: 4.00, c: 0.20,  o: 20.00, ih: 4.00, ch: 0.20,  oh: 20.00, isGemini: true },
+        argon:      { i: 4.00, c: 0.20,  o: 20.00, ih: 4.00, ch: 0.20,  oh: 20.00, isGemini: true },
         hydrogen:   { i: 1.50, c: 0.075, o: 7.50,  ih: 1.50, ch: 0.075, oh: 7.50,  isGemini: true },
         neon:       { i: 3.00, c: 0.15,  o: 15.00, ih: 3.00, ch: 0.15,  oh: 15.00, isGemini: true },
         flash38:    { i: 0.75, c: 0.075, o: 3.75,  ih: 0.75, ch: 0.075, oh: 3.75,  isGemini: true },

@@ -1,4 +1,4 @@
-# Gemini Cost Calculator (v3.4.4)
+# Gemini Cost Calculator (v3.4.5)
 
 SillyTavern에서 Gemini API 및 주요 타사 모델 사용 비용을 원화(KRW)와 달러(USD)로 간편하게 확인하고 관리할 수 있는 서드파티 확장입니다.
 
@@ -7,6 +7,12 @@ SillyTavern에서 Gemini API 및 주요 타사 모델 사용 비용을 원화(KR
 > **로컬 전용 · 외부 전송 없음:** 이 확장은 네트워크 응답의 토큰 메타데이터(`usage`)만 브라우저 메모리에서 로컬 집계하며, API 키 원문·채팅 내용·사용량 데이터를 외부 서버로 일절 전송하지 않습니다.
 
 ## 업데이트 로그
+
+### v3.4.5
+- **Gemini 4 Carbon · Argon 프리셋 분리 및 12/15 AIS 종료 안내:**
+  - `Gemini 4 Carbon`(`AIS / Vertex`)과 `Gemini 4 Argon`(`Vertex`)을 별도 프리셋·단가표·비교표 항목으로 분리했습니다. (기존 `gemini-4-carbon-std` 설정 100% 호환)
+  - `Gemini 4 Argon` 비교표 행과 설정 프리셋 하단에 *"12/15부로 AIS 지원이 종료되어 AI Studio Argon은 Carbon으로 연결됩니다."* 안내 문구를 추가했습니다.
+  - Argon 요청이 실제 응답(`model` / Gemini 네이티브 `modelVersion`)에서 Carbon으로 자동 라우팅된 경우, 세션당 1회 *"AI Studio의 Argon 지원이 끝났어요. 방금 요청은 Carbon으로 연결됐어요."* 알림을 띄웁니다.
 
 ### v3.4.4
 - **429/응답 오류 및 리롤 폴백 시 기본 프리셋(`Carbon`) 오표기 수정:**
@@ -202,7 +208,7 @@ SillyTavern에서 Gemini API 및 주요 타사 모델 사용 비용을 원화(KR
 ## 주요 기능
 
 - **2026 최신 Gemini 모델 단가 프리셋 & 커스텀 프리셋 관리**
-  - Gemini 4 Carbon / Argon, Hydrogen, Neon, 3.8 Flash, 3.5 Flash-Lite, 3.1 Pro Preview (200k 구간별 단가), 3.1 Flash-Lite 지원
+  - Gemini 4 Carbon, Argon(Vertex), Hydrogen, Neon, 3.8 Flash, 3.5 Flash-Lite, 3.1 Pro Preview (200k 구간별 단가), 3.1 Flash-Lite 지원
   - `직접 입력 (Custom)`에서 원하는 단가 이름과 가격을 여러 개 추가·저장하고 삭제 가능 (비교표·드롭다운 자동 연동)
   - 추론(Thinking) 토큰은 출력 단가에 자동 합산
 - **네트워크 자동 추적 (`window.fetch` 인터셉터)**
