@@ -3,7 +3,7 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.4.5";
+const EXT_VERSION = "3.4.6";
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
 const STATS_STORAGE_KEY = "gemini_cost_daily_stats_v2";
 const RECENT_LOGS_KEY = "gemini_cost_recent_logs_v2";
@@ -31,8 +31,8 @@ const PRESETS = {
         group: "gemini",
         provider: "Gemini",
         platforms: "Vertex",
-        platformNote: "12/15부로 AIS 지원이 종료되어 AI Studio Argon은 Carbon으로 연결됩니다. (Vertex AI 지원)",
-        compareSubNote: "12/15부로 AIS 지원이 종료되어 AI Studio Argon은 Carbon으로 연결됩니다.",
+        platformNote: "Vertex AI 지원 · AI Studio(AIS) Argon은 지원이 종료되어 Carbon으로 연결됩니다.",
+        compareSubNote: "AI Studio(AIS) Argon은 지원이 종료되어 Carbon으로 연결됩니다.",
         tierThreshold: 200000,
         inBase: 4.00, cacheBase: 0.20, outBase: 20.00,
         inHigh: 4.00, cacheHigh: 0.20, outHigh: 20.00,
@@ -1103,20 +1103,10 @@ async function copyTextToClipboard(text) {
     }
 }
 
-// Google Cloud Billing 기준 PST 2026-12-01 00:00 (= KST 2026-12-01 17:00) 정각 프로모션 종료
-const CARBON_PROMO_END_TS = Date.parse("2026-12-01T00:00:00-08:00");
 // Gemini 3.8 Flash 인트로 단가($0.75/$0.075/$3.75) 종료 후 정가($1.50/$0.15/$7.50) 자동 전환 (UTC 2027-01-01 00:00)
 const FLASH_38_INTRO_END_TS = Date.parse("2027-01-01T00:00:00Z");
 
 function getEffectivePresetPricing(key, basePricing) {
-    if (key === "gemini-4-carbon-std" && Date.now() < CARBON_PROMO_END_TS) {
-        return {
-            ...basePricing,
-            shortLabel: "Carbon (프로모션)",
-            inBase: 2.00, cacheBase: 0.10, outBase: 10.00,
-            inHigh: 2.00, cacheHigh: 0.10, outHigh: 10.00,
-        };
-    }
     if (key === "gemini-3.8-flash" && Date.now() >= FLASH_38_INTRO_END_TS) {
         return {
             ...basePricing,
@@ -3220,6 +3210,19 @@ function installFetchInterceptor() {
                 let usage = null;
                 let sseTail = "";
                 let respModel = reqModel;
+                let hasModelVersion = false;
+                const applyModelFromPayload = (obj) => {
+                    if (!obj || typeof obj !== "object") return;
+                    const mv = obj.modelVersion || obj.response?.modelVersion;
+                    if (mv) {
+                        respModel = mv;
+                        hasModelVersion = true;
+                        return;
+                    }
+                    if (hasModelVersion) return;
+                    const m = obj.model || obj.message?.model || obj.response?.model;
+                    if (m) respModel = m;
+                };
                 const outChunks = [];
                 const thinkChunks = [];
 
@@ -3230,11 +3233,7 @@ function installFetchInterceptor() {
                     if (!jsonStr || jsonStr === "[DONE]") return;
                     try {
                         const chunk = JSON.parse(jsonStr);
-                        if (chunk.model) respModel = chunk.model;
-                        if (chunk.modelVersion) respModel = chunk.modelVersion;
-                        if (chunk.message?.model) respModel = chunk.message.model;
-                        if (chunk.response?.model) respModel = chunk.response.model;
-                        if (chunk.response?.modelVersion) respModel = chunk.response.modelVersion;
+                        applyModelFromPayload(chunk);
                         const tInfo = extractTierFromPayload(chunk);
                         if (tInfo.hasTrafficType) hasTrafficType = true;
                         if (tInfo.tier) responseTier = tInfo.tier;
@@ -3344,9 +3343,11 @@ function installFetchInterceptor() {
                         }
                     } else {
                         const data = JSON.parse(trimmedRaw);
-                        if (data?.model) respModel = data.model;
-                        if (data?.modelVersion) respModel = data.modelVersion;
-                        if (data?.response?.modelVersion) respModel = data.response.modelVersion;
+                        if (Array.isArray(data)) {
+                            data.forEach(applyModelFromPayload);
+                        } else {
+                            applyModelFromPayload(data);
+                        }
                         const tInfo = extractTierFromPayload(data);
                         if (tInfo.hasTrafficType) hasTrafficType = true;
                         if (tInfo.tier) responseTier = tInfo.tier;
@@ -3810,9 +3811,7 @@ function stripStComments(text) {
 }
 
 /**
- * 현재 SillyTavern 컨텍스트의 구성요소별 토큰 내역 측정 (캐시 재사용 · AI 호출 없음)
- * - 실제 전송된 최종 system 프롬프트 스냅샷(lastSentSystemPromptText)이 있으면
- *   토글/EJS 매크로가 모두 적용된 실제 전송분 기준으로 프리셋 토큰을 산출
+ * 현재 SillyTavern 컨텍스트의 구성요소별 토큰 내역 참고 측정 (캐시 재사용 · AI 호출 없음)
  */
 async function measureContextPromptBreakdown() {
     const ctx = window.SillyTavern?.getContext?.() || {};
@@ -5215,12 +5214,11 @@ function buildPresetMetaHtml(presetKey, settings) {
     if (!presetKey || presetKey === "custom") return "";
     const found = findPresetByKey(presetKey, settings);
     if (!found) return "";
-    const isPromoNow = (presetKey === "gemini-4-carbon-std" && Date.now() < CARBON_PROMO_END_TS);
     const hasHigh = (found.inHigh > found.inBase) || (found.outHigh > found.outBase);
     const baseText = `입력 ${formatUsdRate(found.inBase)} · 캐시 ${formatUsdRate(found.cacheBase)} · 출력 ${formatUsdRate(found.outBase)}`;
-    const rightTag = isPromoNow
-        ? "프로모션 · 1M 기준"
-        : (hasHigh ? `200k+ ${formatUsdRate(found.inHigh)}/${formatUsdRate(found.cacheHigh)}/${formatUsdRate(found.outHigh)}` : "1M 기준");
+    const rightTag = hasHigh
+        ? `200k+ ${formatUsdRate(found.inHigh)}/${formatUsdRate(found.cacheHigh)}/${formatUsdRate(found.outHigh)}`
+        : "1M 기준";
     const subNote = found.compareSubNote
         ? `<div class="gcost-preset-meta-subnote">※ ${escapeHtml(found.compareSubNote)}</div>`
         : "";
@@ -5238,12 +5236,10 @@ function buildPriceTablePopoverHtml(settings) {
 
     const renderPresetTableRow = ([key, p], rowMult) => {
         const eff = getEffectivePresetPricing(key, p);
-        const isPromoNow = (key === "gemini-4-carbon-std" && Date.now() < CARBON_PROMO_END_TS);
         const hasHigh = (eff.inHigh > eff.inBase) || (eff.outHigh > eff.outBase);
-        const nameSuffix = isPromoNow ? " <small>(~12/1 17시)</small>" : "";
         const baseRow = `
             <tr>
-                <td class="gcost-pt-name">${escapeHtml(eff.label || p.label)}${nameSuffix}</td>
+                <td class="gcost-pt-name">${escapeHtml(eff.label || p.label)}</td>
                 <td>${formatUsdRate(eff.inBase * rowMult)}</td>
                 <td>${formatUsdRate(eff.cacheBase * rowMult)}</td>
                 <td>${formatUsdRate(eff.outBase * rowMult)}</td>
@@ -6556,15 +6552,14 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
                     return `<span class="gcost-platform-badge${isHit ? " is-active" : ""}">${escapeHtml(p)}</span>`;
                 }).join("")}</span>`
                 : "";
-            const subNoteHtml = compareSubNote
-                ? `<div class="gcost-compare-subnote">${escapeHtml(compareSubNote)}</div>`
+            const infoBtnHtml = compareSubNote
+                ? `<span class="gcost-model-info-btn" tabindex="0" role="button" aria-label="${escapeHtml(label)} 안내" title="${escapeHtml(compareSubNote)}" data-info-title="${escapeHtml(label)}" data-info-note="${escapeHtml(compareSubNote)}">i</span>`
                 : "";
             return `
-                <div class="gcost-compare-row ${activeClass}${subNoteHtml ? " has-subnote" : ""}">
-                    <span class="gcost-model-name">${otherTag}<span class="gcost-model-label">${escapeHtml(label)}</span>${platformBadge}</span>
+                <div class="gcost-compare-row ${activeClass}">
+                    <span class="gcost-model-name">${otherTag}<span class="gcost-model-label">${escapeHtml(label)}</span>${platformBadge}${infoBtnHtml}</span>
                     <span class="gcost-model-usd">$${modelUsd.toFixed(4)}</span>
                     <span class="gcost-model-krw">약 ${modelKrw}원</span>
-                    ${subNoteHtml}
                 </div>
             `;
         };
@@ -7178,6 +7173,21 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         const tip = $(this).attr("title");
         if (tip && window.toastr) {
             toastr.info(toastText(tip.replace(/\n/g, " · ")), "호출 상세", { timeOut: 4000 });
+        }
+    });
+
+    modalHtml.on("click", ".gcost-model-info-btn", function (e) {
+        e.stopPropagation();
+        const title = String($(this).attr("data-info-title") || "모델 안내");
+        const note = String($(this).attr("data-info-note") || "");
+        if (note && window.toastr) {
+            toastr.info(toastText(note), toastText(title), { timeOut: 5000 });
+        }
+    });
+    modalHtml.on("keydown", ".gcost-model-info-btn", function (e) {
+        if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            $(this).trigger("click");
         }
     });
 

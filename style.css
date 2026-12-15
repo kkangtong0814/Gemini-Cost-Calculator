@@ -1,5 +1,5 @@
 /* =========================================================
-   Gemini Cost Calculator v3.4.5 - Clean Slate UI + Dark Slate
+   Gemini Cost Calculator v3.4.6 - Clean Slate UI + Dark Slate
    ========================================================= */
 
 .gcost-row {
@@ -470,8 +470,8 @@
 
 .gcost-model-name {
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow: visible;
+    min-width: 0;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -861,49 +861,6 @@
     color: #991b1b;
 }
 
-/* 최근 7일 접이식 내역 */
-.gcost-details {
-    margin-bottom: 8px;
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    padding: 6px 10px;
-}
-
-.gcost-details-summary {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-    cursor: pointer;
-    font-size: 12px;
-    font-weight: 700;
-    color: #475569;
-    list-style: none;
-    user-select: none;
-}
-
-.gcost-details-summary::after {
-    content: "▾";
-    font-size: 12px;
-    opacity: 0.7;
-    margin-left: 4px;
-    flex-shrink: 0;
-    transition: transform 0.16s ease;
-}
-
-.gcost-details[open] .gcost-details-summary::after {
-    transform: rotate(180deg);
-}
-
-.gcost-details-summary::-webkit-details-marker {
-    display: none;
-}
-
-.gcost-details-summary:focus {
-    outline: none;
-}
-
 /* 최근 로그 개별 삭제 버튼 */
 .gcost-compare-row.gcost-log-row {
     grid-template-columns: 1fr auto auto auto;
@@ -1052,14 +1009,6 @@
     margin: 0 !important;
 }
 
-.gcost-extset-group-title {
-    font-size: 11px;
-    font-weight: 700;
-    color: #64748b;
-    margin-bottom: 4px;
-    letter-spacing: -0.01em;
-}
-
 .gcost-extset-unit-checks {
     display: inline-flex;
     align-items: center;
@@ -1145,21 +1094,7 @@
     user-select: all;
 }
 
-/* 프로모션 종료 전환 배너 */
-.gcost-promo-warn {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px;
-}
-
 /* 탭 2 로그 필터 칩 & 더 보기 버튼 */
-.gcost-log-header {
-    flex-wrap: wrap;
-    gap: 6px;
-}
-
 .gcost-log-filters {
     display: inline-flex;
     align-items: center;
@@ -1350,54 +1285,7 @@
     margin-bottom: 0;
 }
 
-/* [v2.3.0] 2027/1/12 캐시 쓰기(1.25배) 예고 참고 시뮬레이터 & Vertex 비글로벌 체크박스 */
-.gcost-cache-sim-box {
-    padding: 9px 11px;
-    margin: 0 0 10px 0;
-    border-radius: 9px;
-    border: 1px solid #e2e8f0;
-    background: #f8fafc;
-    font-size: 11.5px;
-    line-height: 1.5;
-}
-
-.gcost-cache-sim-box.ok {
-    background: #f0fdf4;
-    border-color: #bbf7d0;
-    color: #166534;
-}
-
-.gcost-cache-sim-box.warn {
-    background: #fffbeb;
-    border-color: #fde68a;
-    color: #92400e;
-}
-
-.gcost-cache-sim-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 4px 8px;
-    margin-bottom: 3px;
-}
-
-.gcost-cache-sim-head span {
-    font-weight: 700;
-}
-
-.gcost-cache-sim-desc {
-    font-size: 11px;
-    opacity: 0.95;
-}
-
-.gcost-cache-sim-note {
-    display: block;
-    margin-top: 2px;
-    font-size: 10.5px;
-    opacity: 0.8;
-}
-
+/* Vertex 비글로벌 체크박스 */
 .gcost-regional-chk-row {
     display: inline-flex;
     align-items: center;
@@ -1842,7 +1730,6 @@ body.gcost-theme-dark .gcost-model-usd,
 body.gcost-theme-dark .gcost-mset-hint,
 body.gcost-theme-dark .gcost-mset-sub-val,
 body.gcost-theme-dark .gcost-extset-sub,
-body.gcost-theme-dark .gcost-extset-group-title,
 body.gcost-theme-dark .gcost-custom-saved-title,
 body.gcost-theme-dark .gcost-custom-saved-price,
 body.gcost-theme-dark .gcost-wallet-krw,
@@ -1850,9 +1737,7 @@ body.gcost-theme-dark .gcost-wallet-sub,
 body.gcost-theme-dark .gcost-wallet-pick-name small,
 body.gcost-theme-dark .gcost-cache-bucket-cnt,
 body.gcost-theme-dark .gcost-cache-tl-time,
-body.gcost-theme-dark .gcost-cache-tl-in,
-body.gcost-theme-dark .gcost-stat-label,
-body.gcost-theme-dark .gcost-stat-sub {
+body.gcost-theme-dark .gcost-cache-tl-in {
     color: var(--gcost-d-text-3) !important;
 }
 
@@ -1861,14 +1746,12 @@ body.gcost-theme-dark .gcost-card,
 body.gcost-theme-dark .gcost-meta-grid,
 body.gcost-theme-dark .gcost-mset-group,
 body.gcost-theme-dark .gcost-budget-box,
-body.gcost-theme-dark .gcost-details,
 body.gcost-theme-dark .gcost-cache-bucket-list,
 body.gcost-theme-dark .gcost-cache-tl-list,
 body.gcost-theme-dark .gcost-cache-spec-box,
 body.gcost-theme-dark .gcost-wallet-card,
 body.gcost-theme-dark .gcost-empty-msg,
-body.gcost-theme-dark .gcost-diag-pre,
-body.gcost-theme-dark .gcost-stats-box {
+body.gcost-theme-dark .gcost-diag-pre {
     background: var(--gcost-d-elev1) !important;
     border-color: var(--gcost-d-border) !important;
     color: var(--gcost-d-text-2) !important;
@@ -1890,8 +1773,7 @@ body.gcost-theme-dark .gcost-wallet-bal,
 body.gcost-theme-dark .gcost-wallet-pick-btn,
 body.gcost-theme-dark .gcost-cache-bucket-pct,
 body.gcost-theme-dark .gcost-cache-tl-pct,
-body.gcost-theme-dark .gcost-cache-spec-title,
-body.gcost-theme-dark .gcost-details-summary {
+body.gcost-theme-dark .gcost-cache-spec-title {
     color: var(--gcost-d-text-1) !important;
 }
 
@@ -2186,7 +2068,6 @@ body.gcost-theme-dark .gcost-insight-bar strong {
 }
 
 body.gcost-theme-dark .gcost-insight-bar.ok,
-body.gcost-theme-dark .gcost-cache-sim-box.ok,
 body.gcost-theme-dark .gcost-diag-status.ok {
     background: #182923 !important;
     border-color: #274c3e !important;
@@ -2194,10 +2075,8 @@ body.gcost-theme-dark .gcost-diag-status.ok {
 }
 
 body.gcost-theme-dark .gcost-insight-bar.warn,
-body.gcost-theme-dark .gcost-cache-sim-box.warn,
 body.gcost-theme-dark .gcost-tier-warn,
-body.gcost-theme-dark .gcost-wallet-card.warn,
-body.gcost-theme-dark .gcost-drawer-wallet-bar.warn {
+body.gcost-theme-dark .gcost-wallet-card.warn {
     background: #2c2417 !important;
     border-color: #574523 !important;
     color: #f5cf76 !important;
@@ -2205,7 +2084,6 @@ body.gcost-theme-dark .gcost-drawer-wallet-bar.warn {
 
 body.gcost-theme-dark .gcost-tier-warn.over,
 body.gcost-theme-dark .gcost-wallet-card.over,
-body.gcost-theme-dark .gcost-drawer-wallet-bar.over,
 body.gcost-theme-dark .gcost-diag-status.warn {
     background: #301c22 !important;
     border-color: #66313d !important;
@@ -2304,12 +2182,6 @@ body.gcost-theme-dark .gcost-compare-subrow {
     gap: 6px !important;
 }
 
-.gcost-price-help-wrap {
-    position: relative !important;
-    display: inline-flex !important;
-    align-items: center !important;
-}
-
 .gcost-price-help {
     width: 17px !important;
     height: 17px !important;
@@ -2330,8 +2202,7 @@ body.gcost-theme-dark .gcost-compare-subrow {
     transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
 }
 
-.gcost-price-help:hover,
-.gcost-price-help-wrap.is-open .gcost-price-help {
+.gcost-price-help:hover {
     background: #1e293b !important;
     border-color: #1e293b !important;
     color: #ffffff !important;
@@ -2457,8 +2328,7 @@ body.gcost-theme-dark .gcost-price-help {
     color: var(--gcost-d-text-2) !important;
 }
 
-body.gcost-theme-dark .gcost-price-help:hover,
-body.gcost-theme-dark .gcost-price-help-wrap.is-open .gcost-price-help {
+body.gcost-theme-dark .gcost-price-help:hover {
     background: var(--gcost-d-accent) !important;
     border-color: var(--gcost-d-accent) !important;
     color: #ffffff !important;
@@ -2691,14 +2561,6 @@ body.gcost-theme-dark .gcost-gear-btn.has-error-dot::after {
     line-height: 1.45 !important;
 }
 
-.gcost-conn-left {
-    display: inline-flex !important;
-    align-items: center !important;
-    flex-wrap: wrap !important;
-    gap: 5px !important;
-    min-width: 0 !important;
-}
-
 .gcost-conn-dot {
     width: 6px !important;
     height: 6px !important;
@@ -2709,12 +2571,6 @@ body.gcost-theme-dark .gcost-gear-btn.has-error-dot::after {
 
 .gcost-conn-dot.live {
     background: #10b981 !important;
-}
-
-.gcost-conn-text {
-    font-weight: 700 !important;
-    color: #0f172a !important;
-    white-space: nowrap !important;
 }
 
 .gcost-conn-pill {
@@ -2868,7 +2724,6 @@ body.gcost-theme-dark .gcost-conn-pop-note {
     border-top-color: rgba(148, 163, 184, 0.18) !important;
 }
 
-body.gcost-theme-dark .gcost-conn-text,
 body.gcost-theme-dark .gcost-tier-mode-title,
 body.gcost-theme-dark .gcost-wallet-est strong {
     color: var(--gcost-d-text-1) !important;
@@ -4047,6 +3902,7 @@ body.gcost-theme-dark .gcost-custom-kw-tag {
 .gcost-modal .gcost-modal-close:focus-visible,
 .gcost-cache-guide-btn:focus-visible,
 .gcost-cache-diag-card:focus-visible,
+.gcost-model-info-btn:focus-visible,
 .gcost-drawer-open-btn:focus-visible {
     outline: 2px solid #2563eb !important;
     outline-offset: 2px !important;
@@ -4695,22 +4551,55 @@ body:has(.gcost-modal-overlay) #toast-container {
     }
 }
 
-/* [v3.4.5] Argon 12/15 AIS 종료 보조 안내 (비교표 행 하단 · 설정 프리셋 메타) */
-.gcost-compare-row.has-subnote {
-    row-gap: 3px;
+/* [v3.4.6] Argon 등 모델별 안내 인포 버튼 & 설정 프리셋 보조 안내 */
+.gcost-model-info-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    color: #475569;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 9.5px;
+    font-weight: 800;
+    font-style: normal;
+    line-height: 1;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
-.gcost-compare-subnote {
-    grid-column: 1 / -1;
-    font-size: 10.5px;
-    line-height: 1.4;
-    color: #64748b;
-    padding-top: 1px;
-    word-break: keep-all;
+.gcost-model-info-btn::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
 }
 
-body.gcost-theme-dark .gcost-compare-subnote {
-    color: #94a3b8 !important;
+.gcost-active-row .gcost-model-info-btn {
+    background: #ffffff;
+}
+
+.gcost-model-info-btn:hover {
+    background: #1e293b;
+    border-color: #1e293b;
+    color: #ffffff;
+}
+
+body.gcost-theme-dark .gcost-model-info-btn {
+    background: rgba(148, 163, 184, 0.14) !important;
+    border-color: rgba(148, 163, 184, 0.36) !important;
+    color: #cbd5e1 !important;
+}
+
+body.gcost-theme-dark .gcost-model-info-btn:hover {
+    background: var(--gcost-d-accent) !important;
+    border-color: var(--gcost-d-accent) !important;
+    color: #ffffff !important;
 }
 
 .gcost-preset-meta-subnote {
