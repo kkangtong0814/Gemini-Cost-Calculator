@@ -3,7 +3,7 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.5.0";
+const EXT_VERSION = "3.5.1";
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
 const STATS_STORAGE_KEY = "gemini_cost_daily_stats_v2";
 const RECENT_LOGS_KEY = "gemini_cost_recent_logs_v2";
@@ -914,9 +914,10 @@ function fmtJpy(jpyVal) {
     const num = Number.isFinite(Number(jpyVal)) ? Number(jpyVal) : 0;
     const sign = num < 0 ? "-" : "";
     const abs = Math.abs(num);
-    if (abs > 0 && abs < 10) {
-        return `${sign}¥${abs.toFixed(1)}`;
-    }
+    if (abs === 0) return "¥0";
+    const r = Math.round(abs * 10) / 10;
+    if (r === 0) return `${sign}<¥0.1`;
+    if (r < 10) return `${sign}¥${r.toFixed(1)}`;
     return `${sign}¥${Math.round(abs).toLocaleString()}`;
 }
 
@@ -4695,7 +4696,7 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs") {
                         <span class="gcost-cat-badge cat-${escapeHtml(l.category)}">${escapeHtml(CATEGORY_LABELS[l.category] || l.category)}</span>
                         ${callerTag}
                         ${flexTag}
-                        <span>${escapeHtml(l.modelLabel)}</span>
+                        <span class="gcost-model-label">${escapeHtml(l.modelLabel)}</span>
                         ${regBtnHtml}
                     </span>
                     <span class="gcost-model-usd">${escapeHtml(l.time)} · ${fmtK(totalIn)}→${fmtK(outT + thinkT)}</span>
@@ -4728,7 +4729,7 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs") {
             .sort((a, b) => b[1].krw - a[1].krw)
             .map(([m, v]) => `
                 <div class="gcost-compare-row">
-                    <span class="gcost-model-name">${escapeHtml(m)} (${v.calls}회)</span>
+                    <span class="gcost-model-name"><span class="gcost-model-label">${escapeHtml(m)}</span><span class="gcost-compare-note">(${v.calls}회)</span></span>
                     <span class="gcost-model-usd">$${v.usd.toFixed(4)}</span>
                     <span class="gcost-model-krw">${Math.round(v.krw).toLocaleString()}원</span>
                 </div>
@@ -4743,7 +4744,7 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs") {
                     <div class="gcost-compare-row gcost-compare-subrow">
                         <span class="gcost-model-name">
                             <span class="gcost-caller-tag">QR</span>
-                            <span>중 QR 생성 (${qrMainStats.calls}회)</span>
+                            <span class="gcost-model-label">중 QR 생성 (${qrMainStats.calls}회)</span>
                         </span>
                         <span class="gcost-model-usd">$${qrMainStats.usd.toFixed(4)}</span>
                         <span class="gcost-model-krw">${Math.round(qrMainStats.krw).toLocaleString()}원</span>
@@ -4753,7 +4754,7 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs") {
                     <div class="gcost-compare-row">
                         <span class="gcost-model-name">
                             <span class="gcost-cat-badge cat-${escapeHtml(cat)}">${escapeHtml(CATEGORY_LABELS[cat] || cat)}</span>
-                            <span>${v.calls}회 호출</span>
+                            <span class="gcost-model-label">${v.calls}회 호출</span>
                         </span>
                         <span class="gcost-model-usd">$${v.usd.toFixed(4)}</span>
                         <span class="gcost-model-krw">${Math.round(v.krw).toLocaleString()}원</span>
@@ -4774,7 +4775,7 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs") {
                         <div class="gcost-compare-row">
                             <span class="gcost-model-name">
                                 <span class="gcost-cat-badge cat-${escapeHtml(v.category || "ext")}">${escapeHtml(CATEGORY_LABELS[v.category] || "확장")}</span>
-                                <span title="${escapeHtml(name)}">${escapeHtml(name)} (${v.calls}회)</span>
+                                <span class="gcost-model-label" title="${escapeHtml(name)}">${escapeHtml(name)}</span><span class="gcost-compare-note">(${v.calls}회)</span>
                             </span>
                             <span class="gcost-model-usd">$${v.usd.toFixed(4)}</span>
                             <span class="gcost-model-krw">${Math.round(v.krw).toLocaleString()}원</span>
@@ -4804,7 +4805,7 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs") {
                 : `${dk} · 기록 없음`;
             return `
                 <div class="gcost-compare-row" title="${escapeHtml(dayTip)}">
-                    <span class="gcost-model-name">${dayTag} <span class="gcost-compare-note">(${dk})</span></span>
+                    <span class="gcost-model-name"><span class="gcost-model-label">${dayTag}</span><span class="gcost-compare-note">(${dk})</span></span>
                     <span class="gcost-model-usd">${calls}회</span>
                     <span class="gcost-model-krw">${Math.round(krw).toLocaleString()}원</span>
                 </div>
@@ -4827,7 +4828,7 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs") {
         const chatRowsHtml = topChats.length > 0
             ? topChats.map(([cid, v]) => `
                 <div class="gcost-compare-row" title="${escapeHtml(cid)} · ${v.calls}회">
-                    <span class="gcost-model-name">${escapeHtml(formatChatRoomLabel(cid))} <span class="gcost-compare-note">(${v.calls}회)</span></span>
+                    <span class="gcost-model-name"><span class="gcost-model-label">${escapeHtml(formatChatRoomLabel(cid))}</span><span class="gcost-compare-note">(${v.calls}회)</span></span>
                     <span class="gcost-model-usd">$${v.usd.toFixed(4)}</span>
                     <span class="gcost-model-krw">${Math.round(v.krw).toLocaleString()}원</span>
                 </div>

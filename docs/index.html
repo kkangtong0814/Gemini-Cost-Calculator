@@ -1108,7 +1108,7 @@
         <div class="side-title">Gemini Cost Calculator</div>
         <div class="side-meta mono">
           <span class="side-dot"></span>
-          <span>SillyTavern Extension · v3.5.0</span>
+          <span>SillyTavern Extension · v3.5.1</span>
         </div>
       </div>
 
@@ -1752,7 +1752,7 @@
 
         <div class="log-card" style="border-color:var(--ink);border-left:4px solid var(--ink);background:var(--surface-2);margin-bottom:14px;">
           <div class="log-head">
-            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · 최근 업데이트(v3.5.0) 핵심 포인트</strong></div>
+            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · 최근 업데이트(v3.5.1) 핵심 포인트</strong></div>
           </div>
           <p style="font-size:13.5px;color:var(--ink-2);margin:6px 0 10px;">
             <strong>전체 내역</strong> 5종 통합 탭·지갑 소진일·CSV 내보내기 개편에 이어, 캐시 타임라인 날짜 표시와 다중 API 키 실시간 매칭 등 실사용 안정화까지 모두 반영했습니다.
@@ -1768,8 +1768,18 @@
         <div class="log-timeline">
           <div class="log-card latest">
             <div class="log-head">
-              <div><span class="tag tag-dark mono">v3.5.0</span><strong>엔화(JPY · ¥) 지갑 통화 · 100엔 환율 칩(800~950원) · 선택형 엔화 배지 표시</strong></div>
+              <div><span class="tag tag-dark mono">v3.5.1</span><strong>모바일 내역 글씨 겹침 핫픽스 · 터치/줄바꿈 안정화 · 소액 엔화 경계 보정</strong></div>
               <span class="tag mono" style="margin:0;">최신</span>
+            </div>
+            <ul>
+              <li><strong>모바일 <code>[전체 내역]</code> 글씨 겹침 수정:</strong> 긴 확장명이 포함된 로그 행에서 텍스트가 시간·토큰 열과 겹치던 현상을 해결하고, 모든 내역 행 말줄임(<code>…</code>) 및 모바일 태그 폭 최적화와 Argon <code>i</code> 버튼 터치 영역 보존을 함께 적용했습니다.</li>
+              <li><strong>모바일 터치·줄바꿈 및 소액 엔화 보정:</strong> 모달 버튼 더블탭 줌 방지, 3통화 체크박스·환율 탭·커스텀 단가 행 오버플로우 방어, <code>¥10</code> 미만 반올림 경계(<code>¥10</code> / <code>&lt;¥0.1</code>) 표시를 정돈했습니다.</li>
+            </ul>
+          </div>
+
+          <div class="log-card">
+            <div class="log-head">
+              <div><span class="tag tag-dark mono">v3.5.0</span><strong>엔화(JPY · ¥) 지갑 통화 · 100엔 환율 칩(800~950원) · 선택형 엔화 배지 표시</strong></div>
             </div>
             <ul>
               <li><strong>엔화(<code>JPY ¥</code>) 크레딧 지갑 지원:</strong> GCP·Vertex 엔화 크레딧을 위한 <code>JPY</code> 지갑 생성·충전·보정·자동 차감·원화 환산·예상 소진일 및 백업 복원을 지원합니다.</li>

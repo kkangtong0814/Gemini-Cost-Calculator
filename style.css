@@ -1,5 +1,5 @@
 /* =========================================================
-   Gemini Cost Calculator v3.5.0 - Clean Slate UI + Dark Slate
+   Gemini Cost Calculator v3.5.1 - Clean Slate UI + Dark Slate
    ========================================================= */
 
 .gcost-row {
@@ -437,6 +437,7 @@
 .gcost-compare-note {
     font-size: 11px;
     color: #94a3b8;
+    flex-shrink: 0;
 }
 
 .gcost-compare-list {
@@ -470,11 +471,16 @@
 
 .gcost-model-name {
     white-space: nowrap;
-    overflow: visible;
+    overflow: hidden;
+    text-overflow: ellipsis;
     min-width: 0;
     display: flex;
     align-items: center;
     gap: 6px;
+}
+
+.gcost-model-name:has(.gcost-model-info-btn) {
+    overflow: visible;
 }
 
 .gcost-cat-badge {
@@ -704,6 +710,7 @@
 .gcost-custom-saved-name {
     font-weight: 600;
     color: #0f172a;
+    min-width: 0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1012,7 +1019,8 @@
 .gcost-extset-unit-checks {
     display: inline-flex;
     align-items: center;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 8px 12px;
     flex-shrink: 0;
 }
 
@@ -1544,6 +1552,10 @@
 
     .gcost-model-krw {
         min-width: 52px;
+    }
+
+    .gcost-caller-tag {
+        max-width: 78px;
     }
 
     .gcost-insight-bar {
@@ -4542,6 +4554,13 @@ body:has(.gcost-modal-overlay) #toast-container {
     z-index: 2147483647 !important;
 }
 
+.gcost-modal button,
+.gcost-modal [role="button"],
+.gcost-modal summary,
+.gcost-modal label {
+    touch-action: manipulation;
+}
+
 /* [v3.4.2] 접근성: 모션 최소화 선호 시 트랜지션 완화 */
 @media (prefers-reduced-motion: reduce) {
     .gcost-modal *,
@@ -4578,6 +4597,11 @@ body:has(.gcost-modal-overlay) #toast-container {
     content: "";
     position: absolute;
     inset: -6px;
+}
+
+.gcost-model-info-btn:focus-visible {
+    outline: 2px solid #2563eb !important;
+    outline-offset: 0px !important;
 }
 
 .gcost-active-row .gcost-model-info-btn {
@@ -4646,6 +4670,7 @@ body.gcost-theme-dark .gcost-preset-meta-subnote {
     font-size: 11px !important;
     font-weight: 700 !important;
     line-height: 1.4 !important;
+    white-space: nowrap !important;
     cursor: pointer !important;
     transition: background-color 0.15s ease, color 0.15s ease !important;
 }
