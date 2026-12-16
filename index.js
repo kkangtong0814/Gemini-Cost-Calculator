@@ -3,7 +3,7 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.4.6";
+const EXT_VERSION = "3.5.0";
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
 const STATS_STORAGE_KEY = "gemini_cost_daily_stats_v2";
 const RECENT_LOGS_KEY = "gemini_cost_recent_logs_v2";
@@ -236,6 +236,7 @@ const DEFAULT_SETTINGS = {
     autoBasePrompt: true,
     basePromptTokens: 2500,
     exchangeRate: 1400,
+    jpyExchangeRate100: 900,
     displayMode: "both",
     dailyBudgetKrw: 0,
     monthlyBudgetKrw: 0,
@@ -633,6 +634,7 @@ function onPromptReadyLast(eventData) {
         const curChatId = getCurrentChatId();
         if (!curChatId) return;
         const startSeq = chatGenerationSeq;
+        const startFp = getCurrentPromptFingerprint();
         const presetIdSet = getActivePresetPromptIdSet();
 
         // 태그가 제대로 붙었는지 검증 (확장이 d.chat 객체들을 통째로 새로 교체해 태그가 유실된 경우 스냅샷 덮어쓰기 방지)
@@ -663,6 +665,7 @@ function onPromptReadyLast(eventData) {
                     groups[item.grp] += await getCachedTokenCount(item.text);
                 }
                 if (startSeq !== chatGenerationSeq) return;
+                if (startFp && getCurrentPromptFingerprint() !== startFp) return;
                 saveSysPromptBreakdownSnapshot(curChatId, groups);
             } catch { /* ignore */ }
         })();
@@ -892,10 +895,39 @@ function resolveTargetWallet(walletsData, preferredSource = "") {
     return resolveTargetWalletWithReason(walletsData, preferredSource).wallet;
 }
 
+function getJpyRate100(settings = null) {
+    const raw = Number(settings?.jpyExchangeRate100 ?? getSettings()?.jpyExchangeRate100);
+    return Number.isFinite(raw) && raw > 0 ? raw : 900;
+}
+
+function krwToJpy(krw, jpyRate100 = 900) {
+    const r = Number.isFinite(Number(jpyRate100)) && Number(jpyRate100) > 0 ? Number(jpyRate100) : 900;
+    return ((Number(krw) || 0) * 100) / r;
+}
+
+function jpyToKrw(jpy, jpyRate100 = 900) {
+    const r = Number.isFinite(Number(jpyRate100)) && Number(jpyRate100) > 0 ? Number(jpyRate100) : 900;
+    return ((Number(jpy) || 0) * r) / 100;
+}
+
+function fmtJpy(jpyVal) {
+    const num = Number.isFinite(Number(jpyVal)) ? Number(jpyVal) : 0;
+    const sign = num < 0 ? "-" : "";
+    const abs = Math.abs(num);
+    if (abs > 0 && abs < 10) {
+        return `${sign}¥${abs.toFixed(1)}`;
+    }
+    return `${sign}¥${Math.round(abs).toLocaleString()}`;
+}
+
 function formatWalletAmount(amount, currency) {
     const num = Number(amount) || 0;
     if (currency === "KRW") {
         return `${Math.round(num).toLocaleString()}원`;
+    }
+    if (currency === "JPY") {
+        const sign = num < 0 ? "-" : "";
+        return `${sign}¥${Math.round(Math.abs(num)).toLocaleString()}`;
     }
     const sign = num < 0 ? "-" : "";
     return `${sign}$${Math.abs(num).toFixed(2)}`;
@@ -975,7 +1007,9 @@ function deductFromWallet(costUsd, costKrw, preferredSource = "", providerLabel 
     const target = resolveTargetWallet(wallets, preferredSource);
     if (!target) return { walletId: "", walletDeducted: 0 };
 
-    const deduct = target.currency === "KRW" ? (Number(costKrw) || 0) : (Number(costUsd) || 0);
+    const deduct = target.currency === "KRW"
+        ? (Number(costKrw) || 0)
+        : (target.currency === "JPY" ? krwToJpy(costKrw, getJpyRate100()) : (Number(costUsd) || 0));
     target.balance = (Number(target.balance) || 0) - deduct;
     if (providerLabel && providerLabel !== "기본 연결") {
         target.lastProvider = providerLabel;
@@ -2081,7 +2115,9 @@ function recalcFallbackLogsForCustomPreset(customPreset) {
         if (l.walletId) {
             const wObj = walletsData.items.find(w => w.id === l.walletId);
             if (wObj) {
-                const newDeduct = wObj.currency === "KRW" ? newKrw : newUsd;
+                const newDeduct = wObj.currency === "KRW"
+                    ? newKrw
+                    : (wObj.currency === "JPY" ? krwToJpy(newKrw, getJpyRate100(settings)) : newUsd);
                 const diff = (Number(l.walletDeducted) || 0) - newDeduct;
                 if (Math.abs(diff) > 1e-8) {
                     refundToWallet(l.walletId, diff);
@@ -2446,7 +2482,7 @@ function normalizeImportedBackup(parsed) {
             cleanItems.push({
                 id,
                 name,
-                currency: w.currency === "KRW" ? "KRW" : "USD",
+                currency: (w.currency === "KRW" || w.currency === "JPY") ? w.currency : "USD",
                 initialAmount: Math.max(0, numOr(w.initialAmount, 0)),
                 balance: numOr(w.balance, 0),
                 expiresAt: typeof w.expiresAt === "string" && /^\d{4}-\d{2}-\d{2}$/.test(w.expiresAt) ? w.expiresAt : "",
@@ -4398,9 +4434,10 @@ function buildWalletCardHtml(settings, preloaded = null) {
     const stateClass = bal <= 0 ? "over" : (init > 0 && (bal / init) <= 0.2 ? "warn" : "");
     const balStr = formatWalletAmount(bal, current.currency);
     const initStr = init > 0 ? formatWalletAmount(init, current.currency) : "";
+    const jpyRate100 = getJpyRate100(settings);
     const krwSub = current.currency === "USD"
         ? `약 ${Math.round(bal * settings.exchangeRate).toLocaleString()}원`
-        : "";
+        : (current.currency === "JPY" ? `약 ${Math.round(jpyToKrw(bal, jpyRate100)).toLocaleString()}원` : "");
     const dday = getWalletDdayLabel(current.expiresAt);
     const provLabel = resolveWalletProviderLabel(current);
     const provTag = provLabel ? `<span class="gcost-wallet-pill gcost-wallet-pill-prov">${escapeHtml(provLabel)}</span>` : "";
@@ -4412,7 +4449,9 @@ function buildWalletCardHtml(settings, preloaded = null) {
         autoTag = `<span class="gcost-wallet-pill gcost-wallet-pill-auto" title="SillyTavern 연결 프로필(${escapeHtml(matchedName)})과 자동 매칭됨">프로필: ${escapeHtml(matchedName)}</span>`;
     }
 
-    const balKrw = current.currency === "USD" ? (bal * settings.exchangeRate) : bal;
+    const balKrw = current.currency === "USD"
+        ? (bal * settings.exchangeRate)
+        : (current.currency === "JPY" ? jpyToKrw(bal, jpyRate100) : bal);
     const allLogs = Array.isArray(preloaded?.logs) ? preloaded.logs : loadRecentLogs();
     const recentMainCosts = allLogs
         .filter(l => l && l.category === "main" && Number(l.costKrw) > 0)
@@ -5342,6 +5381,13 @@ function buildModalSettingsHtml(settings, basePromptInfo = null, cacheRateInfo =
         return `<button type="button" class="gcost-rate-chip ${active}" data-rate="${r}">${r.toLocaleString()}원</button>`;
     }).join("");
 
+    const curJpyRate100 = getJpyRate100(settings);
+    const quickJpyRates = [800, 850, 900, 950];
+    const jpyRateChips = quickJpyRates.map(r => {
+        const active = curJpyRate100 === r ? "active" : "";
+        return `<button type="button" class="gcost-rate-chip ${active}" data-jpy-rate="${r}">${r.toLocaleString()}원</button>`;
+    }).join("");
+
     const autoActiveClass = settings.autoBasePrompt ? "active" : "";
     const autoHint = basePromptInfo?.tooltip
         ? escapeHtml(basePromptInfo.tooltip)
@@ -5456,6 +5502,7 @@ function buildModalSettingsHtml(settings, basePromptInfo = null, cacheRateInfo =
                             <select id="gcost_w_currency" class="gcost-mset-select">
                                 <option value="USD">달러 (USD $)</option>
                                 <option value="KRW">원화 (KRW 원)</option>
+                                <option value="JPY">엔화 (JPY ¥)</option>
                             </select>
                         </div>
                         <div class="gcost-mset-row">
@@ -5485,14 +5532,31 @@ function buildModalSettingsHtml(settings, basePromptInfo = null, cacheRateInfo =
         </div>
 
         <div class="gcost-mset-group">
-            <div class="gcost-mset-row">
+            <div class="gcost-rate-tabs-head">
+                <span class="gcost-mset-label" style="margin:0;">환율 설정</span>
+                <div class="gcost-rate-tabs" role="tablist" aria-label="환율 통화 선택">
+                    <button type="button" class="gcost-rate-tab-btn active" data-rate-tab="usd" role="tab" aria-selected="true">달러 ${Number(settings.exchangeRate).toLocaleString()}원</button>
+                    <button type="button" class="gcost-rate-tab-btn" data-rate-tab="jpy" role="tab" aria-selected="false">엔화 ${curJpyRate100.toLocaleString()}원</button>
+                </div>
+            </div>
+            <div class="gcost-mset-row gcost-rate-panel" data-rate-panel="usd">
                 <label class="gcost-mset-label" for="gcost_modal_exchange_rate">
-                    <span>원화(KRW) 환율 (1 USD 기준)</span>
-                    <span class="gcost-mset-sub-val">현재 ${Number(settings.exchangeRate).toLocaleString()}원</span>
+                    <span>달러(USD) 환율 (1 USD 기준)</span>
+                    <span class="gcost-mset-sub-val" id="gcost_usd_rate_sub">현재 ${Number(settings.exchangeRate).toLocaleString()}원</span>
                 </label>
                 <input id="gcost_modal_exchange_rate" type="number" step="1" min="1" class="gcost-mset-input" value="${settings.exchangeRate}" />
                 <div class="gcost-mset-quick-rates">
                     ${rateChips}
+                </div>
+            </div>
+            <div class="gcost-mset-row gcost-rate-panel" data-rate-panel="jpy" style="display:none;">
+                <label class="gcost-mset-label" for="gcost_modal_jpy_rate">
+                    <span>엔화(JPY) 환율 (100 JPY 기준)</span>
+                    <span class="gcost-mset-sub-val" id="gcost_jpy_rate_sub">현재 ${curJpyRate100.toLocaleString()}원</span>
+                </label>
+                <input id="gcost_modal_jpy_rate" type="number" step="1" min="1" class="gcost-mset-input" value="${curJpyRate100}" />
+                <div class="gcost-mset-quick-rates">
+                    ${jpyRateChips}
                 </div>
             </div>
         </div>
@@ -6147,12 +6211,16 @@ function openExtensionSettingsModal(onChanged) {
                             <div class="gcost-extset-title">배지 표시 형식</div>
                             <div class="gcost-extset-unit-checks">
                                 <label class="gcost-extset-unit-item">
-                                    <input id="gcost_ext_unit_krw" type="checkbox" class="gcost-extset-chk" ${s.displayMode !== "usd" ? "checked" : ""} />
+                                    <input id="gcost_ext_unit_krw" type="checkbox" class="gcost-extset-chk" ${["both", "krw", "krw_jpy", "all"].includes(s.displayMode || "both") ? "checked" : ""} />
                                     <span>원화</span>
                                 </label>
                                 <label class="gcost-extset-unit-item">
-                                    <input id="gcost_ext_unit_usd" type="checkbox" class="gcost-extset-chk" ${s.displayMode !== "krw" ? "checked" : ""} />
+                                    <input id="gcost_ext_unit_usd" type="checkbox" class="gcost-extset-chk" ${["both", "usd", "usd_jpy", "all"].includes(s.displayMode || "both") ? "checked" : ""} />
                                     <span>달러</span>
+                                </label>
+                                <label class="gcost-extset-unit-item">
+                                    <input id="gcost_ext_unit_jpy" type="checkbox" class="gcost-extset-chk" ${["jpy", "krw_jpy", "usd_jpy", "all"].includes(s.displayMode || "both") ? "checked" : ""} />
+                                    <span>엔화</span>
                                 </label>
                             </div>
                         </div>
@@ -6227,21 +6295,31 @@ function openExtensionSettingsModal(onChanged) {
     const applyDisplayUnitChecks = (changedEl) => {
         const $krw = extModal.find("#gcost_ext_unit_krw");
         const $usd = extModal.find("#gcost_ext_unit_usd");
+        const $jpy = extModal.find("#gcost_ext_unit_jpy");
         let useKrw = $krw.is(":checked");
         let useUsd = $usd.is(":checked");
-        if (!useKrw && !useUsd) {
+        let useJpy = $jpy.is(":checked");
+        if (!useKrw && !useUsd && !useJpy) {
             $(changedEl).prop("checked", true);
             useKrw = $krw.is(":checked");
             useUsd = $usd.is(":checked");
-            if (window.toastr) toastr.info("원화 또는 달러 중 최소 하나는 선택되어 있어야 해요.");
+            useJpy = $jpy.is(":checked");
+            if (window.toastr) toastr.info("원화, 달러, 엔화 중 최소 하나는 선택되어 있어야 해요.");
         }
-        const mode = (useKrw && useUsd) ? "both" : (useKrw ? "krw" : "usd");
+        let mode = "both";
+        if (useKrw && useUsd && useJpy) mode = "all";
+        else if (useKrw && useUsd) mode = "both";
+        else if (useKrw && useJpy) mode = "krw_jpy";
+        else if (useUsd && useJpy) mode = "usd_jpy";
+        else if (useKrw) mode = "krw";
+        else if (useUsd) mode = "usd";
+        else mode = "jpy";
         updateSettings({ displayMode: mode });
         syncDrawerToggles(getSettings());
         renderAllBadges();
     };
 
-    extModal.find("#gcost_ext_unit_krw, #gcost_ext_unit_usd").on("change", function () {
+    extModal.find("#gcost_ext_unit_krw, #gcost_ext_unit_usd, #gcost_ext_unit_jpy").on("change", function () {
         applyDisplayUnitChecks(this);
     });
 
@@ -6613,22 +6691,28 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
             </div>
         ` : "";
 
+        const showJpyCard = ["jpy", "krw_jpy", "usd_jpy", "all"].includes(settings.displayMode || "both");
+        const cardJpyRate100 = getJpyRate100(settings);
+        const thisTurnJpyPart = showJpyCard ? ` · ${fmtJpy(krwToJpy(thisTurn ? thisTurn.costKrw : 0, cardJpyRate100))}` : "";
+        const sumJpyPart = showJpyCard ? ` · ${fmtJpy(krwToJpy(result.sumKrw, cardJpyRate100))}` : "";
+        const nextTurnJpyPart = showJpyCard ? ` (${fmtJpy(krwToJpy(result.nextTurnKrw, cardJpyRate100))})` : "";
+
         chatTabHtml = `
             <div class="gcost-summary-cards gcost-cards-3">
                 <div class="gcost-card gcost-card-highlight">
                     <div class="gcost-card-title">${thisTurnTitle}</div>
                     <div class="gcost-card-main">${thisTurnPrefix}${thisTurnKrw}원</div>
-                    <div class="gcost-card-sub">$${thisTurnUsd} · 출력 ${thisTurnOut}t</div>
+                    <div class="gcost-card-sub">$${thisTurnUsd}${thisTurnJpyPart} · 출력 ${thisTurnOut}t</div>
                 </div>
                 <div class="gcost-card">
                     <div class="gcost-card-title">누적 예상 (${activeShort})</div>
                     <div class="gcost-card-main">약 ${Math.round(result.sumKrw).toLocaleString()}원</div>
-                    <div class="gcost-card-sub" title="환율 ${settings.exchangeRate.toLocaleString()}원${measuredNote}">$${result.sumUsd.toFixed(4)}${rerollSub}</div>
+                    <div class="gcost-card-sub" title="환율 ${settings.exchangeRate.toLocaleString()}원${measuredNote}">$${result.sumUsd.toFixed(4)}${sumJpyPart}${rerollSub}</div>
                 </div>
                 <div class="gcost-card" title="캐시 적중 시 약 ${Math.round(result.nextTurnKrw).toLocaleString()}원 ($${result.nextTurnUsd.toFixed(4)}) / 캐시 0% 실패 시 약 ${Math.round(result.nextTurnMissKrw).toLocaleString()}원 ($${result.nextTurnMissUsd.toFixed(4)}) · 평균 출력 ${result.nextAvgOut.toLocaleString()}t">
                     <div class="gcost-card-title">다음 1턴 예상</div>
                     <div class="gcost-card-main">약 ${Math.round(result.nextTurnKrw).toLocaleString()}원</div>
-                    <div class="gcost-card-sub">미적중 시 약 ${Math.round(result.nextTurnMissKrw).toLocaleString()}원</div>
+                    <div class="gcost-card-sub">미적중 시 약 ${Math.round(result.nextTurnMissKrw).toLocaleString()}원${nextTurnJpyPart}</div>
                 </div>
             </div>
 
@@ -6814,7 +6898,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         const wData = loadWallets();
         const target = wData.items.find(w => w.id === wId);
         if (!target) return;
-        const unit = target.currency === "KRW" ? "원" : "USD($)";
+        const unit = target.currency === "KRW" ? "원" : (target.currency === "JPY" ? "엔(¥)" : "USD($)");
         const raw = prompt(`[${target.name}] 추가로 충전할 금액(${unit})을 입력해 주세요.`, "");
         if (raw === null) return;
         const add = parseMoneyInput(raw);
@@ -6838,8 +6922,8 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         const wData = loadWallets();
         const target = wData.items.find(w => w.id === wId);
         if (!target) return;
-        const unit = target.currency === "KRW" ? "원" : "USD($)";
-        const curVal = target.currency === "KRW" ? Math.round(target.balance || 0) : Number((target.balance || 0).toFixed(2));
+        const unit = target.currency === "KRW" ? "원" : (target.currency === "JPY" ? "엔(¥)" : "USD($)");
+        const curVal = (target.currency === "KRW" || target.currency === "JPY") ? Math.round(target.balance || 0) : Number((target.balance || 0).toFixed(2));
         const raw = prompt(`[${target.name}] 현재 실제 잔액(${unit})으로 보정할 금액을 입력해 주세요.`, String(curVal));
         if (raw === null) return;
         const nextBal = parseMoneyInput(raw);
@@ -6952,7 +7036,8 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
 
     modalHtml.on("click", "#gcost_w_add_btn", () => {
         const name = String(modalHtml.find("#gcost_w_name").val() || "").trim();
-        const currency = modalHtml.find("#gcost_w_currency").val() === "KRW" ? "KRW" : "USD";
+        const rawCurrency = String(modalHtml.find("#gcost_w_currency").val() || "USD");
+        const currency = (rawCurrency === "KRW" || rawCurrency === "JPY") ? rawCurrency : "USD";
         const amount = parseFloat(modalHtml.find("#gcost_w_amount").val());
         const expiresAt = String(modalHtml.find("#gcost_w_expires").val() || "").trim();
         const profileNames = parseWalletMatchNames(modalHtml.find("#gcost_w_profile").val());
@@ -7111,13 +7196,46 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         syncDarkThemeInputs(modalHtml[0], resolveEffectiveDarkTheme(getSettings()));
     });
 
-    // 모달 내 설정 탭 이벤트 바인딩 (환율 칩 전용: [data-rate] 한정해 중계 배수 칩과 충돌 방지)
+    // 모달 내 설정 탭 환율 탭 전환 (달러 / 엔화)
+    modalHtml.find(".gcost-rate-tab-btn").on("click", function () {
+        const target = String($(this).data("rate-tab") || "usd");
+        modalHtml.find(".gcost-rate-tab-btn").removeClass("active").attr("aria-selected", "false");
+        $(this).addClass("active").attr("aria-selected", "true");
+        modalHtml.find(".gcost-rate-panel").hide();
+        modalHtml.find(`.gcost-rate-panel[data-rate-panel="${target}"]`).show();
+    });
+
+    const syncRateTabBadges = () => {
+        const uVal = parseFloat(modalHtml.find("#gcost_modal_exchange_rate").val());
+        if (Number.isFinite(uVal) && uVal > 0) {
+            modalHtml.find('.gcost-rate-tab-btn[data-rate-tab="usd"]').text(`달러 ${Math.round(uVal).toLocaleString()}원`);
+            modalHtml.find("#gcost_usd_rate_sub").text(`현재 ${Math.round(uVal).toLocaleString()}원`);
+        }
+        const jVal = parseFloat(modalHtml.find("#gcost_modal_jpy_rate").val());
+        if (Number.isFinite(jVal) && jVal > 0) {
+            modalHtml.find('.gcost-rate-tab-btn[data-rate-tab="jpy"]').text(`엔화 ${Math.round(jVal).toLocaleString()}원`);
+            modalHtml.find("#gcost_jpy_rate_sub").text(`현재 ${Math.round(jVal).toLocaleString()}원`);
+        }
+    };
+    modalHtml.find("#gcost_modal_exchange_rate, #gcost_modal_jpy_rate").on("input", syncRateTabBadges);
+
+    // 모달 내 설정 탭 이벤트 바인딩 (환율 칩 전용: [data-rate] / [data-jpy-rate] 한정해 중계 배수 칩과 충돌 방지)
     modalHtml.find(".gcost-rate-chip[data-rate]").on("click", function () {
         const rate = parseFloat($(this).data("rate"));
         if (!Number.isFinite(rate) || rate <= 0) return;
         modalHtml.find("#gcost_modal_exchange_rate").val(rate);
         modalHtml.find(".gcost-rate-chip[data-rate]").removeClass("active");
         $(this).addClass("active");
+        syncRateTabBadges();
+    });
+
+    modalHtml.find(".gcost-rate-chip[data-jpy-rate]").on("click", function () {
+        const jpyRate = parseFloat($(this).data("jpy-rate"));
+        if (!Number.isFinite(jpyRate) || jpyRate <= 0) return;
+        modalHtml.find("#gcost_modal_jpy_rate").val(jpyRate);
+        modalHtml.find(".gcost-rate-chip[data-jpy-rate]").removeClass("active");
+        $(this).addClass("active");
+        syncRateTabBadges();
     });
 
     let modalAutoCacheRate = !!settings.autoCacheRate;
@@ -7411,6 +7529,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
 
     modalHtml.find("#gcost_modal_save_recalc").on("click", () => {
         const newRate = parseFloat(modalHtml.find("#gcost_modal_exchange_rate").val());
+        const newJpyRate = parseFloat(modalHtml.find("#gcost_modal_jpy_rate").val());
         const newPreset = modalHtml.find("#gcost_modal_preset").val();
         const newCache = parseInt(modalHtml.find("#gcost_modal_cache_rate").val(), 10);
         const newBasePrompt = parseInt(modalHtml.find("#gcost_modal_base_prompt").val(), 10);
@@ -7430,6 +7549,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
             patch.proxyRateMultiplier = 1;
         }
         if (!isNaN(newRate) && newRate > 0) patch.exchangeRate = newRate;
+        if (!isNaN(newJpyRate) && newJpyRate > 0) patch.jpyExchangeRate100 = newJpyRate;
         if (!isNaN(newCache)) patch.cacheRate = Math.min(99, Math.max(0, newCache));
         if (!isNaN(newBasePrompt) && newBasePrompt >= 0) patch.basePromptTokens = newBasePrompt;
         if (!isNaN(newDailyBudget) && newDailyBudget >= 0) patch.dailyBudgetKrw = newDailyBudget;
@@ -7519,13 +7639,22 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
     }
 }
 
-function formatCost(usd, krw, mode) {
+function formatCost(usd, krw, mode, jpyRate100 = null) {
     const safeUsd = Number.isFinite(Number(usd)) ? Number(usd) : 0;
     const safeKrw = Number.isFinite(Number(krw)) ? Number(krw) : 0;
     const krwStr = `${Math.round(safeKrw).toLocaleString()}원`;
     const usdStr = `$${safeUsd.toFixed(4)}`;
+    const rate100 = (Number.isFinite(Number(jpyRate100)) && Number(jpyRate100) > 0)
+        ? Number(jpyRate100)
+        : getJpyRate100();
+    const jpyVal = krwToJpy(safeKrw, rate100);
+    const jpyStr = fmtJpy(jpyVal);
     if (mode === "krw") return krwStr;
     if (mode === "usd") return usdStr;
+    if (mode === "jpy") return jpyStr;
+    if (mode === "krw_jpy") return `${krwStr} (${jpyStr})`;
+    if (mode === "usd_jpy") return `${jpyStr} (${usdStr})`;
+    if (mode === "all") return `${krwStr} (${usdStr} · ${jpyStr})`;
     return `${krwStr} (${usdStr})`;
 }
 
@@ -7607,9 +7736,10 @@ function renderAllBadges() {
         if (!blockEl) return;
         validMesIds.add(index);
 
-        const turnText = formatCost(baseUsd, baseKrw, settings.displayMode);
-        const totalText = formatCost(cumulativeUsd, cumulativeKrw, settings.displayMode);
-        const sig = `${settings.displayMode}|${info.modelLabel || ""}|${turnText}|${totalText}|${rerollCount}|${Math.round(turnTotalKrw)}|${info.isHighTier ? 1 : 0}|${info.isEstimated ? 1 : 0}|${info.isFlex ? 1 : 0}|${info.regionalMult || 1}|${info.proxyMult || 1}`;
+        const curJpy100 = getJpyRate100(settings);
+        const turnText = formatCost(baseUsd, baseKrw, settings.displayMode, curJpy100);
+        const totalText = formatCost(cumulativeUsd, cumulativeKrw, settings.displayMode, curJpy100);
+        const sig = `${settings.displayMode}|${curJpy100}|${info.modelLabel || ""}|${turnText}|${totalText}|${rerollCount}|${Math.round(turnTotalKrw)}|${info.isHighTier ? 1 : 0}|${info.isEstimated ? 1 : 0}|${info.isFlex ? 1 : 0}|${info.regionalMult || 1}|${info.proxyMult || 1}`;
 
         // [최적화] 이미 동일한 내용의 배지가 붙어 있으면 DOM을 건드리지 않고 스킵 (리플로우 99% 감소)
         const existingBadge = blockEl.querySelector(":scope > .gcost-badge");

@@ -1108,7 +1108,7 @@
         <div class="side-title">Gemini Cost Calculator</div>
         <div class="side-meta mono">
           <span class="side-dot"></span>
-          <span>SillyTavern Extension · v3.4.6</span>
+          <span>SillyTavern Extension · v3.5.0</span>
         </div>
       </div>
 
@@ -1752,7 +1752,7 @@
 
         <div class="log-card" style="border-color:var(--ink);border-left:4px solid var(--ink);background:var(--surface-2);margin-bottom:14px;">
           <div class="log-head">
-            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · 최근 업데이트(v3.4.6) 핵심 포인트</strong></div>
+            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · 최근 업데이트(v3.5.0) 핵심 포인트</strong></div>
           </div>
           <p style="font-size:13.5px;color:var(--ink-2);margin:6px 0 10px;">
             <strong>전체 내역</strong> 5종 통합 탭·지갑 소진일·CSV 내보내기 개편에 이어, 캐시 타임라인 날짜 표시와 다중 API 키 실시간 매칭 등 실사용 안정화까지 모두 반영했습니다.
@@ -1768,8 +1768,18 @@
         <div class="log-timeline">
           <div class="log-card latest">
             <div class="log-head">
-              <div><span class="tag tag-dark mono">v3.4.6</span><strong>Argon 인포(i) 버튼 컴팩트화 · 문구 현재화 · 잉여 코드/CSS 대청소</strong></div>
+              <div><span class="tag tag-dark mono">v3.5.0</span><strong>엔화(JPY · ¥) 지갑 통화 · 100엔 환율 칩(800~950원) · 선택형 엔화 배지 표시</strong></div>
               <span class="tag mono" style="margin:0;">최신</span>
+            </div>
+            <ul>
+              <li><strong>엔화(<code>JPY ¥</code>) 크레딧 지갑 지원:</strong> GCP·Vertex 엔화 크레딧을 위한 <code>JPY</code> 지갑 생성·충전·보정·자동 차감·원화 환산·예상 소진일 및 백업 복원을 지원합니다.</li>
+              <li><strong>달러·엔화 환율 탭 전환 &amp; 3통화 자유 조합 표시:</strong> <code>[비용 설정]</code> 환율 박스를 <code>달러</code> / <code>엔화(100 JPY · 800~950원 칩)</code> 탭 전환형으로 정돈했고, <code>⚙ 확장 설정</code>에서 <code>원화 · 달러 · 엔화</code>를 1~3개 자유 조합(<code>원화+엔화</code> 포함)으로 선택해 말풍선 배지와 요약 카드에 표시할 수 있습니다.</li>
+            </ul>
+          </div>
+
+          <div class="log-card">
+            <div class="log-head">
+              <div><span class="tag tag-dark mono">v3.4.6</span><strong>Argon 인포(i) 버튼 컴팩트화 · 문구 현재화 · 잉여 코드/CSS 대청소</strong></div>
             </div>
             <ul>
               <li><strong>Argon 비교표 인포(<code>i</code>) 버튼화:</strong> 비교표 행 아래 긴 안내줄 대신 <code>Vertex</code> 배지 옆 작은 원형 <code>i</code> 버튼(호버 툴팁 · 모바일 탭/키보드 알림)으로 정돈하고, 안내 문구를 <em>"AI Studio(AIS) Argon은 지원이 종료되어 Carbon으로 연결됩니다."</em>로 현재화했습니다.</li>

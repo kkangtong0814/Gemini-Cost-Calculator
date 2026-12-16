@@ -1,5 +1,5 @@
 /* =========================================================
-   Gemini Cost Calculator v3.4.6 - Clean Slate UI + Dark Slate
+   Gemini Cost Calculator v3.5.0 - Clean Slate UI + Dark Slate
    ========================================================= */
 
 .gcost-row {
@@ -4612,4 +4612,59 @@ body.gcost-theme-dark .gcost-model-info-btn:hover {
 
 body.gcost-theme-dark .gcost-preset-meta-subnote {
     color: #fbbf24 !important;
+}
+
+/* [v3.5.0] 환율 설정 달러/엔화 탭 전환 헤더 */
+.gcost-rate-tabs-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+    padding-bottom: 7px;
+    border-bottom: 1px dashed rgba(148, 163, 184, 0.28);
+}
+
+.gcost-rate-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: #f1f5f9;
+    padding: 2px;
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
+}
+
+.gcost-rate-tab-btn {
+    padding: 3px 9px !important;
+    margin: 0 !important;
+    border: none !important;
+    border-radius: 6px !important;
+    background: transparent !important;
+    color: #475569 !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    line-height: 1.4 !important;
+    cursor: pointer !important;
+    transition: background-color 0.15s ease, color 0.15s ease !important;
+}
+
+.gcost-rate-tab-btn.active {
+    background: #1e293b !important;
+    color: #ffffff !important;
+}
+
+body.gcost-theme-dark .gcost-rate-tabs {
+    background: var(--gcost-d-elev2) !important;
+    border-color: var(--gcost-d-border) !important;
+}
+
+body.gcost-theme-dark .gcost-rate-tab-btn {
+    color: var(--gcost-d-text-2) !important;
+}
+
+body.gcost-theme-dark .gcost-rate-tab-btn.active {
+    background: var(--gcost-d-accent) !important;
+    color: #ffffff !important;
 }
