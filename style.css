@@ -1,5 +1,5 @@
 /* =========================================================
-   Gemini Cost Calculator v3.5.1 - Clean Slate UI + Dark Slate
+   Gemini Cost Calculator v3.5.2 - Clean Slate UI + Dark Slate
    ========================================================= */
 
 .gcost-row {
@@ -4692,4 +4692,53 @@ body.gcost-theme-dark .gcost-rate-tab-btn {
 body.gcost-theme-dark .gcost-rate-tab-btn.active {
     background: var(--gcost-d-accent) !important;
     color: #ffffff !important;
+}
+
+/* [v3.5.2] 지갑 소진 임박/소진 콘솔 확인 안내 & 확장 설정 알림 컨트롤 */
+.gcost-wallet-alert {
+    margin-top: 6px;
+    padding: 6px 8px;
+    border-radius: 7px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.4;
+    word-break: keep-all;
+}
+
+.gcost-wallet-alert.warn {
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    color: #92400e;
+}
+
+.gcost-wallet-alert.over {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #991b1b;
+}
+
+body.gcost-theme-dark .gcost-wallet-alert.warn {
+    background: rgba(245, 158, 11, 0.14) !important;
+    border-color: rgba(245, 158, 11, 0.35) !important;
+    color: #fcd34d !important;
+}
+
+body.gcost-theme-dark .gcost-wallet-alert.over {
+    background: rgba(239, 68, 68, 0.16) !important;
+    border-color: rgba(239, 68, 68, 0.36) !important;
+    color: #fca5a5 !important;
+}
+
+.gcost-wallet-alert-controls {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    flex-shrink: 0;
+}
+
+.gcost-walert-custom-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
 }

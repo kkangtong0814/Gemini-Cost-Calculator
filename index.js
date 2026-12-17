@@ -3,7 +3,7 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.5.1";
+const EXT_VERSION = "3.5.2";
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
 const STATS_STORAGE_KEY = "gemini_cost_daily_stats_v2";
 const RECENT_LOGS_KEY = "gemini_cost_recent_logs_v2";
@@ -238,6 +238,8 @@ const DEFAULT_SETTINGS = {
     exchangeRate: 1400,
     jpyExchangeRate100: 900,
     displayMode: "both",
+    walletAlertMode: "10",
+    walletAlertCustomPct: 15,
     dailyBudgetKrw: 0,
     monthlyBudgetKrw: 0,
 };
@@ -947,8 +949,23 @@ function getWalletDdayLabel(expiresAt) {
     return `D-${diffDays}`;
 }
 
-function checkWalletAlert(wallet) {
+function getWalletAlertThresholdPct(settings) {
+    const mode = settings?.walletAlertMode;
+    if (mode === "off") return 0;
+    if (mode === "5") return 5;
+    if (mode === "custom") {
+        const raw = Number(settings?.walletAlertCustomPct);
+        return Number.isFinite(raw) ? Math.min(99, Math.max(1, Math.round(raw))) : 15;
+    }
+    return 10;
+}
+
+function checkWalletAlert(wallet, settingsOverride = null) {
     if (!wallet || !window.toastr) return;
+    const s = settingsOverride || getSettings();
+    const thresholdPct = getWalletAlertThresholdPct(s);
+    if (thresholdPct <= 0) return;
+
     const init = Number(wallet.initialAmount) || 0;
     const bal = Number(wallet.balance) || 0;
     const balStr = formatWalletAmount(bal, wallet.currency);
@@ -957,14 +974,28 @@ function checkWalletAlert(wallet) {
         const flag0 = `w0:${wallet.id}`;
         if (!notifiedWalletFlags.has(flag0)) {
             notifiedWalletFlags.add(flag0);
-            notifiedWalletFlags.add(`w20:${wallet.id}`);
-            toastr.error(`잔액 ${balStr}`, `[${toastText(wallet.name)}] 크레딧 소진`);
+            notifiedWalletFlags.add(`w${thresholdPct}:${wallet.id}`);
+            window.toastr.error(`잔액 ${balStr} · 실제 클라우드 콘솔에서 크레딧 소진 여부를 확인해 주세요.`, `[${toastText(wallet.name)}] 크레딧 소진`);
         }
-    } else if (init > 0 && (bal / init) <= 0.2) {
-        const flag20 = `w20:${wallet.id}`;
-        if (!notifiedWalletFlags.has(flag20)) {
-            notifiedWalletFlags.add(flag20);
-            toastr.warning(`남은 잔액 ${balStr} (${Math.round((bal / init) * 100)}%)`, `[${toastText(wallet.name)}] 크레딧 부족`);
+    } else if (init > 0 && ((bal / init) * 100) <= thresholdPct) {
+        const flagWarn = `w${thresholdPct}:${wallet.id}`;
+        if (!notifiedWalletFlags.has(flagWarn)) {
+            notifiedWalletFlags.add(flagWarn);
+            const pctNow = Math.max(0, Math.round((bal / init) * 100));
+            window.toastr.warning(`남은 잔액 ${balStr} (${pctNow}%) · 오차·누락 방지를 위해 실제 콘솔 잔액을 확인해 주세요.`, `[${toastText(wallet.name)}] 크레딧 부족`);
+        }
+    }
+}
+
+function rearmWalletAlert(wallet) {
+    if (!wallet || !wallet.id) return;
+    const init = Number(wallet.initialAmount) || 0;
+    const bal = Number(wallet.balance) || 0;
+    const pct = getWalletAlertThresholdPct(getSettings());
+    if (bal > 0) notifiedWalletFlags.delete(`w0:${wallet.id}`);
+    if (bal > 0 && (init <= 0 || (bal / init) * 100 > pct)) {
+        for (const k of [...notifiedWalletFlags]) {
+            if (k.endsWith(`:${wallet.id}`)) notifiedWalletFlags.delete(k);
         }
     }
 }
@@ -1029,6 +1060,7 @@ function refundToWallet(walletId, amount) {
     target.balance = (Number(target.balance) || 0) + (Number(amount) || 0);
     target.updatedAt = Date.now();
     saveWallets(wallets);
+    rearmWalletAlert(target);
 }
 
 function loadErrorLogs() {
@@ -1994,7 +2026,7 @@ function deleteRecentLogByIndex(idx, preloadedLogs = null) {
         refundToWallet(removed.walletId, removed.walletDeducted);
     }
 
-    if (removed && removed.date) {
+    if (removed && removed.date && !removed.statsDetached) {
         const stats = loadDailyStats();
         const day = stats[removed.date];
         if (day) {
@@ -2442,6 +2474,8 @@ function normalizeImportedBackup(parsed) {
                 costSource: cleanStr(l.costSource, 24),
                 isFlex: Boolean(l.isFlex),
                 flexStatus: cleanStr(l.flexStatus, 24),
+                proxyMult: numOr(l.proxyMult, 1) > 0 ? numOr(l.proxyMult, 1) : 1,
+                statsDetached: Boolean(l.statsDetached),
                 prefixHash: cleanStr(l.prefixHash, 32),
                 configSig: cleanStr(l.configSig, 64),
             });
@@ -3804,6 +3838,9 @@ async function onMessageReceived(messageId) {
     );
     const costKrw = costUsd * settings.exchangeRate;
     const thinkCostKrw = thinkCostUsd * settings.exchangeRate;
+    const { savedUsd, savedKrw } = calcCacheSaved(
+        cacheTokens, totalInput, resolved.pricing, settings.exchangeRate, tierState.effectiveMult
+    );
 
     const record = {
         category: "main",
@@ -3822,6 +3859,8 @@ async function onMessageReceived(messageId) {
         costKrw,
         thinkCostUsd,
         thinkCostKrw,
+        savedUsd,
+        savedKrw,
         isFlex: tierState.isFlex,
         flexStatus: tierState.isFlex ? "manual" : "",
         regionalMult: tierState.regionalMult,
@@ -4385,7 +4424,9 @@ function toastText(str) {
 }
 
 function parseMoneyInput(raw) {
-    const cleaned = String(raw ?? "").replace(/[\s,$₩원]/g, "").replace(/KRW|USD/gi, "");
+    const cleaned = String(raw ?? "")
+        .replace(/KRW|USD|JPY/gi, "")
+        .replace(/[\s,$₩원¥￥円엔]/g, "");
     if (!/^-?\d+(\.\d+)?$/.test(cleaned)) return NaN;
     return Number(cleaned);
 }
@@ -4432,7 +4473,17 @@ function buildWalletCardHtml(settings, preloaded = null) {
     const init = Number(current.initialAmount) || 0;
     const pctRaw = init > 0 ? Math.round((bal / init) * 100) : 0;
     const pctClamped = Math.max(0, Math.min(100, pctRaw));
-    const stateClass = bal <= 0 ? "over" : (init > 0 && (bal / init) <= 0.2 ? "warn" : "");
+    const warnThresholdPct = getWalletAlertThresholdPct(settings);
+    const stateClass = bal <= 0
+        ? "over"
+        : (init > 0 && warnThresholdPct > 0 && ((bal / init) * 100) <= warnThresholdPct ? "warn" : "");
+    const walletAlertHtml = warnThresholdPct > 0
+        ? (stateClass === "over"
+            ? `<div class="gcost-wallet-alert over">잔액이 모두 소진되었어요. 실제 클라우드 콘솔에서 크레딧 잔액을 확인해 주세요.</div>`
+            : (stateClass === "warn"
+                ? `<div class="gcost-wallet-alert warn">잔액이 ${pctRaw}% (${warnThresholdPct}% 이하)예요. 오차·누락 방지를 위해 실제 콘솔 잔액을 확인해 주세요.</div>`
+                : ""))
+        : "";
     const balStr = formatWalletAmount(bal, current.currency);
     const initStr = init > 0 ? formatWalletAmount(init, current.currency) : "";
     const jpyRate100 = getJpyRate100(settings);
@@ -4515,6 +4566,7 @@ function buildWalletCardHtml(settings, preloaded = null) {
             </div>
             ${estTurnsHtml}
             ${init > 0 ? `<div class="gcost-progress-track"><div class="gcost-progress-fill ${stateClass}" style="width:${pctClamped}%"></div></div>` : ""}
+            ${walletAlertHtml}
         </div>
     `;
 }
@@ -6236,6 +6288,23 @@ function openExtensionSettingsModal(onChanged) {
 
                         <div class="gcost-extset-toggle-row">
                             <div>
+                                <div class="gcost-extset-title">크레딧 지갑 소진 임박 알림</div>
+                                <div class="gcost-extset-sub">설정 비율 이하일 때 실제 클라우드 콘솔 확인을 안내해요.</div>
+                            </div>
+                            <div class="gcost-wallet-alert-controls">
+                                <button type="button" class="gcost-filter-chip gcost-walert-chip ${(s.walletAlertMode || "10") === "off" ? "active" : ""}" data-walert="off">끄기</button>
+                                <button type="button" class="gcost-filter-chip gcost-walert-chip ${(s.walletAlertMode || "10") === "10" ? "active" : ""}" data-walert="10">10%</button>
+                                <button type="button" class="gcost-filter-chip gcost-walert-chip ${(s.walletAlertMode || "10") === "5" ? "active" : ""}" data-walert="5">5%</button>
+                                <button type="button" class="gcost-filter-chip gcost-walert-chip ${(s.walletAlertMode || "10") === "custom" ? "active" : ""}" data-walert="custom">커스텀</button>
+                                <span class="gcost-walert-custom-wrap" style="${(s.walletAlertMode || "10") === "custom" ? "" : "display:none;"}">
+                                    <input id="gcost_ext_wallet_alert_pct" type="number" min="1" max="99" step="1" class="gcost-mset-input" style="width:54px;text-align:right;padding:3px 6px;" value="${Math.min(99, Math.max(1, Math.round(Number(s.walletAlertCustomPct ?? 15) || 15)))}" />
+                                    <span style="font-size:11.5px;font-weight:600;color:#64748b;">%</span>
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="gcost-extset-toggle-row">
+                            <div>
                                 <div class="gcost-extset-title">장기 채팅 계산 알림 기준 (메시지 수)</div>
                                 <div class="gcost-extset-sub">계산이 0.35초 이상 걸릴 때만 떠요. 0을 입력하면 알림을 꺼요.</div>
                             </div>
@@ -6357,6 +6426,45 @@ function openExtensionSettingsModal(onChanged) {
         if (window.toastr) toastr.info(checked ? "캐시 풀 미스(0%) 실시간 알림을 켰습니다." : "캐시 풀 미스 알림을 껐습니다.");
     });
 
+    const refreshOpenLiveCard = () => {
+        const $live = $(".gcost-live-inner");
+        if ($live.length) {
+            const curSeg = String($live.find(".gcost-live-seg-btn.active").data("seg") || "logs");
+            const curFilter = String($live.find(".gcost-log-filters .gcost-filter-chip.active").data("filter") || "all");
+            const curLimit = parseInt($live.find(".gcost-live-seg-wrap").attr("data-log-limit"), 10) || 8;
+            $live.html(buildLiveStatsHtml(curFilter, curLimit, curSeg));
+            syncDarkThemeInputs($live[0], resolveEffectiveDarkTheme(getSettings()));
+        }
+    };
+
+    extModal.find(".gcost-walert-chip").on("click", function () {
+        const rawMode = String($(this).data("walert") || "10");
+        const nextMode = ["off", "10", "5", "custom"].includes(rawMode) ? rawMode : "10";
+        updateSettings({ walletAlertMode: nextMode });
+        extModal.find(".gcost-walert-chip").removeClass("active");
+        $(this).addClass("active");
+        extModal.find(".gcost-walert-custom-wrap").toggle(nextMode === "custom");
+        refreshOpenLiveCard();
+        if (window.toastr) {
+            const msg = nextMode === "off"
+                ? "크레딧 지갑 소진 임박 알림을 껐습니다."
+                : (nextMode === "custom"
+                    ? `크레딧 지갑 임박 알림을 커스텀(${getWalletAlertThresholdPct(getSettings())}% 이하)으로 설정했습니다.`
+                    : `크레딧 지갑 임박 알림을 ${nextMode}% 이하로 설정했습니다.`);
+            toastr.info(msg);
+        }
+    });
+
+    extModal.find("#gcost_ext_wallet_alert_pct").on("change", function () {
+        const str = String($(this).val() ?? "").trim();
+        const raw = str === "" ? NaN : Number(str);
+        const nextPct = Number.isFinite(raw) ? Math.min(99, Math.max(1, Math.round(raw))) : 15;
+        $(this).val(nextPct);
+        updateSettings({ walletAlertMode: "custom", walletAlertCustomPct: nextPct });
+        refreshOpenLiveCard();
+        if (window.toastr) toastr.info(`커스텀 지갑 임박 알림 기준을 ${nextPct}% 이하로 저장했습니다.`);
+    });
+
     extModal.find("#gcost_ext_long_chat_toast").on("change", function () {
         const rawStr = String($(this).val() ?? "").trim();
         const raw = rawStr === "" ? NaN : Number(rawStr);
@@ -6389,9 +6497,19 @@ function openExtensionSettingsModal(onChanged) {
 
     extModal.find("#gcost_ext_reset_today").on("click", () => {
         if (!confirm("오늘의 지출 기록을 초기화할까요?")) return;
+        const todayKey = getTodayKey();
         const stats = loadDailyStats();
-        delete stats[getTodayKey()];
+        delete stats[todayKey];
         saveDailyStats(stats);
+        const logs = loadRecentLogs();
+        let logsChanged = false;
+        for (const l of logs) {
+            if (l && l.date === todayKey && !l.statsDetached) {
+                l.statsDetached = true;
+                logsChanged = true;
+            }
+        }
+        if (logsChanged) saveRecentLogs(logs);
         notifiedBudgetFlags.clear();
             if (typeof onChanged === "function") onChanged();
         if (window.toastr) toastr.info("오늘 지출 기록을 초기화했습니다.");
@@ -6696,7 +6814,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         const cardJpyRate100 = getJpyRate100(settings);
         const thisTurnJpyPart = showJpyCard ? ` · ${fmtJpy(krwToJpy(thisTurn ? thisTurn.costKrw : 0, cardJpyRate100))}` : "";
         const sumJpyPart = showJpyCard ? ` · ${fmtJpy(krwToJpy(result.sumKrw, cardJpyRate100))}` : "";
-        const nextTurnJpyPart = showJpyCard ? ` (${fmtJpy(krwToJpy(result.nextTurnKrw, cardJpyRate100))})` : "";
+        const nextTurnJpyPart = showJpyCard ? ` (${fmtJpy(krwToJpy(result.nextTurnMissKrw, cardJpyRate100))})` : "";
 
         chatTabHtml = `
             <div class="gcost-summary-cards gcost-cards-3">
@@ -6910,8 +7028,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         target.balance = (Number(target.balance) || 0) + add;
         target.initialAmount = Math.max(Number(target.initialAmount) || 0, target.balance);
         target.updatedAt = Date.now();
-        notifiedWalletFlags.delete(`w0:${target.id}`);
-        notifiedWalletFlags.delete(`w20:${target.id}`);
+        rearmWalletAlert(target);
         saveWallets(wData);
             const activeTab = modalHtml.find(".gcost-tab-btn.active").data("tab") || "live";
         if (window.toastr) toastr.success(`[${toastText(target.name)}] ${formatWalletAmount(add, target.currency)} 충전 완료`);
@@ -6935,7 +7052,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         target.balance = nextBal;
         if (nextBal > (Number(target.initialAmount) || 0)) target.initialAmount = nextBal;
         target.updatedAt = Date.now();
-        if (nextBal > 0) notifiedWalletFlags.delete(`w0:${target.id}`);
+        rearmWalletAlert(target);
         saveWallets(wData);
             const activeTab = modalHtml.find(".gcost-tab-btn.active").data("tab") || "live";
         if (window.toastr) toastr.success(`[${toastText(target.name)}] 잔액을 ${formatWalletAmount(nextBal, target.currency)}으로 보정했습니다.`);
