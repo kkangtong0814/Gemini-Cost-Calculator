@@ -23,6 +23,8 @@
       --shadow-sm: 0 2px 10px rgba(11, 15, 23, 0.04);
       --shadow-md: 0 14px 36px rgba(11, 15, 23, 0.08);
       --side-w: 252px;
+      --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+      --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
     }
 
     html[data-theme="dark"] {
@@ -47,6 +49,10 @@
     html { scroll-behavior: smooth; }
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
     }
 
     body {
@@ -134,12 +140,18 @@
       font-weight: 600;
       color: var(--ink-2);
       border-left: 2px solid transparent;
-      transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+      transition: background-color 0.16s var(--ease-out), color 0.16s var(--ease-out), border-color 0.16s var(--ease-out), transform 0.14s var(--ease-out);
+      touch-action: manipulation;
     }
 
-    .toc a:hover {
-      background: var(--surface-2);
-      color: var(--ink);
+    @media (hover: hover) {
+      .toc a:hover {
+        background: var(--surface-2);
+        color: var(--ink);
+      }
+    }
+    .toc a:active {
+      transform: scale(0.985);
     }
 
     .toc a.active {
@@ -179,19 +191,21 @@
       align-items: center;
       justify-content: center;
       gap: 6px;
-      transition: background-color 0.14s ease, opacity 0.14s ease, transform 0.1s ease;
+      transition: background-color 0.16s var(--ease-out), opacity 0.16s var(--ease-out), transform 0.15s var(--ease-out), border-color 0.16s var(--ease-out);
+      touch-action: manipulation;
     }
 
-    .btn:hover { background: var(--surface-2); }
-    .btn:active { transform: scale(0.98); }
+    @media (hover: hover) {
+      .btn:hover { background: var(--surface-2); }
+      .btn-ink:hover { background: var(--btn-bg); opacity: 0.88; }
+    }
+    .btn:active { transform: scale(0.97); }
 
     .btn-ink {
       background: var(--btn-bg);
       border-color: var(--btn-bg);
       color: var(--btn-fg);
     }
-
-    .btn-ink:hover { background: var(--btn-bg); opacity: 0.88; }
 
     /* 우측 메인 콘텐츠 */
     .main {
@@ -602,11 +616,13 @@
       border: 1px solid var(--line);
       border-radius: 12px;
       padding: 16px;
-      transition: background-color 0.16s ease, border-color 0.16s ease;
+      transition: background-color 0.18s var(--ease-out), border-color 0.18s var(--ease-out);
     }
-    .concept-card:hover {
-      background: var(--surface-2);
-      border-color: var(--line-strong);
+    @media (hover: hover) {
+      .concept-card:hover {
+        background: var(--surface-2);
+        border-color: var(--line-strong);
+      }
     }
     .concept-card h3 { margin: 0 0 5px 0; font-size: 14.5px; font-weight: 800; color: var(--ink); }
     .concept-card p { margin: 0; font-size: 12.8px; color: var(--ink-2); }
@@ -680,7 +696,7 @@
       background: var(--surface-2);
       border: 1px solid var(--line);
       border-radius: 12px;
-      transition: border-color 0.15s ease;
+      transition: border-color 0.18s var(--ease-out), background-color 0.18s var(--ease-out);
     }
 
     .acc[open] {
@@ -699,14 +715,17 @@
       font-size: 13.8px;
       font-weight: 700;
       color: var(--ink);
+      touch-action: manipulation;
+      transition: opacity 0.14s var(--ease-out);
     }
+    .acc summary:active { opacity: 0.78; }
 
     .acc summary::-webkit-details-marker { display: none; }
 
     .acc-arrow {
       font-size: 11px;
       color: var(--ink-3);
-      transition: transform 0.16s ease;
+      transition: transform 0.2s var(--ease-out), color 0.18s var(--ease-out);
       flex-shrink: 0;
     }
 
@@ -1032,8 +1051,10 @@
       font-weight: 700;
       cursor: pointer;
       white-space: nowrap;
-      transition: background-color 0.15s ease, color 0.15s ease;
+      transition: background-color 0.16s var(--ease-out), color 0.16s var(--ease-out), transform 0.14s var(--ease-out), box-shadow 0.16s var(--ease-out);
+      touch-action: manipulation;
     }
+    .p-seg-btn:active { transform: scale(0.97); }
     .p-seg-btn.active {
       background: var(--surface);
       color: var(--ink);
@@ -1056,7 +1077,10 @@
       font-size: 11px;
       font-weight: 700;
       cursor: pointer;
+      touch-action: manipulation;
+      transition: background-color 0.15s var(--ease-out), transform 0.14s var(--ease-out);
     }
+    .p-chip-act:active { transform: scale(0.96); }
     .p-cguide-box {
       margin-top: 10px;
       padding: 10px 12px;
@@ -1108,7 +1132,7 @@
         <div class="side-title">Gemini Cost Calculator</div>
         <div class="side-meta mono">
           <span class="side-dot"></span>
-          <span>SillyTavern Extension · v3.5.2</span>
+          <span>SillyTavern Extension · v3.5.3</span>
         </div>
       </div>
 
@@ -1193,6 +1217,7 @@
                     <option value="carbon">Gemini 4 Carbon</option>
                     <option value="argon">Gemini 4 Argon (Vertex · AIS는 Carbon 연결)</option>
                     <option value="hydrogen">Gemini 4 Hydrogen</option>
+              <option value="helium">Gemini Helium (출시 전 예측)</option>
                     <option value="neon">Gemini 4 Neon</option>
                     <option value="flash38">Gemini 3.8 Flash (~12/31)</option>
                     <option value="flash35">Gemini 3.5 Flash-Lite</option>
@@ -1494,18 +1519,19 @@
       <!-- 05. 공식 단가표 -->
       <section id="pricing" class="section-card">
         <span class="sec-eyebrow mono">05 · PRICING REFERENCE</span>
-        <h2 class="sec-h2">내장 모델 단가표 (Gemini 8종 + 타사 12종 · 1M 토큰당 USD)</h2>
+        <h2 class="sec-h2">내장 모델 단가표 (Gemini 9종 + 타사 12종 · 1M 토큰당 USD)</h2>
         <p class="sec-lead">공식 정가 기준이며, 타사 모델은 평소 접혀 있다가 선택·호출 시 맨 위에 자동 노출됩니다. 커스텀 프리셋(키워드 자동 매칭) 및 중계 단가 배수도 지원합니다.</p>
 
         <div class="tbl-box mono">
           <table>
             <thead>
-              <tr><th>Gemini 모델 프리셋 (8종 · AIS / Vertex)</th><th>일반 입력</th><th>캐시 입력</th><th>출력 · 생각</th></tr>
+              <tr><th>Gemini 모델 프리셋 (9종 · AIS / Vertex)</th><th>일반 입력</th><th>캐시 입력</th><th>출력 · 생각</th></tr>
             </thead>
             <tbody>
               <tr><td><strong>Gemini 4 Carbon</strong></td><td>$4.00</td><td>$0.20</td><td>$20.00</td></tr>
               <tr><td><strong>Gemini 4 Argon</strong> <small>(Vertex · AI Studio Argon은 Carbon 연결)</small></td><td>$4.00</td><td>$0.20</td><td>$20.00</td></tr>
               <tr><td><strong>Gemini 4 Hydrogen</strong></td><td>$1.50</td><td>$0.075</td><td>$7.50</td></tr>
+              <tr><td><strong>Gemini Helium</strong> <small>(출시 전 예측 기준 · 정식 출시 후 변경 가능)</small></td><td>$1.50</td><td>$0.075</td><td>$7.50</td></tr>
               <tr><td><strong>Gemini 4 Neon</strong></td><td>$3.00</td><td>$0.15</td><td>$15.00</td></tr>
               <tr><td><strong>Gemini 3.8 Flash</strong> (~12/31)</td><td>$0.75</td><td>$0.075</td><td>$3.75</td></tr>
               <tr><td><strong>Gemini 3.5 Flash-Lite</strong></td><td>$0.30</td><td>$0.03</td><td>$2.50</td></tr>
@@ -1752,7 +1778,7 @@
 
         <div class="log-card" style="border-color:var(--ink);border-left:4px solid var(--ink);background:var(--surface-2);margin-bottom:14px;">
           <div class="log-head">
-            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · 최근 업데이트(v3.5.2) 핵심 포인트</strong></div>
+            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · 최근 업데이트(v3.5.3) 핵심 포인트</strong></div>
           </div>
           <p style="font-size:13.5px;color:var(--ink-2);margin:6px 0 10px;">
             <strong>전체 내역</strong> 5종 통합 탭·지갑 소진일·CSV 내보내기 개편에 이어, 캐시 타임라인 날짜 표시와 다중 API 키 실시간 매칭 등 실사용 안정화까지 모두 반영했습니다.
@@ -1768,8 +1794,19 @@
         <div class="log-timeline">
           <div class="log-card latest">
             <div class="log-head">
-              <div><span class="tag tag-dark mono">v3.5.2</span><strong>크레딧 지갑 소진 임박 알림(끄기·10%·5%·커스텀) &amp; 실제 콘솔 확인 안내</strong></div>
+              <div><span class="tag tag-dark mono">v3.5.3</span><strong>Gemini Helium 선제 추가 · 리롤(재생성) 집중 개선 · 다계정 확장 지갑 분리</strong></div>
               <span class="tag mono" style="margin:0;">최신</span>
+            </div>
+            <ul>
+              <li><strong><code>Gemini Helium</code> (<code>gemini-helium</code>) 선제 추가:</strong> <code>4</code>가 붙지 않는 모델명을 자동 인식(<code>AIS / Vertex</code> · Hydrogen 동일 예측 단가 $1.50/$0.075/$7.50)하며, 모델 옆 ⓘ 안내 버튼으로 정식 출시 전 예측 기준임을 표시합니다.</li>
+              <li><strong>리롤(재생성) 집중 개선 &amp; 429 빈 응답 유령 과금 차단:</strong> <code>1/1</code> Regenerate 시 메시지 객체가 교체되어도 리롤 비용을 보존하고, 429 실패 후 재시도 시 이전 턴 비용 섞임과 프록시 keep-alive 공백(<code>→ 1</code>) 유령 과금을 원천 차단했습니다.</li>
+              <li><strong>다계정 프로필·확장 지갑 분리 &amp; QA 버그 7건 수정:</strong> 요청 시점 스냅샷 + 요청 본문(<code>secret_id</code>/<code>custom_url</code>) 역추적, 확장명(<code>ex-extension</code> 등) 보조 지정, 충전·보정 후 임박 알림 재무장, <code>¥</code>/<code>엔</code>/<code>JPY</code> 금액 입력 지원, 백업 <code>proxyMult</code> 보존 등을 반영했습니다.</li>
+            </ul>
+          </div>
+
+          <div class="log-card">
+            <div class="log-head">
+              <div><span class="tag tag-dark mono">v3.5.2</span><strong>크레딧 지갑 소진 임박 알림(끄기·10%·5%·커스텀) &amp; 실제 콘솔 확인 안내</strong></div>
             </div>
             <ul>
               <li><strong>지갑 임박 알림 기준 선택 (<code>⚙ 확장 설정</code>):</strong> <strong>끄기 · 10%(기본) · 5% · 커스텀(1~99%)</strong> 중 원하는 기준으로 크레딧 부족 알림을 켜고 끌 수 있습니다.</li>
@@ -2101,6 +2138,7 @@
         carbon:     { i: 4.00, c: 0.20,  o: 20.00, ih: 4.00, ch: 0.20,  oh: 20.00, isGemini: true },
         argon:      { i: 4.00, c: 0.20,  o: 20.00, ih: 4.00, ch: 0.20,  oh: 20.00, isGemini: true },
         hydrogen:   { i: 1.50, c: 0.075, o: 7.50,  ih: 1.50, ch: 0.075, oh: 7.50,  isGemini: true },
+        helium:     { i: 1.50, c: 0.075, o: 7.50,  ih: 1.50, ch: 0.075, oh: 7.50,  isGemini: true },
         neon:       { i: 3.00, c: 0.15,  o: 15.00, ih: 3.00, ch: 0.15,  oh: 15.00, isGemini: true },
         flash38:    { i: 0.75, c: 0.075, o: 3.75,  ih: 0.75, ch: 0.075, oh: 3.75,  isGemini: true },
         flash35:    { i: 0.30, c: 0.03,  o: 2.50,  ih: 0.30, ch: 0.03,  oh: 2.50,  isGemini: true },

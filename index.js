@@ -3,7 +3,7 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.5.2";
+const EXT_VERSION = "3.5.3";
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
 const STATS_STORAGE_KEY = "gemini_cost_daily_stats_v2";
 const RECENT_LOGS_KEY = "gemini_cost_recent_logs_v2";
@@ -43,6 +43,18 @@ const PRESETS = {
         group: "gemini",
         provider: "Gemini",
         platforms: "AIS / Vertex",
+        tierThreshold: 200000,
+        inBase: 1.50, cacheBase: 0.075, outBase: 7.50,
+        inHigh: 1.50, cacheHigh: 0.075, outHigh: 7.50,
+    },
+    "gemini-helium": {
+        label: "Gemini Helium",
+        shortLabel: "Helium",
+        group: "gemini",
+        provider: "Gemini",
+        platforms: "AIS / Vertex",
+        platformNote: "정식 출시 전 예측 기준으로 등록된 프리셋입니다. 정식 출시 후 모델명과 단가가 변경될 수 있으니 참고용으로 확인해 주세요.",
+        compareSubNote: "정식 출시 전 예측 기준으로 등록된 프리셋입니다. 정식 출시 후 모델명과 단가가 변경될 수 있으니 참고용으로 확인해 주세요.",
         tierThreshold: 200000,
         inBase: 1.50, cacheBase: 0.075, outBase: 7.50,
         inHigh: 1.50, cacheHigh: 0.075, outHigh: 7.50,
@@ -284,6 +296,8 @@ let lastQrTriggerAt = 0;
 let lastPromptTriggeredByQr = false;
 let pendingGenerationType = "normal";
 let lastMainGenType = "normal";
+let pendingRerollPrevCost = null;
+let lastAttachedMainCost = null;
 let lastQuietGenStartedAt = 0;
 let lastStBackendRecordedAt = 0;
 let lastStBackendFetchStartedAt = 0;
@@ -308,7 +322,7 @@ let cachedSecretsModule = null;
 let cachedOpenAiModule = null;
 
 function getSecretState() {
-    return cachedSecretsModule?.secret_state ?? null;
+    return cachedSecretsModule?.secret_state ?? window.SillyTavern?.getContext?.()?.secret_state ?? null;
 }
 
 // SillyTavern 다중 API 키 관리(secret_state)에서 키 원문은 절대 읽지 않고 '키 이름(label)'만 안전하게 참조
@@ -835,14 +849,168 @@ function findDuplicateWalletKeys(walletsData, matchNames, excludeWalletId = "") 
     return conflicts;
 }
 
+function getSecretLabelById(secretId) {
+    const targetId = String(secretId || "").trim();
+    if (!targetId) return "";
+    try {
+        const state = getSecretState();
+        if (!state || typeof state !== "object") return "";
+        for (const arr of Object.values(state)) {
+            if (!Array.isArray(arr)) continue;
+            const found = arr.find(e => e && String(e.id || "").trim() === targetId && typeof e.label === "string");
+            if (found?.label?.trim()) return found.label.trim();
+        }
+    } catch { /* ignore */ }
+    return "";
+}
+
+function resolveProfileFromRequestBody(reqBody) {
+    if (!reqBody || typeof reqBody !== "object") return { explicitKeyLabels: [], explicitProfiles: [] };
+    const explicitKeyLabels = [];
+    const explicitProfiles = [];
+    const pushUnique = (arr, val) => {
+        const s = String(val || "").trim();
+        if (s && !arr.includes(s)) arr.push(s);
+    };
+    try {
+        // 1) 요청 본문에 secret_id / profile_id가 직접 실린 경우 (ST ConnectionManagerRequestService 등)
+        const reqSecretId = reqBody.secret_id || reqBody.secretId || "";
+        if (reqSecretId) {
+            pushUnique(explicitKeyLabels, getSecretLabelById(reqSecretId));
+        }
+
+        const cm = extension_settings?.connectionManager;
+        const profiles = Array.isArray(cm?.profiles) ? cm.profiles : [];
+        if (profiles.length > 0) {
+            const reqProfileId = String(reqBody.profile_id || reqBody.profileId || "").trim();
+            if (reqProfileId) {
+                const byId = profiles.find(p => p && String(p.id || "").trim() === reqProfileId);
+                if (byId) {
+                    pushUnique(explicitProfiles, byId.name);
+                    if (byId["secret-id"]) pushUnique(explicitKeyLabels, getSecretLabelById(byId["secret-id"]));
+                }
+            }
+            if (reqSecretId) {
+                for (const p of profiles) {
+                    if (p && String(p["secret-id"] || "").trim() === String(reqSecretId).trim()) {
+                        pushUnique(explicitProfiles, p.name);
+                    }
+                }
+            }
+            // 2) custom_url / reverse_proxy 또는 source+model이 특정 프로필과 유일하게 일치하는 경우 역추적
+            if (explicitKeyLabels.length === 0 && explicitProfiles.length === 0) {
+                const reqUrl = String(reqBody.custom_url || reqBody.reverse_proxy || "").trim().replace(/\/+$/, "").toLowerCase();
+                const reqSrc = String(reqBody.chat_completion_source || "").trim().toLowerCase();
+                const reqModel = String(reqBody.model || "").trim().toLowerCase();
+                if (reqUrl) {
+                    const urlMatches = profiles.filter(p => {
+                        if (!p) return false;
+                        const pUrl = String(p["api-url"] || p.custom_url || "").trim().replace(/\/+$/, "").toLowerCase();
+                        return pUrl && pUrl === reqUrl;
+                    });
+                    const narrowed = (urlMatches.length > 1 && reqModel)
+                        ? urlMatches.filter(p => String(p.model || "").trim().toLowerCase() === reqModel)
+                        : urlMatches;
+                    const finalList = narrowed.length === 1 ? narrowed : (urlMatches.length === 1 ? urlMatches : []);
+                    if (finalList.length === 1) {
+                        const p = finalList[0];
+                        pushUnique(explicitProfiles, p.name);
+                        if (p["secret-id"]) pushUnique(explicitKeyLabels, getSecretLabelById(p["secret-id"]));
+                    }
+                } else if (reqSrc && reqModel) {
+                    const srcMatches = profiles.filter(p =>
+                        p && String(p.api || "").trim().toLowerCase() === reqSrc
+                        && String(p.model || "").trim().toLowerCase() === reqModel
+                    );
+                    if (srcMatches.length === 1) {
+                        const p = srcMatches[0];
+                        pushUnique(explicitProfiles, p.name);
+                        if (p["secret-id"]) pushUnique(explicitKeyLabels, getSecretLabelById(p["secret-id"]));
+                    }
+                }
+            }
+        }
+    } catch { /* ignore */ }
+    return { explicitKeyLabels, explicitProfiles };
+}
+
+function captureWalletMatchHint(reqBody, category, caller, callerLabel) {
+    const { explicitKeyLabels, explicitProfiles } = resolveProfileFromRequestBody(reqBody);
+    const snapshotSecretState = (() => {
+        const out = {};
+        try {
+            const state = getSecretState();
+            if (state && typeof state === "object") {
+                for (const [k, arr] of Object.entries(state)) {
+                    if (!Array.isArray(arr)) continue;
+                    const active = arr
+                        .filter(e => e && e.active === true && typeof e.label === "string" && e.label.trim())
+                        .map(e => e.label.trim());
+                    if (active.length > 0) out[k] = active;
+                }
+            }
+        } catch { /* ignore */ }
+        return out;
+    })();
+    const callerNames = category !== "main"
+        ? [...new Set([caller, callerLabel].map(v => String(v || "").trim()).filter(Boolean))]
+        : [];
+    return {
+        explicitKeyLabels,
+        explicitProfiles,
+        callerNames,
+        snapshotSecretState,
+        snapshotProfile: getActiveConnectionProfileName(),
+    };
+}
+
+function getActiveSecretLabelsFromSnapshot(snapshotSecretState, preferredSource = "", strictSource = false) {
+    const labels = [];
+    if (!snapshotSecretState || typeof snapshotSecretState !== "object") return labels;
+    const ctx = window.SillyTavern?.getContext?.() || {};
+    const source = String(preferredSource || ctx.chatCompletionSettings?.chat_completion_source || "").toLowerCase();
+    const sourceToSecretKey = {
+        vertexai: "api_key_vertexai",
+        makersuite: "api_key_makersuite",
+        openrouter: "api_key_openrouter",
+        nanogpt: "api_key_nanogpt",
+        custom: "api_key_custom",
+        openai: "api_key_openai",
+        claude: "api_key_claude",
+        deepseek: "api_key_deepseek",
+        xai: "api_key_xai",
+    };
+    const orderedKeys = [];
+    if (sourceToSecretKey[source]) orderedKeys.push(sourceToSecretKey[source]);
+    const liveStSource = String(ctx.chatCompletionSettings?.chat_completion_source || "").toLowerCase();
+    if (source === "nanogpt" && liveStSource === "custom" && !orderedKeys.includes("api_key_custom")) {
+        orderedKeys.push("api_key_custom");
+    }
+    if (!strictSource || !sourceToSecretKey[source]) {
+        Object.keys(snapshotSecretState).forEach(k => {
+            if (!orderedKeys.includes(k)) orderedKeys.push(k);
+        });
+    }
+    for (const sKey of orderedKeys) {
+        const arr = snapshotSecretState[sKey];
+        if (!Array.isArray(arr)) continue;
+        for (const lbl of arr) {
+            if (lbl && !labels.includes(lbl)) labels.push(lbl);
+        }
+    }
+    return labels;
+}
+
 /**
  * 현재 API 호출에 적용할 크레딧 지갑 결정
  * - 사용자가 명시적으로 '차감 안 함(paused)' 선택 시 자동 매칭도 일시 중지
- * 1순위: 현재 활성 API 키 이름(label) 매칭
- * 2순위: 현재 SillyTavern 연결 프로필 이름 매칭
- * 3순위: 사용자가 선택한 기본 활성 지갑
+ * 1순위: 요청 본문(reqBody)에서 역추적된 명시적 API 키 라벨 / 프로필명
+ * 2순위: 확장/부가 호출자명(예: ex-extension)이 지갑 연동 이름에 직접 등록된 경우
+ * 3순위: 요청 시점 스냅샷(또는 현재 활성) API 키 이름(label) 매칭
+ * 4순위: 요청 시점 스냅샷(또는 현재 활성) SillyTavern 연결 프로필 이름 매칭
+ * 5순위: 사용자가 선택한 기본 활성 지갑
  */
-function resolveTargetWalletWithReason(walletsData, preferredSource = "") {
+function resolveTargetWalletWithReason(walletsData, preferredSource = "", walletHint = null) {
     const items = Array.isArray(walletsData?.items) ? walletsData.items : [];
     if (items.length === 0 || walletsData?.paused) return { wallet: null, matchedBy: "", matchedName: "" };
 
@@ -855,9 +1023,49 @@ function resolveTargetWalletWithReason(walletsData, preferredSource = "") {
         return Boolean(wBucket && wBucket !== normSource);
     };
 
-    // 1. 현재 호출된 제공사(preferredSource)의 활성 API 키 이름(label) 최우선 매칭 (지갑 등록 순서 무관)
-    // preferredSource가 명확한 호출은 해당 제공사 버킷의 키만 엄격히 매칭해 타 제공사 오차감 방지
-    const activeLabels = getActiveSecretLabels(normSource, Boolean(normSource));
+    // 1. 요청 본문에서 직접 역추적된 키 라벨 / 프로필명 최우선 매칭
+    if (walletHint) {
+        const expKeys = Array.isArray(walletHint.explicitKeyLabels) ? walletHint.explicitKeyLabels : [];
+        for (const lbl of expKeys) {
+            const lblLower = String(lbl || "").toLowerCase();
+            if (!lblLower) continue;
+            for (const w of items) {
+                const names = parseWalletMatchNames(w.profileName);
+                if (names.some(n => n.toLowerCase() === lblLower)) {
+                    return { wallet: w, matchedBy: "reqKey", matchedName: lbl };
+                }
+            }
+        }
+        const expProfs = Array.isArray(walletHint.explicitProfiles) ? walletHint.explicitProfiles : [];
+        for (const prof of expProfs) {
+            const profLower = String(prof || "").toLowerCase();
+            if (!profLower) continue;
+            for (const w of items) {
+                const names = parseWalletMatchNames(w.profileName);
+                if (names.some(n => n.toLowerCase() === profLower)) {
+                    return { wallet: w, matchedBy: "reqProfile", matchedName: prof };
+                }
+            }
+        }
+
+        // 2. 확장/부가 호출자명 보조 지정 (지갑 연동 이름에 확장명을 직접 적어둔 경우)
+        const callers = Array.isArray(walletHint.callerNames) ? walletHint.callerNames : [];
+        for (const cName of callers) {
+            const cLower = String(cName || "").toLowerCase();
+            if (!cLower) continue;
+            for (const w of items) {
+                const names = parseWalletMatchNames(w.profileName);
+                if (names.some(n => n.toLowerCase() === cLower)) {
+                    return { wallet: w, matchedBy: "caller", matchedName: cName };
+                }
+            }
+        }
+    }
+
+    // 3. 요청 시점 스냅샷(또는 현재) 제공사의 활성 API 키 이름(label) 매칭
+    const activeLabels = (walletHint && walletHint.snapshotSecretState)
+        ? getActiveSecretLabelsFromSnapshot(walletHint.snapshotSecretState, normSource, Boolean(normSource))
+        : getActiveSecretLabels(normSource, Boolean(normSource));
     if (activeLabels.length > 0) {
         for (const lbl of activeLabels) {
             const lblLower = lbl.toLowerCase();
@@ -870,8 +1078,10 @@ function resolveTargetWalletWithReason(walletsData, preferredSource = "") {
         }
     }
 
-    // 2. SillyTavern 연결 프로필 이름 매칭 (다른 제공사 키에 묶인 전용 지갑은 제외)
-    const activeProfile = getActiveConnectionProfileName();
+    // 4. 요청 시점 스냅샷(또는 현재) 연결 프로필 이름 매칭 (다른 제공사 키에 묶인 전용 지갑은 제외)
+    const activeProfile = (walletHint && typeof walletHint.snapshotProfile === "string")
+        ? walletHint.snapshotProfile
+        : getActiveConnectionProfileName();
     if (activeProfile) {
         const lowerProf = activeProfile.toLowerCase();
         for (const w of items) {
@@ -883,7 +1093,7 @@ function resolveTargetWalletWithReason(walletsData, preferredSource = "") {
         }
     }
 
-    // 3. 수동 선택 활성 지갑 (키 매칭으로 다른 제공사에 묶인 전용 지갑이면 오차감 방지를 위해 건너뜀)
+    // 5. 수동 선택 활성 지갑 (키 매칭으로 다른 제공사에 묶인 전용 지갑이면 오차감 방지를 위해 건너뜀)
     if (walletsData.activeId) {
         const byId = items.find(w => w.id === walletsData.activeId);
         if (byId && !isSourceBoundMismatch(byId)) {
@@ -893,8 +1103,8 @@ function resolveTargetWalletWithReason(walletsData, preferredSource = "") {
     return { wallet: null, matchedBy: "", matchedName: "" };
 }
 
-function resolveTargetWallet(walletsData, preferredSource = "") {
-    return resolveTargetWalletWithReason(walletsData, preferredSource).wallet;
+function resolveTargetWallet(walletsData, preferredSource = "", walletHint = null) {
+    return resolveTargetWalletWithReason(walletsData, preferredSource, walletHint).wallet;
 }
 
 function getJpyRate100(settings = null) {
@@ -1034,9 +1244,9 @@ function resolveWalletProviderLabel(wallet) {
     return "";
 }
 
-function deductFromWallet(costUsd, costKrw, preferredSource = "", providerLabel = "") {
+function deductFromWallet(costUsd, costKrw, preferredSource = "", providerLabel = "", walletHint = null) {
     const wallets = loadWallets();
-    const target = resolveTargetWallet(wallets, preferredSource);
+    const target = resolveTargetWallet(wallets, preferredSource, walletHint);
     if (!target) return { walletId: "", walletDeducted: 0 };
 
     const deduct = target.currency === "KRW"
@@ -1707,8 +1917,8 @@ function resolveModelPricing(modelName, settings, connInfo = null) {
             }
         }
 
-        // 2순위: 내장 Gemini 8종 (타사 브랜드명 포함 시 Gemini 3.1/3.5/3.8/Neon 오매칭 방지)
-        const isOtherVendorBrand = lower.includes("claude") || lower.includes("gpt") || lower.includes("deepseek") || lower.includes("glm") || lower.includes("mimo") || lower.includes("gemma") || lower.includes("qwen") || lower.includes("llama") || lower.includes("mistral") || lower.includes("grok") || lower.includes("kimi") || lower.includes("minimax") || lower.includes("command") || lower.includes("sonar") || lower.includes("phi") || lower.includes("nemotron") || lower.includes("olmo") || lower.includes("hermes") || /\byi\b|[-_]yi[-_.]/.test(lower);
+        // 2순위: 내장 Gemini 9종 (타사 브랜드명 포함 시 Gemini 3.1/3.5/3.8/Neon/Helium 오매칭 방지)
+        const isOtherVendorBrand = lower.includes("claude") || lower.includes("anthropic") || lower.includes("gpt") || lower.includes("openai") || lower.includes("deepseek") || lower.includes("glm") || lower.includes("mimo") || lower.includes("gemma") || lower.includes("qwen") || lower.includes("llama") || lower.includes("mistral") || lower.includes("grok") || lower.includes("kimi") || lower.includes("minimax") || lower.includes("command") || lower.includes("sonar") || lower.includes("phi") || lower.includes("nemotron") || lower.includes("olmo") || lower.includes("hermes") || /\byi\b|[-_]yi[-_.]/.test(lower);
         if (!isOtherVendorBrand && lower.includes("carbon")) {
             const key = "gemini-4-carbon-std";
             const eff = getEffectivePresetPricing(key, PRESETS[key]);
@@ -1721,6 +1931,9 @@ function resolveModelPricing(modelName, settings, connInfo = null) {
         }
         if (!isOtherVendorBrand && lower.includes("hydrogen")) {
             return { key: "gemini-4-hydrogen", shortLabel: PRESETS["gemini-4-hydrogen"].shortLabel, pricing: PRESETS["gemini-4-hydrogen"], matched: true, isGemini: true };
+        }
+        if (!isOtherVendorBrand && lower.includes("helium")) {
+            return { key: "gemini-helium", shortLabel: PRESETS["gemini-helium"].shortLabel, pricing: PRESETS["gemini-helium"], matched: true, isGemini: true };
         }
         if (!isOtherVendorBrand && lower.includes("neon")) {
             return { key: "gemini-4-neon", shortLabel: PRESETS["gemini-4-neon"].shortLabel, pricing: PRESETS["gemini-4-neon"], matched: true, isGemini: true };
@@ -1846,7 +2059,7 @@ function safeStatKey(raw, fallback = "Unknown") {
     return FORBIDDEN_STAT_KEYS.has(k) ? `_${k}` : k;
 }
 
-function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, rawModel = "", chatId = "", cacheReported = true, costUsd, costKrw, thinkCostUsd = 0, thinkCostKrw = 0, savedUsd = 0, savedKrw = 0, normalInput, cacheTokens, cacheWriteTokens = 0, outTokens, thinkTokens, isEstimated, costSource = "", reqSource = "", providerLabel = "", exchangeRate, isFlex = false, flexStatus = "", proxyMult = 1, prefixHash = "", configSig = "" }) {
+function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, rawModel = "", chatId = "", cacheReported = true, costUsd, costKrw, thinkCostUsd = 0, thinkCostKrw = 0, savedUsd = 0, savedKrw = 0, normalInput, cacheTokens, cacheWriteTokens = 0, outTokens, thinkTokens, isEstimated, costSource = "", reqSource = "", providerLabel = "", walletHint = null, exchangeRate, isFlex = false, flexStatus = "", proxyMult = 1, prefixHash = "", configSig = "" }) {
     const stats = loadDailyStats();
     const today = getTodayKey();
     const hasOwn = Object.prototype.hasOwnProperty;
@@ -1893,8 +2106,8 @@ function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, r
 
     saveDailyStats(stats);
 
-    // 크레딧 지갑 자동 차감 (호출된 제공사 키 이름 최우선 매칭 → 프로필 → 활성 지갑)
-    const { walletId, walletDeducted } = deductFromWallet(costUsd, costKrw, reqSource, providerLabel);
+    // 크레딧 지갑 자동 차감 (요청 본문 역추적 → 확장명 지정 → 요청 시점 키 라벨/프로필 → 활성 지갑)
+    const { walletId, walletDeducted } = deductFromWallet(costUsd, costKrw, reqSource, providerLabel, walletHint);
 
     const logs = loadRecentLogs();
     logs.unshift({
@@ -3213,6 +3426,7 @@ function installFetchInterceptor() {
             : options;
         const { requestedFlex } = extractFlexSignalsFromRequest(flexOptions, reqBody);
         const { category, caller, callerLabel } = classifyCall(url, reqBody, detectedCaller, isQrMain);
+        const reqWalletHint = captureWalletMatchHint(reqBody, category, caller, callerLabel);
         const callGenType = (category === "main") ? lastMainGenType : "";
         const reqChatSeq = chatGenerationSeq;
         const reqChatId = category === "main" ? getCurrentChatId() : "";
@@ -3280,6 +3494,7 @@ function installFetchInterceptor() {
 
                 let usage = null;
                 let sseTail = "";
+                let hasStreamError = false;
                 let respModel = reqModel;
                 let hasModelVersion = false;
                 const applyModelFromPayload = (obj) => {
@@ -3304,6 +3519,7 @@ function installFetchInterceptor() {
                     if (!jsonStr || jsonStr === "[DONE]") return;
                     try {
                         const chunk = JSON.parse(jsonStr);
+                        if (chunk?.error || chunk?.response?.error) hasStreamError = true;
                         applyModelFromPayload(chunk);
                         const tInfo = extractTierFromPayload(chunk);
                         if (tInfo.hasTrafficType) hasTrafficType = true;
@@ -3415,8 +3631,10 @@ function installFetchInterceptor() {
                     } else {
                         const data = JSON.parse(trimmedRaw);
                         if (Array.isArray(data)) {
+                            if (data.some(item => item?.error || item?.response?.error)) hasStreamError = true;
                             data.forEach(applyModelFromPayload);
                         } else {
+                            if (data?.error || data?.response?.error) hasStreamError = true;
                             applyModelFromPayload(data);
                         }
                         const tInfo = extractTierFromPayload(data);
@@ -3465,9 +3683,25 @@ function installFetchInterceptor() {
                     cacheReported = usage.cacheReported !== false;
                     isEstimated = false;
                 } else {
-                    // API가 usage 실측도 안 주고 출력·생각 텍스트도 0글자면 스트림 내부 429/연결 실패로 판단해 0원(무시) 처리
+                    // API가 usage 실측도 안 주고 실질적인 출력·생각 텍스트가 없거나(프록시 keep-alive 공백 포함),
+                    // 스트림 내부 에러(429/5xx)만 내려온 경우 0원(무시) 처리
                     // (단, 검열 차단이라도 서버가 usage를 내려준 경우는 위 분기에서 입력 토큰만 정상 과금됨)
-                    if (outChunks.length === 0 && thinkChunks.length === 0) return;
+                    const accumulatedOutText = outChunks.join("");
+                    const accumulatedThinkText = thinkChunks.join("");
+                    if (!accumulatedOutText.trim() && !accumulatedThinkText.trim()) {
+                        if (category === "main" && reqMainSeq === mainFetchSeq) {
+                            lastPromptTokens = 0;
+                            lastPendingPromptMessages = null;
+                        }
+                        return;
+                    }
+                    if (hasStreamError && accumulatedOutText.trim().length < 20 && !accumulatedThinkText.trim()) {
+                        if (category === "main" && reqMainSeq === mainFetchSeq) {
+                            lastPromptTokens = 0;
+                            lastPendingPromptMessages = null;
+                        }
+                        return;
+                    }
 
                     // 메타데이터가 없을 때만 로컬 토크나이저로 지연 추정 (요청 시점 스냅샷 우선 사용)
                     if (category === "main") {
@@ -3500,8 +3734,6 @@ function installFetchInterceptor() {
                     cacheTokens = Math.floor(totalInput * appliedCacheRate);
                     normalInput = Math.max(0, totalInput - cacheTokens);
 
-                    const accumulatedOutText = outChunks.join("");
-                    const accumulatedThinkText = thinkChunks.join("");
                     outTokens = accumulatedOutText ? await getTokenCountAsync(accumulatedOutText) : 0;
                     thinkTokens = accumulatedThinkText ? await getTokenCountAsync(accumulatedThinkText) : 0;
                 }
@@ -3510,7 +3742,7 @@ function installFetchInterceptor() {
 
                 const isCustomPricing = Boolean(resolved.isCustom) || (!resolved.matched && (curSettings.preset === "custom" || Boolean(findPresetByKey(curSettings.preset, curSettings)?.isCustom)));
                 const isGeminiModel = resolved.isGemini !== false;
-                const callTargetWallet = resolveTargetWallet(loadWallets(), connInfo.reqSource || "");
+                const callTargetWallet = resolveTargetWallet(loadWallets(), connInfo.reqSource || "", reqWalletHint);
                 const tierDecision = resolveTierPricingDecision(curSettings, requestedFlex, responseTier, isCustomPricing, connInfo.isVertex, isGeminiModel, callTargetWallet);
                 const calcRes = calcTurnCostUsd(
                     normalInput, cacheTokens, outTokens, thinkTokens, totalInput, resolved.pricing, tierDecision.effectiveMult, cacheWriteTokens
@@ -3554,6 +3786,7 @@ function installFetchInterceptor() {
                     costSource,
                     reqSource: connInfo.reqSource || "",
                     providerLabel: connInfo.provider || "",
+                    walletHint: reqWalletHint,
                     costUsd,
                     costKrw,
                     thinkCostUsd,
@@ -3695,9 +3928,50 @@ function onPromptReady(eventData) {
     } catch { /* ignore */ }
 }
 
+function capturePendingRerollCost(genType) {
+    if (genType !== "regenerate" && genType !== "swipe") {
+        if (genType === "normal") {
+            pendingRerollPrevCost = null;
+            lastAttachedMainCost = null;
+        }
+        return;
+    }
+    const curChatId = getCurrentChatId();
+    let prevCost = null;
+    if (Array.isArray(chat)) {
+        for (let i = chat.length - 1; i >= 0; i--) {
+            const m = chat[i];
+            if (!m || m.is_system) continue;
+            // 맨 끝 비시스템 메시지가 유저 메시지라면(예: 새 턴 전송 후 429 실패) 이전 턴 AI 비용을 가져오지 않음
+            if (m.is_user) break;
+            if (m.extra?.gemini_cost && typeof m.extra.gemini_cost.costUsd === "number") {
+                prevCost = { ...m.extra.gemini_cost };
+            }
+            break;
+        }
+    }
+    // ST가 Regenerate 직전에 마지막 AI 메시지를 이미 pop()한 경우에만, 직전 부착된 동일 인덱스 비용 복원
+    if (!prevCost && lastAttachedMainCost && lastAttachedMainCost.chatId === curChatId
+        && Array.isArray(chat) && lastAttachedMainCost.msgIndex === chat.length) {
+        prevCost = { ...lastAttachedMainCost.cost };
+    }
+    // 직전 Regenerate가 429 등으로 실패하고 재시도한 경우 기존 대기 비용 1회분 유지
+    if (!prevCost && pendingRerollPrevCost && pendingRerollPrevCost.chatId === curChatId) {
+        prevCost = pendingRerollPrevCost.cost;
+    }
+    pendingRerollPrevCost = prevCost ? { chatId: curChatId, cost: prevCost } : null;
+}
+
 function attachCostToMessage(message, newRecord) {
     if (!message.extra) message.extra = {};
-    const prev = message.extra.gemini_cost;
+    const curChatId = getCurrentChatId();
+    let prev = (message.extra.gemini_cost && typeof message.extra.gemini_cost.costUsd === "number")
+        ? message.extra.gemini_cost
+        : null;
+    const isRerollType = newRecord.genType === "regenerate" || newRecord.genType === "swipe";
+    if (!prev && isRerollType && pendingRerollPrevCost && pendingRerollPrevCost.chatId === curChatId) {
+        prev = pendingRerollPrevCost.cost;
+    }
     const merged = { ...newRecord };
 
     // 같은 말풍선에 스와이프/재생성으로 새 응답이 덮어씌워질 때 이전 시도 비용을 리롤 숨은 비용으로 누적 보존
@@ -3731,6 +4005,11 @@ function attachCostToMessage(message, newRecord) {
     }
 
     message.extra.gemini_cost = merged;
+    pendingRerollPrevCost = null;
+    if (!message.is_user && !message.is_system) {
+        const msgIdx = Array.isArray(chat) ? chat.indexOf(message) : -1;
+        lastAttachedMainCost = { chatId: curChatId, msgIndex: msgIdx, cost: { ...merged } };
+    }
 }
 
 async function onMessageReceived(messageId) {
@@ -3846,6 +4125,7 @@ async function onMessageReceived(messageId) {
         category: "main",
         caller: "main",
         callerLabel: "메인 채팅",
+        genType: lastMainGenType,
         modelKey: resolved.key,
         modelLabel: resolved.shortLabel,
         normalInput,
@@ -5573,11 +5853,11 @@ function buildModalSettingsHtml(settings, basePromptInfo = null, cacheRateInfo =
                                 <span>API 키 이름 매칭</span>
                                 ${hasAutoDetectTarget ? `<button type="button" id="gcost_w_fill_profile" class="gcost-inline-auto-btn" title="현재 켜져 있는 API 키 이름 추가 (키 원문 미수집)">현재 키 추가</button>` : ""}
                             </label>
-                            <input id="gcost_w_profile" type="text" maxlength="120" class="gcost-mset-input" placeholder="예: 버텍스1, 보조키 (쉼표 구분)" />
+                            <input id="gcost_w_profile" type="text" maxlength="120" class="gcost-mset-input" placeholder="예: 버텍스1, 보조키, ex-extension (쉼표 구분)" />
                         </div>
                     </div>
                     <div class="gcost-custom-add-row">
-                        <span class="gcost-mset-hint">API 키 원문은 읽지 않고 키 이름(라벨)만 매칭해 자동 차감합니다</span>
+                        <span class="gcost-mset-hint">API 키 이름(라벨)·프로필명·확장명을 쉼표로 넣으면 자동 분리 차감합니다</span>
                         <button type="button" id="gcost_w_add_btn" class="gcost-btn gcost-btn-primary gcost-btn-xs">+ 지갑 추가</button>
                     </div>
                 </div>
@@ -8177,6 +8457,7 @@ jQuery(async () => {
                 lastMainGenType = pendingGenerationType;
                 lastMainGenStartedAt = Date.now();
                 lastQuietGenStartedAt = 0;
+                capturePendingRerollCost(pendingGenerationType);
                 if (pendingGenerationType === "regenerate" || pendingGenerationType === "swipe" || pendingGenerationType === "continue") {
                     lastQrTriggerAt = 0;
                     lastPromptTriggeredByQr = false;
@@ -8236,6 +8517,8 @@ jQuery(async () => {
             lastStBackendFetchStartedAt = 0;
             lastMainGenStartedAt = 0;
             lastQuietGenStartedAt = 0;
+            pendingRerollPrevCost = null;
+            lastAttachedMainCost = null;
             setTimeout(() => {
                 renderAllBadges();
                 injectMessageMoreButtons();
