@@ -3,7 +3,7 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.5.3";
+const EXT_VERSION = "3.5.4";
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
 const STATS_STORAGE_KEY = "gemini_cost_daily_stats_v2";
 const RECENT_LOGS_KEY = "gemini_cost_recent_logs_v2";
@@ -53,8 +53,6 @@ const PRESETS = {
         group: "gemini",
         provider: "Gemini",
         platforms: "AIS / Vertex",
-        platformNote: "정식 출시 전 예측 기준으로 등록된 프리셋입니다. 정식 출시 후 모델명과 단가가 변경될 수 있으니 참고용으로 확인해 주세요.",
-        compareSubNote: "정식 출시 전 예측 기준으로 등록된 프리셋입니다. 정식 출시 후 모델명과 단가가 변경될 수 있으니 참고용으로 확인해 주세요.",
         tierThreshold: 200000,
         inBase: 1.50, cacheBase: 0.075, outBase: 7.50,
         inHigh: 1.50, cacheHigh: 0.075, outHigh: 7.50,
@@ -252,8 +250,13 @@ const DEFAULT_SETTINGS = {
     displayMode: "both",
     walletAlertMode: "10",
     walletAlertCustomPct: 15,
+    budgetCurrency: "KRW",
     dailyBudgetKrw: 0,
     monthlyBudgetKrw: 0,
+    dailyBudgetUsd: 0,
+    monthlyBudgetUsd: 0,
+    dailyBudgetJpy: 0,
+    monthlyBudgetJpy: 0,
 };
 
 const CATEGORY_LABELS = {
@@ -284,6 +287,7 @@ const WRAPPER_EXTENSION_FRAMES = [
     { ext: "prompt-remote" },
     { ext: "perf-assist" },
     { ext: "request-log" },
+    { ext: "ST-BaiBai-Tools" },
 ];
 
 let lastPromptTokens = 0;
@@ -2183,44 +2187,92 @@ function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, r
 /**
  * 일일 · 월간 예산 도달(80% / 100%) 시 1회성 경고 토스트 알림
  */
-function checkBudgetAlerts(stats, today) {
-    if (!window.toastr) return;
-    const s = getSettings();
-    const dailyLimit = Number(s.dailyBudgetKrw) || 0;
-    const monthlyLimit = Number(s.monthlyBudgetKrw) || 0;
-    if (dailyLimit <= 0 && monthlyLimit <= 0) return;
+function getBudgetCurrency(settings = null) {
+    const c = String((settings || getSettings())?.budgetCurrency || "KRW").toUpperCase();
+    return (c === "USD" || c === "JPY") ? c : "KRW";
+}
 
-    const todayKrw = stats[today]?.krw || 0;
-    if (dailyLimit > 0) {
-        const pct = (todayKrw / dailyLimit) * 100;
+function formatBudgetAmountText(val, currency) {
+    const num = Math.max(0, Number(val) || 0);
+    if (currency === "USD") {
+        const clean = Math.round(num * 100) / 100;
+        return `$${Number.isInteger(clean) ? clean.toLocaleString() : clean.toFixed(2)}`;
+    }
+    if (currency === "JPY") {
+        return `¥${Math.round(num).toLocaleString()}`;
+    }
+    return `${Math.round(num).toLocaleString()}원`;
+}
+
+function getBudgetState(period, stats, today, settings = null) {
+    const s = settings || getSettings();
+    const currency = getBudgetCurrency(s);
+    const limit = currency === "USD"
+        ? Math.max(0, Number(period === "daily" ? s.dailyBudgetUsd : s.monthlyBudgetUsd) || 0)
+        : (currency === "JPY"
+            ? Math.max(0, Number(period === "daily" ? s.dailyBudgetJpy : s.monthlyBudgetJpy) || 0)
+            : Math.max(0, Number(period === "daily" ? s.dailyBudgetKrw : s.monthlyBudgetKrw) || 0));
+
+    let spentKrw = 0;
+    let spentUsd = 0;
+    if (period === "daily") {
+        spentKrw = Number(stats?.[today]?.krw) || 0;
+        spentUsd = Number(stats?.[today]?.usd) || 0;
+    } else {
+        const monthPrefix = String(today || "").slice(0, 7);
+        Object.entries(stats || {}).forEach(([k, v]) => {
+            if (k.startsWith(monthPrefix)) {
+                spentKrw += Number(v?.krw) || 0;
+                spentUsd += Number(v?.usd) || 0;
+            }
+        });
+    }
+
+    const spent = currency === "USD"
+        ? spentUsd
+        : (currency === "JPY" ? krwToJpy(spentKrw, getJpyRate100(s)) : spentKrw);
+    const pct = limit > 0 ? (spent / limit) * 100 : 0;
+    return {
+        currency,
+        limit,
+        spent,
+        pct,
+        spentText: currency === "USD" ? `$${spent.toFixed(2)}` : formatBudgetAmountText(spent, currency),
+        limitText: formatBudgetAmountText(limit, currency),
+    };
+}
+
+function checkBudgetAlerts(stats, today, settingsOverride = null) {
+    if (!window.toastr) return;
+    const s = settingsOverride || getSettings();
+    const daily = getBudgetState("daily", stats, today, s);
+    const monthly = getBudgetState("monthly", stats, today, s);
+    if (daily.limit <= 0 && monthly.limit <= 0) return;
+
+    if (daily.limit > 0) {
         const flag100 = `d100:${today}`;
         const flag80 = `d80:${today}`;
-        if (pct >= 100 && !notifiedBudgetFlags.has(flag100)) {
+        if (daily.pct >= 100 && !notifiedBudgetFlags.has(flag100)) {
             notifiedBudgetFlags.add(flag100);
             notifiedBudgetFlags.add(flag80);
-            toastr.error(`약 ${Math.round(todayKrw).toLocaleString()}원 / ${dailyLimit.toLocaleString()}원`, "오늘 예산 초과");
-        } else if (pct >= 80 && !notifiedBudgetFlags.has(flag80)) {
+            window.toastr.error(`${daily.spentText} / ${daily.limitText}`, "오늘 예산 초과");
+        } else if (daily.pct >= 80 && !notifiedBudgetFlags.has(flag80)) {
             notifiedBudgetFlags.add(flag80);
-            toastr.warning(`약 ${Math.round(todayKrw).toLocaleString()}원 / ${dailyLimit.toLocaleString()}원`, `오늘 예산 ${Math.round(pct)}% 도달`);
+            window.toastr.warning(`${daily.spentText} / ${daily.limitText}`, `오늘 예산 ${Math.round(daily.pct)}% 도달`);
         }
     }
 
-    if (monthlyLimit > 0) {
-        const monthPrefix = today.slice(0, 7);
-        let monthKrw = 0;
-        Object.entries(stats).forEach(([k, v]) => {
-            if (k.startsWith(monthPrefix)) monthKrw += v.krw || 0;
-        });
-        const pct = (monthKrw / monthlyLimit) * 100;
+    if (monthly.limit > 0) {
+        const monthPrefix = String(today || "").slice(0, 7);
         const flag100 = `m100:${monthPrefix}`;
         const flag80 = `m80:${monthPrefix}`;
-        if (pct >= 100 && !notifiedBudgetFlags.has(flag100)) {
+        if (monthly.pct >= 100 && !notifiedBudgetFlags.has(flag100)) {
             notifiedBudgetFlags.add(flag100);
             notifiedBudgetFlags.add(flag80);
-            toastr.error(`약 ${Math.round(monthKrw).toLocaleString()}원 / ${monthlyLimit.toLocaleString()}원`, "이번 달 예산 초과");
-        } else if (pct >= 80 && !notifiedBudgetFlags.has(flag80)) {
+            window.toastr.error(`${monthly.spentText} / ${monthly.limitText}`, "이번 달 예산 초과");
+        } else if (monthly.pct >= 80 && !notifiedBudgetFlags.has(flag80)) {
             notifiedBudgetFlags.add(flag80);
-            toastr.warning(`약 ${Math.round(monthKrw).toLocaleString()}원 / ${monthlyLimit.toLocaleString()}원`, `이번 달 예산 ${Math.round(pct)}% 도달`);
+            window.toastr.warning(`${monthly.spentText} / ${monthly.limitText}`, `이번 달 예산 ${Math.round(monthly.pct)}% 도달`);
         }
     }
 }
@@ -4902,33 +4954,33 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs") {
     const mainKrw = monthByCat.main?.krw || 0;
     const auxKrw = Math.max(0, monthTotalKrw - mainKrw);
 
-    // 1. 예산 진행률 바 (설정한 경우에만 표시)
-    const dailyLimit = Number(settings.dailyBudgetKrw) || 0;
-    const monthlyLimit = Number(settings.monthlyBudgetKrw) || 0;
+    // 1. 예산 진행률 바 (설정한 경우에만 표시 · KRW/USD/JPY 통화 단위 반영)
+    const dailyBudgetState = getBudgetState("daily", stats, today, settings);
+    const monthlyBudgetState = getBudgetState("monthly", stats, today, settings);
     const budgetBars = [];
-    if (dailyLimit > 0) {
-        const pct = Math.min(100, Math.round((todayKrw / dailyLimit) * 100));
-        const overClass = todayKrw >= dailyLimit ? "over" : (pct >= 80 ? "warn" : "");
+    if (dailyBudgetState.limit > 0) {
+        const barPct = Math.min(100, Math.round(dailyBudgetState.pct));
+        const overClass = dailyBudgetState.pct >= 100 ? "over" : (dailyBudgetState.pct >= 80 ? "warn" : "");
         budgetBars.push(`
             <div class="gcost-budget-row">
                 <div class="gcost-budget-head">
                     <span>오늘 예산</span>
-                    <span>${Math.round(todayKrw).toLocaleString()} / ${dailyLimit.toLocaleString()}원 (${Math.round((todayKrw / dailyLimit) * 100)}%)</span>
+                    <span>${dailyBudgetState.spentText} / ${dailyBudgetState.limitText} (${Math.round(dailyBudgetState.pct)}%)</span>
                 </div>
-                <div class="gcost-progress-track"><div class="gcost-progress-fill ${overClass}" style="width:${pct}%"></div></div>
+                <div class="gcost-progress-track"><div class="gcost-progress-fill ${overClass}" style="width:${barPct}%"></div></div>
             </div>
         `);
     }
-    if (monthlyLimit > 0) {
-        const pct = Math.min(100, Math.round((monthTotalKrw / monthlyLimit) * 100));
-        const overClass = monthTotalKrw >= monthlyLimit ? "over" : (pct >= 80 ? "warn" : "");
+    if (monthlyBudgetState.limit > 0) {
+        const barPct = Math.min(100, Math.round(monthlyBudgetState.pct));
+        const overClass = monthlyBudgetState.pct >= 100 ? "over" : (monthlyBudgetState.pct >= 80 ? "warn" : "");
         budgetBars.push(`
             <div class="gcost-budget-row">
                 <div class="gcost-budget-head">
                     <span>이번 달 예산</span>
-                    <span>${Math.round(monthTotalKrw).toLocaleString()} / ${monthlyLimit.toLocaleString()}원 (${Math.round((monthTotalKrw / monthlyLimit) * 100)}%)</span>
+                    <span>${monthlyBudgetState.spentText} / ${monthlyBudgetState.limitText} (${Math.round(monthlyBudgetState.pct)}%)</span>
                 </div>
-                <div class="gcost-progress-track"><div class="gcost-progress-fill ${overClass}" style="width:${pct}%"></div></div>
+                <div class="gcost-progress-track"><div class="gcost-progress-fill ${overClass}" style="width:${barPct}%"></div></div>
             </div>
         `);
     }
@@ -6005,16 +6057,33 @@ function buildModalSettingsHtml(settings, basePromptInfo = null, cacheRateInfo =
                     <div id="gcost_modal_base_detail" class="gcost-mset-hint" title="${autoHint}">${escapeHtml(basePromptInfo?.detail || (settings.autoBasePrompt ? "자동 측정 대기" : "수동 입력값"))}</div>
                 </div>
             </div>
-            <div class="gcost-mset-grid2" style="margin-top:8px;">
-                <div class="gcost-mset-row">
-                    <label class="gcost-mset-label" for="gcost_modal_daily_budget">일일 예산 (원 · 0=끔)</label>
-                    <input id="gcost_modal_daily_budget" type="number" step="1000" min="0" class="gcost-mset-input" value="${settings.dailyBudgetKrw || 0}" />
-                </div>
-                <div class="gcost-mset-row">
-                    <label class="gcost-mset-label" for="gcost_modal_monthly_budget">월간 예산 (원 · 0=끔)</label>
-                    <input id="gcost_modal_monthly_budget" type="number" step="5000" min="0" class="gcost-mset-input" value="${settings.monthlyBudgetKrw || 0}" />
+            ${(() => {
+                const bCur = getBudgetCurrency(settings);
+                const bUnit = bCur === "USD" ? "$" : (bCur === "JPY" ? "¥" : "원");
+                const bDailyStep = bCur === "USD" ? "any" : (bCur === "JPY" ? "100" : "1000");
+                const bMonthStep = bCur === "USD" ? "any" : (bCur === "JPY" ? "500" : "5000");
+                const bDailyVal = bCur === "USD" ? (settings.dailyBudgetUsd || 0) : (bCur === "JPY" ? (settings.dailyBudgetJpy || 0) : (settings.dailyBudgetKrw || 0));
+                const bMonthVal = bCur === "USD" ? (settings.monthlyBudgetUsd || 0) : (bCur === "JPY" ? (settings.monthlyBudgetJpy || 0) : (settings.monthlyBudgetKrw || 0));
+                return `
+            <div class="gcost-rate-tabs-head" style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--gcost-border, #e2e8f0);border-bottom:none;margin-bottom:6px;">
+                <span class="gcost-mset-label" style="margin:0;">예산 알림 단위 (80% 경고 · 100% 초과)</span>
+                <div class="gcost-rate-tabs" role="tablist" aria-label="예산 통화 단위 선택">
+                    <button type="button" role="tab" aria-selected="${bCur === "KRW" ? "true" : "false"}" class="gcost-rate-tab-btn gcost-budget-cur-btn ${bCur === "KRW" ? "active" : ""}" data-bcur="KRW">원화(₩)</button>
+                    <button type="button" role="tab" aria-selected="${bCur === "USD" ? "true" : "false"}" class="gcost-rate-tab-btn gcost-budget-cur-btn ${bCur === "USD" ? "active" : ""}" data-bcur="USD">달러($)</button>
+                    <button type="button" role="tab" aria-selected="${bCur === "JPY" ? "true" : "false"}" class="gcost-rate-tab-btn gcost-budget-cur-btn ${bCur === "JPY" ? "active" : ""}" data-bcur="JPY">엔화(¥)</button>
                 </div>
             </div>
+            <div class="gcost-mset-grid2">
+                <div class="gcost-mset-row">
+                    <label class="gcost-mset-label" for="gcost_modal_daily_budget" id="gcost_modal_daily_budget_lbl">일일 예산 (${bUnit} · 0=끔)</label>
+                    <input id="gcost_modal_daily_budget" type="number" step="${bDailyStep}" min="0" class="gcost-mset-input" value="${bDailyVal}" />
+                </div>
+                <div class="gcost-mset-row">
+                    <label class="gcost-mset-label" for="gcost_modal_monthly_budget" id="gcost_modal_monthly_budget_lbl">월간 예산 (${bUnit} · 0=끔)</label>
+                    <input id="gcost_modal_monthly_budget" type="number" step="${bMonthStep}" min="0" class="gcost-mset-input" value="${bMonthVal}" />
+                </div>
+            </div>`;
+            })()}
         </div>
 
         <div class="gcost-mset-actions">
@@ -7594,10 +7663,10 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         syncDarkThemeInputs(modalHtml[0], resolveEffectiveDarkTheme(getSettings()));
     });
 
-    // 모달 내 설정 탭 환율 탭 전환 (달러 / 엔화)
-    modalHtml.find(".gcost-rate-tab-btn").on("click", function () {
+    // 모달 내 설정 탭 환율 탭 전환 (달러 / 엔화 — data-rate-tab 전용 스코프)
+    modalHtml.find(".gcost-rate-tab-btn[data-rate-tab]").on("click", function () {
         const target = String($(this).data("rate-tab") || "usd");
-        modalHtml.find(".gcost-rate-tab-btn").removeClass("active").attr("aria-selected", "false");
+        modalHtml.find(".gcost-rate-tab-btn[data-rate-tab]").removeClass("active").attr("aria-selected", "false");
         $(this).addClass("active").attr("aria-selected", "true");
         modalHtml.find(".gcost-rate-panel").hide();
         modalHtml.find(`.gcost-rate-panel[data-rate-panel="${target}"]`).show();
@@ -7925,14 +7994,33 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         });
     });
 
+    let modalBudgetCurrency = getBudgetCurrency(getSettings());
+    modalHtml.on("click", ".gcost-budget-cur-btn", function () {
+        const nextCur = String($(this).data("bcur") || "KRW").toUpperCase();
+        if (!["KRW", "USD", "JPY"].includes(nextCur)) return;
+        modalBudgetCurrency = nextCur;
+        modalHtml.find(".gcost-budget-cur-btn").removeClass("active").attr("aria-selected", "false");
+        $(this).addClass("active").attr("aria-selected", "true");
+        const curS = getSettings();
+        const unit = nextCur === "USD" ? "$" : (nextCur === "JPY" ? "¥" : "원");
+        const dStep = nextCur === "USD" ? "any" : (nextCur === "JPY" ? "100" : "1000");
+        const mStep = nextCur === "USD" ? "any" : (nextCur === "JPY" ? "500" : "5000");
+        const dVal = nextCur === "USD" ? (curS.dailyBudgetUsd || 0) : (nextCur === "JPY" ? (curS.dailyBudgetJpy || 0) : (curS.dailyBudgetKrw || 0));
+        const mVal = nextCur === "USD" ? (curS.monthlyBudgetUsd || 0) : (nextCur === "JPY" ? (curS.monthlyBudgetJpy || 0) : (curS.monthlyBudgetKrw || 0));
+        modalHtml.find("#gcost_modal_daily_budget_lbl").text(`일일 예산 (${unit} · 0=끔)`);
+        modalHtml.find("#gcost_modal_monthly_budget_lbl").text(`월간 예산 (${unit} · 0=끔)`);
+        modalHtml.find("#gcost_modal_daily_budget").attr("step", dStep).val(dVal);
+        modalHtml.find("#gcost_modal_monthly_budget").attr("step", mStep).val(mVal);
+    });
+
     modalHtml.find("#gcost_modal_save_recalc").on("click", () => {
         const newRate = parseFloat(modalHtml.find("#gcost_modal_exchange_rate").val());
         const newJpyRate = parseFloat(modalHtml.find("#gcost_modal_jpy_rate").val());
         const newPreset = modalHtml.find("#gcost_modal_preset").val();
         const newCache = parseInt(modalHtml.find("#gcost_modal_cache_rate").val(), 10);
         const newBasePrompt = parseInt(modalHtml.find("#gcost_modal_base_prompt").val(), 10);
-        const newDailyBudget = parseInt(modalHtml.find("#gcost_modal_daily_budget").val(), 10);
-        const newMonthlyBudget = parseInt(modalHtml.find("#gcost_modal_monthly_budget").val(), 10);
+        const newDailyBudget = parseFloat(modalHtml.find("#gcost_modal_daily_budget").val());
+        const newMonthlyBudget = parseFloat(modalHtml.find("#gcost_modal_monthly_budget").val());
         const newVertexRegional = modalHtml.find("#gcost_modal_vertex_regional").is(":checked");
         const newProxyMult = parseFloat(modalHtml.find("#gcost_modal_proxy_mult").val());
 
@@ -7940,6 +8028,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
             autoBasePrompt: modalAutoBasePrompt,
             autoCacheRate: modalAutoCacheRate,
             vertexRegionalMarkup: newVertexRegional,
+            budgetCurrency: modalBudgetCurrency,
         };
         if (Number.isFinite(newProxyMult) && newProxyMult > 0) {
             patch.proxyRateMultiplier = Math.min(10, Math.max(0.05, Math.round(newProxyMult * 1000) / 1000));
@@ -7950,8 +8039,17 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         if (!isNaN(newJpyRate) && newJpyRate > 0) patch.jpyExchangeRate100 = newJpyRate;
         if (!isNaN(newCache)) patch.cacheRate = Math.min(99, Math.max(0, newCache));
         if (!isNaN(newBasePrompt) && newBasePrompt >= 0) patch.basePromptTokens = newBasePrompt;
-        if (!isNaN(newDailyBudget) && newDailyBudget >= 0) patch.dailyBudgetKrw = newDailyBudget;
-        if (!isNaN(newMonthlyBudget) && newMonthlyBudget >= 0) patch.monthlyBudgetKrw = newMonthlyBudget;
+        if (Number.isFinite(newDailyBudget) && newDailyBudget >= 0) {
+            if (modalBudgetCurrency === "USD") patch.dailyBudgetUsd = Math.round(newDailyBudget * 100) / 100;
+            else if (modalBudgetCurrency === "JPY") patch.dailyBudgetJpy = Math.round(newDailyBudget);
+            else patch.dailyBudgetKrw = Math.round(newDailyBudget);
+        }
+        if (Number.isFinite(newMonthlyBudget) && newMonthlyBudget >= 0) {
+            if (modalBudgetCurrency === "USD") patch.monthlyBudgetUsd = Math.round(newMonthlyBudget * 100) / 100;
+            else if (modalBudgetCurrency === "JPY") patch.monthlyBudgetJpy = Math.round(newMonthlyBudget);
+            else patch.monthlyBudgetKrw = Math.round(newMonthlyBudget);
+        }
+        notifiedBudgetFlags.clear();
 
         const matchedPreset = findPresetByKey(newPreset, getSettings());
         if (newPreset && matchedPreset) {

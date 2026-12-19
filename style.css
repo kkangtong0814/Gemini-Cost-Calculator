@@ -1,5 +1,5 @@
 /* =========================================================
-   Gemini Cost Calculator v3.5.3 - Clean Slate UI + Dark Slate
+   Gemini Cost Calculator v3.5.4 - Clean Slate UI + Dark Slate
    ========================================================= */
 
 .gcost-row {
@@ -2070,7 +2070,7 @@ body.gcost-theme-dark .gcost-cache-bar-fill.low {
 
 /* 상태 배너 (저채도 파스텔 + 깊은 틴트) */
 body.gcost-theme-dark .gcost-insight-bar {
-    background: var(--gcost-d-surface) !important;
+    background: var(--gcost-d-elev1) !important;
     border-color: var(--gcost-d-border) !important;
     color: var(--gcost-d-text-2) !important;
 }
