@@ -1526,7 +1526,7 @@
           </svg>
         </span>
         <span>Gemini Cost Calculator</span>
-        <span class="brand-ver mono">v3.5.4</span>
+        <span class="brand-ver mono">v3.5.5</span>
       </a>
 
       <nav class="toc" id="tocNav" aria-label="섹션 이동">
@@ -1559,7 +1559,7 @@
           <div>
             <div class="hero-eyebrow mono">
               <span class="hero-eyebrow-dot"></span>
-              <span>SillyTavern Extension · v3.5.4 · 100% Local</span>
+              <span>SillyTavern Extension · v3.5.5 · 100% Local</span>
             </div>
             <h1>실리태번 API 비용을<br />가장 투명하게 계산하고 관리하세요.</h1>
             <p class="hero-desc">
@@ -1736,11 +1736,11 @@
         </div>
       </section>
 
-      <!-- 03. GCC 화면 미리보기 체험 (실제 v3.5.4 모달 UI 재현) -->
+      <!-- 03. GCC 화면 미리보기 체험 (실제 v3.5.5 모달 UI 재현) -->
       <section id="preview" class="section-card">
         <span class="sec-eyebrow mono">03 · LIVE UI PREVIEW</span>
         <h2 class="sec-h2">GCC 화면 미리 체험해 보기</h2>
-        <p class="sec-lead">실제 GCC v3.5.4 확장 팝업의 4개 탭과 환율·지갑·월간 영수증을 아래에서 직접 눌러 둘러볼 수 있습니다.</p>
+        <p class="sec-lead">실제 GCC v3.5.5 확장 팝업의 4개 탭과 환율·지갑·월간 영수증을 아래에서 직접 눌러 둘러볼 수 있습니다.</p>
 
         <div class="gmock-shell">
           <div class="gmock-head">
@@ -1753,7 +1753,7 @@
                 <path d="M10 14v3.5c0 1.33 2.46 2.4 5.5 2.4s5.5-1.07 5.5-2.4V14" />
               </svg>
               <span>Gemini 비용 계산기</span>
-              <span class="tag mono" style="margin:0;">v3.5.4</span>
+              <span class="tag mono" style="margin:0;">v3.5.5</span>
             </div>
             <div class="gmock-head-r">
               <button type="button" class="p-chip-act" data-ptab-jump="settings">⚙ 비용·알림 설정</button>
@@ -2316,7 +2316,7 @@
 
         <div class="log-card" style="border-color:var(--ink);border-left:4px solid var(--ink);background:var(--surface-2);margin-bottom:14px;">
           <div class="log-head">
-            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · 최근 업데이트(v3.5.4) 핵심 포인트</strong></div>
+            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · 최근 업데이트(v3.5.5) 핵심 포인트</strong></div>
           </div>
           <p style="font-size:13.5px;color:var(--ink-2);margin:6px 0 10px;">
             <strong>전체 내역</strong> 5종 통합 탭·지갑 소진일·CSV 내보내기 개편에 이어, 캐시 타임라인 날짜 표시와 다중 API 키 실시간 매칭 등 실사용 안정화까지 모두 반영했습니다.
@@ -2332,8 +2332,19 @@
         <div class="log-timeline">
           <div class="log-card latest">
             <div class="log-head">
-              <div><span class="tag tag-dark mono">v3.5.4</span><strong>일일·월간 예산 통화 단위 선택(원화·달러·엔화) &amp; 래퍼 확장 호환성 보강</strong></div>
+              <div><span class="tag tag-dark mono">v3.5.5</span><strong>스트리밍 중지(Stop) 입력 비용 보존 · 예산 빈칸 초기화 · 프록시 안정화</strong></div>
               <span class="tag mono" style="margin:0;">최신</span>
+            </div>
+            <ul>
+              <li><strong>스트리밍 중 생성 중지(Stop) 입력 비용 보존:</strong> HTTP 200 스트림 수신 중 첫 글자가 나오기 전에 사용자가 중지(<code>AbortError</code>)해도, 이미 서버에 전송된 입력 토큰 비용을 보수적으로 추정 반영하도록 보강했습니다. (429/5xx 실패 및 스트림 에러와 분리 유지)</li>
+              <li><strong>예산 빈칸 초기화 · HTML 200 프록시 가드 · 지갑 정밀도 보수:</strong> <code>[비용 설정]</code> 예산 입력칸을 비우고 저장하면 즉시 <code>0</code>(끔)으로 반영되고, 프록시가 HTTP 200 HTML 오류 페이지를 반환할 때의 불필요한 파싱 오류 로그 차단과 지갑 잔액 소수점 6자리 정규화를 적용했습니다.</li>
+              <li><strong>장문 채팅 로딩 · 런타임 경량 최적화:</strong> 채팅 로딩 시 연속 발생하는 배지 렌더링을 프레임당 1회로 병합하고, 변경 없는 호출의 강제 리플로우 제거·구버전 레거시 마이그레이션 정리를 적용했습니다.</li>
+            </ul>
+          </div>
+
+          <div class="log-card">
+            <div class="log-head">
+              <div><span class="tag tag-dark mono">v3.5.4</span><strong>일일·월간 예산 통화 단위 선택(원화·달러·엔화) &amp; 래퍼 확장 호환성 보강</strong></div>
             </div>
             <ul>
               <li><strong>일일·월간 예산 통화 단위 선택 (<code>원화 ₩</code> · <code>달러 $</code> · <code>엔화 ¥</code>):</strong> <code>[비용 설정]</code> 탭에서 하루 <code>$10</code>·<code>¥1,500</code>처럼 원하는 통화로 일일·월간 한도를 설정할 수 있으며, 80% 경고·100% 초과 알림과 <code>[전체 내역]</code> 진행률 바가 선택한 통화 기준으로 동작합니다.</li>

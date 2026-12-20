@@ -3,7 +3,7 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.5.4";
+const EXT_VERSION = "3.5.5";
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
 const STATS_STORAGE_KEY = "gemini_cost_daily_stats_v2";
 const RECENT_LOGS_KEY = "gemini_cost_recent_logs_v2";
@@ -349,7 +349,7 @@ async function getCachedTokenCount(text) {
     const cacheKey = `${str.length}:${hashShortText(str)}:${str.slice(0, 32)}`;
     if (tokenCountCache.has(cacheKey)) return tokenCountCache.get(cacheKey);
     const count = await getTokenCountAsync(str);
-    if (tokenCountCache.size >= 3000) {
+    if (tokenCountCache.size >= 1000) {
         const firstKey = tokenCountCache.keys().next().value;
         if (firstKey !== undefined) tokenCountCache.delete(firstKey);
     }
@@ -434,75 +434,6 @@ function saveRecentLogs(logs) {
     } catch (err) {
         handleStorageSaveError("최근 로그", err);
     }
-}
-
-function migrateMisclassifiedExtCategories() {
-    const MIGRATION_KEY = "gemini_cost_migrated_ext_cat_v251";
-    try {
-        if (localStorage.getItem(MIGRATION_KEY) === "1") return;
-
-        const GENERIC_NAMES = new Set([
-            "main", "qr", "unknown", "external", "translate", "summary", "aux", "ext",
-            "메인 채팅", "번역", "요약", "부가기능", "외부 api", "확장 · 부가기능",
-        ]);
-        const shouldMoveToExt = (category, callerName) => {
-            if (category !== "translate" && category !== "summary") return false;
-            const c = String(callerName || "").trim();
-            const cLower = c.toLowerCase();
-            if (!c || GENERIC_NAMES.has(cLower)) return false;
-            if (category === "translate" && (cLower.includes("translat") || cLower.includes("deepl") || cLower.includes("papago"))) {
-                return false;
-            }
-            if (category === "summary" && (cLower.includes("summar") || cLower.includes("memory"))) {
-                return false;
-            }
-            return true;
-        };
-
-        const stats = loadDailyStats();
-        let statsChanged = false;
-        for (const day of Object.values(stats)) {
-            if (!day || !day.byCaller) continue;
-            for (const [cKey, cVal] of Object.entries(day.byCaller)) {
-                if (!cVal || !shouldMoveToExt(cVal.category, cKey)) continue;
-                const oldCat = cVal.category;
-                const moveUsd = Number(cVal.usd) || 0;
-                const moveKrw = Number(cVal.krw) || 0;
-                const moveCalls = Number(cVal.calls) || 0;
-                cVal.category = "ext";
-
-                if (!day.byCategory) day.byCategory = {};
-                if (day.byCategory[oldCat]) {
-                    day.byCategory[oldCat].usd = Math.max(0, (day.byCategory[oldCat].usd || 0) - moveUsd);
-                    day.byCategory[oldCat].krw = Math.max(0, (day.byCategory[oldCat].krw || 0) - moveKrw);
-                    day.byCategory[oldCat].calls = Math.max(0, (day.byCategory[oldCat].calls || 0) - moveCalls);
-                    if (day.byCategory[oldCat].calls <= 0 && day.byCategory[oldCat].usd <= 1e-9) {
-                        delete day.byCategory[oldCat];
-                    }
-                }
-                if (!day.byCategory.ext) day.byCategory.ext = { usd: 0, krw: 0, calls: 0 };
-                day.byCategory.ext.usd += moveUsd;
-                day.byCategory.ext.krw += moveKrw;
-                day.byCategory.ext.calls += moveCalls;
-                statsChanged = true;
-            }
-        }
-        if (statsChanged) saveDailyStats(stats);
-
-        const logs = loadRecentLogs();
-        let logsChanged = false;
-        for (const log of logs) {
-            if (!log) continue;
-            const cname = log.caller || log.callerLabel || "";
-            if (shouldMoveToExt(log.category, cname)) {
-                log.category = "ext";
-                logsChanged = true;
-            }
-        }
-        if (logsChanged) saveRecentLogs(logs);
-
-        localStorage.setItem(MIGRATION_KEY, "1");
-    } catch { /* ignore migration error */ }
 }
 
 function loadSysPromptSnapshot() {
@@ -1256,7 +1187,7 @@ function deductFromWallet(costUsd, costKrw, preferredSource = "", providerLabel 
     const deduct = target.currency === "KRW"
         ? (Number(costKrw) || 0)
         : (target.currency === "JPY" ? krwToJpy(costKrw, getJpyRate100()) : (Number(costUsd) || 0));
-    target.balance = (Number(target.balance) || 0) - deduct;
+    target.balance = Math.round(((Number(target.balance) || 0) - deduct) * 1e6) / 1e6;
     if (providerLabel && providerLabel !== "기본 연결") {
         target.lastProvider = providerLabel;
     }
@@ -1271,7 +1202,7 @@ function refundToWallet(walletId, amount) {
     const wallets = loadWallets();
     const target = wallets.items.find(w => w.id === walletId);
     if (!target) return;
-    target.balance = (Number(target.balance) || 0) + (Number(amount) || 0);
+    target.balance = Math.round(((Number(target.balance) || 0) + (Number(amount) || 0)) * 1e6) / 1e6;
     target.updatedAt = Date.now();
     saveWallets(wallets);
     rearmWalletAlert(target);
@@ -3541,12 +3472,13 @@ function installFetchInterceptor() {
                 let responseTier = (respTierHeader === "flex" || respTierHeader === "standard" || respTierHeader === "priority") ? respTierHeader : "";
                 let hasTrafficType = false;
 
-                // 바이너리(오디오/이미지) 응답은 본문 파싱 생략하고 요청 텍스트 기반으로만 추정
+                // 바이너리(오디오/이미지) 응답은 LLM 텍스트 단가와 다르므로 본문 파싱·집계 생략
                 const isBinaryResp = contentType.startsWith("audio/") || contentType.startsWith("image/") || contentType.includes("octet-stream");
 
                 let usage = null;
                 let sseTail = "";
                 let hasStreamError = false;
+                let wasStreamAborted = false;
                 let respModel = reqModel;
                 let hasModelVersion = false;
                 const applyModelFromPayload = (obj) => {
@@ -3624,14 +3556,13 @@ function installFetchInterceptor() {
                     if (reader) {
                         const decoder = new TextDecoder("utf-8");
                         let buffer = "";
-                        let wasAborted = false;
                         while (true) {
                             let step;
                             try {
                                 step = await reader.read();
                             } catch (readErr) {
                                 if (readErr?.name === "AbortError" || /abort/i.test(String(readErr?.message || ""))) {
-                                    wasAborted = true;
+                                    wasStreamAborted = true;
                                     break;
                                 }
                                 throw readErr;
@@ -3653,7 +3584,7 @@ function installFetchInterceptor() {
                             for (const line of lines) processSseLine(line);
                         }
                         if (buffer.trim()) processSseLine(buffer);
-                        if (wasAborted) {
+                        if (wasStreamAborted) {
                             // 생성 중지(Stop) 시에도 이미 전송된 입력·일부 출력 비용을 보수적으로 보존
                             cloned.body?.cancel().catch(() => {});
                         }
@@ -3680,6 +3611,8 @@ function installFetchInterceptor() {
                                 usage.cacheReported = true;
                             }
                         }
+                    } else if (trimmedRaw.startsWith("<")) {
+                        // 프록시(Cloudflare 등)가 HTTP 200으로 HTML 오류 페이지를 반환한 경우 JSON 파싱 오류 없이 무시
                     } else {
                         const data = JSON.parse(trimmedRaw);
                         if (Array.isArray(data)) {
@@ -3693,7 +3626,7 @@ function installFetchInterceptor() {
                         if (tInfo.hasTrafficType) hasTrafficType = true;
                         if (tInfo.tier) responseTier = tInfo.tier;
                         usage = extractUsageFromPayload(data);
-                        if (!usage || !getSettings().autoCache) {
+                        if (!usage || !settings.autoCache) {
                             const extracted = extractOutputFromResponseData(data);
                             if (extracted.outText) outChunks.push(extracted.outText);
                             if (extracted.thinkText) thinkChunks.push(extracted.thinkText);
@@ -3740,7 +3673,8 @@ function installFetchInterceptor() {
                     // (단, 검열 차단이라도 서버가 usage를 내려준 경우는 위 분기에서 입력 토큰만 정상 과금됨)
                     const accumulatedOutText = outChunks.join("");
                     const accumulatedThinkText = thinkChunks.join("");
-                    if (!accumulatedOutText.trim() && !accumulatedThinkText.trim()) {
+                    // HTTP 200 스트림 수신 중 사용자 Stop(AbortError)은 첫 토큰 전이라도 전송된 입력 토큰을 보수적으로 추정 반영
+                    if (!wasStreamAborted && !accumulatedOutText.trim() && !accumulatedThinkText.trim()) {
                         if (category === "main" && reqMainSeq === mainFetchSeq) {
                             lastPromptTokens = 0;
                             lastPendingPromptMessages = null;
@@ -8019,8 +7953,10 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         const newPreset = modalHtml.find("#gcost_modal_preset").val();
         const newCache = parseInt(modalHtml.find("#gcost_modal_cache_rate").val(), 10);
         const newBasePrompt = parseInt(modalHtml.find("#gcost_modal_base_prompt").val(), 10);
-        const newDailyBudget = parseFloat(modalHtml.find("#gcost_modal_daily_budget").val());
-        const newMonthlyBudget = parseFloat(modalHtml.find("#gcost_modal_monthly_budget").val());
+        const rawDailyBudgetStr = String(modalHtml.find("#gcost_modal_daily_budget").val() ?? "").trim();
+        const rawMonthlyBudgetStr = String(modalHtml.find("#gcost_modal_monthly_budget").val() ?? "").trim();
+        const newDailyBudget = rawDailyBudgetStr === "" ? 0 : parseFloat(rawDailyBudgetStr);
+        const newMonthlyBudget = rawMonthlyBudgetStr === "" ? 0 : parseFloat(rawMonthlyBudgetStr);
         const newVertexRegional = modalHtml.find("#gcost_modal_vertex_regional").is(":checked");
         const newProxyMult = parseFloat(modalHtml.find("#gcost_modal_proxy_mult").val());
 
@@ -8184,6 +8120,22 @@ function ensureChatEventDelegation(chatEl) {
     });
 }
 
+let badgeRenderRafId = 0;
+function scheduleRenderAllBadges() {
+    if (badgeRenderRafId) return;
+    if (typeof requestAnimationFrame === "function") {
+        badgeRenderRafId = requestAnimationFrame(() => {
+            badgeRenderRafId = 0;
+            renderAllBadges();
+        });
+    } else {
+        badgeRenderRafId = setTimeout(() => {
+            badgeRenderRafId = 0;
+            renderAllBadges();
+        }, 16);
+    }
+}
+
 function renderAllBadges() {
     const settings = getSettings();
     const chatEl = document.getElementById("chat");
@@ -8196,7 +8148,13 @@ function renderAllBadges() {
         return;
     }
 
-    const wasNearBottom = (chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight) < 80;
+    // [최적화] 실제 DOM 변경 직전에만 scrollHeight를 1회 측정해 변경 없는 호출의 강제 리플로우 제거
+    let wasNearBottom = null;
+    const measureNearBottomOnce = () => {
+        if (wasNearBottom === null) {
+            wasNearBottom = (chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight) < 80;
+        }
+    };
 
     // [최적화] DOM을 1회만 순회하여 mesid → .mes_block 맵 구축 (기존 O(N²) 셀렉터 조회 제거)
     const blockByMesId = new Map();
@@ -8208,6 +8166,7 @@ function renderAllBadges() {
         if (block) blockByMesId.set(Number(idStr), block);
     }
 
+    const curJpy100 = getJpyRate100(settings);
     let cumulativeUsd = 0;
     let cumulativeKrw = 0;
     let domChanged = false;
@@ -8232,7 +8191,6 @@ function renderAllBadges() {
         if (!blockEl) return;
         validMesIds.add(index);
 
-        const curJpy100 = getJpyRate100(settings);
         const turnText = formatCost(baseUsd, baseKrw, settings.displayMode, curJpy100);
         const totalText = formatCost(cumulativeUsd, cumulativeKrw, settings.displayMode, curJpy100);
         const sig = `${settings.displayMode}|${curJpy100}|${info.modelLabel || ""}|${turnText}|${totalText}|${rerollCount}|${Math.round(turnTotalKrw)}|${info.isHighTier ? 1 : 0}|${info.isEstimated ? 1 : 0}|${info.isFlex ? 1 : 0}|${info.regionalMult || 1}|${info.proxyMult || 1}`;
@@ -8242,6 +8200,7 @@ function renderAllBadges() {
         if (existingBadge && existingBadge.dataset.sig === sig && existingBadge.dataset.mesid === String(index)) {
             return;
         }
+        measureNearBottomOnce();
         if (existingBadge) existingBadge.remove();
 
         const modelTag = info.modelLabel ? `<span class="gcost-model-pill">${escapeHtml(info.modelLabel)}</span>` : "";
@@ -8304,6 +8263,7 @@ function renderAllBadges() {
         if (!validMesIds.has(id)) {
             const stale = blockEl.querySelector(":scope > .gcost-badge");
             if (stale) {
+                measureNearBottomOnce();
                 stale.remove();
                 domChanged = true;
             }
@@ -8449,7 +8409,6 @@ function bindSettingsUI() {
 
 jQuery(async () => {
     try {
-        migrateMisclassifiedExtCategories();
         applyThemeClass(getSettings());
         installFetchInterceptor();
 
@@ -8595,11 +8554,12 @@ jQuery(async () => {
         }
         eventSource.on(event_types.MESSAGE_RECEIVED, onMessageReceived);
         if (event_types.CHARACTER_MESSAGE_RENDERED) {
-            eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, () => renderAllBadges());
+            eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, () => scheduleRenderAllBadges());
         }
         if (event_types.MORE_MESSAGES_LOADED) {
-            eventSource.on(event_types.MORE_MESSAGES_LOADED, () => renderAllBadges());
+            eventSource.on(event_types.MORE_MESSAGES_LOADED, () => scheduleRenderAllBadges());
         }
+        let chatChangedTimer = null;
         eventSource.on(event_types.CHAT_CHANGED, () => {
             // 이전 채팅방의 대형 프롬프트·미소비 레코드 참조 즉시 해제 (메모리 누수·잘못된 배지 부착 방지)
             chatGenerationSeq += 1;
@@ -8617,13 +8577,15 @@ jQuery(async () => {
             lastQuietGenStartedAt = 0;
             pendingRerollPrevCost = null;
             lastAttachedMainCost = null;
-            setTimeout(() => {
-                renderAllBadges();
+            if (chatChangedTimer) clearTimeout(chatChangedTimer);
+            chatChangedTimer = setTimeout(() => {
+                chatChangedTimer = null;
+                scheduleRenderAllBadges();
                 injectMessageMoreButtons();
                 injectChatMenuButtons();
             }, 300);
         });
-        eventSource.on(event_types.MESSAGE_SWIPED, () => setTimeout(renderAllBadges, 100));
+        eventSource.on(event_types.MESSAGE_SWIPED, () => setTimeout(scheduleRenderAllBadges, 100));
 
         // [v3.3.0 QA-09] 시스템 다크/라이트 전환 시 자동 테마 즉시 반영
         if (!window.__gcostThemeMediaBound && window.matchMedia) {
