@@ -4742,3 +4742,290 @@ body.gcost-theme-dark .gcost-wallet-alert.over {
     align-items: center;
     gap: 3px;
 }
+
+/* [v3.5.6] 업데이트 새 기능 1회 안내 팝업 (What's New · 윈도우 알림창 스타일) */
+.gcost-whatsnew-overlay {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 2147483646 !important;
+    background: rgba(15, 23, 42, 0.48) !important;
+    backdrop-filter: blur(3px) !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 16px !important;
+    box-sizing: border-box !important;
+}
+
+.gcost-whatsnew-modal {
+    width: 100% !important;
+    max-width: 460px !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 14px !important;
+    box-shadow: 0 20px 46px rgba(15, 23, 42, 0.24) !important;
+    overflow: hidden !important;
+    font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif !important;
+    word-break: keep-all !important;
+    overflow-wrap: anywhere !important;
+}
+
+.gcost-whatsnew-titlebar {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 10px !important;
+    padding: 10px 14px !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+    background: #f1f5f9 !important;
+}
+
+.gcost-whatsnew-titlebar-left {
+    display: flex !important;
+    align-items: center !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    min-width: 0 !important;
+    flex: 1 !important;
+}
+
+.gcost-whatsnew-dots {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 5px !important;
+    flex-shrink: 0 !important;
+}
+
+.gcost-whatsnew-dots i {
+    display: inline-block !important;
+    width: 9px !important;
+    height: 9px !important;
+    border-radius: 999px !important;
+    background: #cbd5e1 !important;
+}
+
+.gcost-whatsnew-dots i:nth-child(1) { background: #f87171 !important; }
+.gcost-whatsnew-dots i:nth-child(2) { background: #fbbf24 !important; }
+.gcost-whatsnew-dots i:nth-child(3) { background: #34d399 !important; }
+
+.gcost-whatsnew-ver-text {
+    font-size: 13px !important;
+    font-weight: 800 !important;
+    color: #0f172a !important;
+    letter-spacing: -0.01em !important;
+    font-variant-numeric: tabular-nums !important;
+}
+
+.gcost-whatsnew-type-badge {
+    display: inline-block !important;
+    font-size: 10.5px !important;
+    font-weight: 800 !important;
+    padding: 2px 8px !important;
+    border-radius: 999px !important;
+    line-height: 1.4 !important;
+    white-space: nowrap !important;
+}
+
+.gcost-whatsnew-type-badge.is-minor {
+    background: #dcfce7 !important;
+    color: #15803d !important;
+    border: 1px solid #86efac !important;
+}
+
+.gcost-whatsnew-type-badge.is-major {
+    background: #ffedd5 !important;
+    color: #c2410c !important;
+    border: 1px solid #fdba74 !important;
+}
+
+.gcost-whatsnew-type-badge.is-hotfix {
+    background: #fee2e2 !important;
+    color: #b91c1c !important;
+    border: 1px solid #fecaca !important;
+}
+
+.gcost-whatsnew-x {
+    flex-shrink: 0 !important;
+    width: 26px !important;
+    height: 26px !important;
+    border-radius: 7px !important;
+    border: 1px solid #cbd5e1 !important;
+    background: #ffffff !important;
+    color: #475569 !important;
+    font-size: 17px !important;
+    line-height: 1 !important;
+    cursor: pointer !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 0 !important;
+}
+
+.gcost-whatsnew-x:hover {
+    background: #e2e8f0 !important;
+    color: #0f172a !important;
+}
+
+.gcost-whatsnew-body {
+    padding: 16px 18px 14px !important;
+    max-height: 58vh !important;
+    overflow-y: auto !important;
+}
+
+.gcost-whatsnew-headline {
+    font-size: 14.5px !important;
+    font-weight: 800 !important;
+    color: #0f172a !important;
+    margin-bottom: 12px !important;
+    line-height: 1.4 !important;
+}
+
+.gcost-whatsnew-list {
+    list-style: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+}
+
+.gcost-whatsnew-item {
+    padding: 11px 13px !important;
+    border-radius: 10px !important;
+    background: #f8fafc !important;
+    border: 1px solid #e2e8f0 !important;
+}
+
+.gcost-whatsnew-item-title {
+    display: flex !important;
+    align-items: center !important;
+    gap: 7px !important;
+    font-size: 13px !important;
+    font-weight: 800 !important;
+    color: #0f172a !important;
+    margin-bottom: 4px !important;
+}
+
+.gcost-whatsnew-num {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 18px !important;
+    height: 18px !important;
+    border-radius: 999px !important;
+    background: #0f172a !important;
+    color: #ffffff !important;
+    font-size: 10.5px !important;
+    font-weight: 800 !important;
+    flex-shrink: 0 !important;
+}
+
+.gcost-whatsnew-item-desc {
+    font-size: 12.4px !important;
+    line-height: 1.6 !important;
+    color: #334155 !important;
+}
+
+.gcost-whatsnew-cta-note {
+    margin-top: 12px !important;
+    padding: 10px 12px !important;
+    border-radius: 9px !important;
+    background: #f1f5f9 !important;
+    border: 1px solid #cbd5e1 !important;
+    font-size: 12.5px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    text-align: center !important;
+    line-height: 1.45 !important;
+}
+
+.gcost-whatsnew-foot {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    gap: 8px !important;
+    padding: 12px 18px 14px !important;
+    border-top: 1px solid #e2e8f0 !important;
+    background: #ffffff !important;
+}
+
+body.gcost-theme-dark .gcost-whatsnew-modal {
+    background: var(--gcost-d-surface) !important;
+    color: var(--gcost-d-text) !important;
+    border-color: var(--gcost-d-border) !important;
+}
+
+body.gcost-theme-dark .gcost-whatsnew-titlebar {
+    background: var(--gcost-d-elev2) !important;
+    border-bottom-color: var(--gcost-d-border) !important;
+}
+
+body.gcost-theme-dark .gcost-whatsnew-ver-text,
+body.gcost-theme-dark .gcost-whatsnew-headline,
+body.gcost-theme-dark .gcost-whatsnew-item-title {
+    color: var(--gcost-d-text) !important;
+}
+
+body.gcost-theme-dark .gcost-whatsnew-type-badge.is-minor {
+    background: rgba(34, 197, 94, 0.16) !important;
+    color: #86efac !important;
+    border-color: rgba(34, 197, 94, 0.36) !important;
+}
+
+body.gcost-theme-dark .gcost-whatsnew-type-badge.is-major {
+    background: rgba(249, 115, 22, 0.18) !important;
+    color: #fdba74 !important;
+    border-color: rgba(249, 115, 22, 0.38) !important;
+}
+
+body.gcost-theme-dark .gcost-whatsnew-type-badge.is-hotfix {
+    background: rgba(239, 68, 68, 0.18) !important;
+    color: #fca5a5 !important;
+    border-color: rgba(239, 68, 68, 0.38) !important;
+}
+
+body.gcost-theme-dark .gcost-whatsnew-num {
+    background: var(--gcost-d-accent) !important;
+    color: #ffffff !important;
+}
+
+body.gcost-theme-dark .gcost-whatsnew-x {
+    background: var(--gcost-d-elev) !important;
+    border-color: var(--gcost-d-border) !important;
+    color: var(--gcost-d-text-2) !important;
+}
+
+body.gcost-theme-dark .gcost-whatsnew-item {
+    background: var(--gcost-d-elev) !important;
+    border-color: var(--gcost-d-border) !important;
+}
+
+body.gcost-theme-dark .gcost-whatsnew-item-desc {
+    color: var(--gcost-d-text-2) !important;
+}
+
+body.gcost-theme-dark .gcost-whatsnew-cta-note {
+    background: var(--gcost-d-elev2) !important;
+    border-color: var(--gcost-d-border) !important;
+    color: var(--gcost-d-text) !important;
+}
+
+body.gcost-theme-dark .gcost-whatsnew-foot {
+    background: var(--gcost-d-surface) !important;
+    border-top-color: var(--gcost-d-border) !important;
+}
+
+@media (max-width: 520px) {
+    .gcost-whatsnew-overlay {
+        padding: 12px !important;
+    }
+    .gcost-whatsnew-titlebar {
+        padding: 10px 12px !important;
+    }
+    .gcost-whatsnew-body,
+    .gcost-whatsnew-foot {
+        padding-left: 14px !important;
+        padding-right: 14px !important;
+    }
+}

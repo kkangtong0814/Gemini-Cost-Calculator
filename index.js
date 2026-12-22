@@ -3,7 +3,25 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.5.5";
+const EXT_VERSION = "3.5.6";
+// 버전 업데이트 시 기존 사용자에게 1회 표시할 새 기능 안내 설정
+// type: "minor" (마이너 업데이트) | "hotfix" (긴급 업데이트) | "major" (메이저 업데이트)
+const WHATS_NEW_RELEASE = {
+    type: "minor",
+    typeLabel: "마이너 업데이트",
+    headline: "새 모델 지원과 업데이트 안내 기능이 추가됐어요",
+    footerNote: `Gemini Cost Calculator v${EXT_VERSION}에서 확인해보세요!`,
+};
+const WHATS_NEW_ITEMS = [
+    {
+        title: "Claude Opus 5.6 · Sonnet 5.6 공식 지원",
+        desc: "새로 출시된 claude-opus-5-6과 claude-sonnet-5-6 모델을 자동으로 알아보고, 기존 5.5와 동일한 공식 동결 단가(Opus 입력 $4 · 캐시 $0.20 · 출력 $20 / Sonnet 입력 $2 · 캐시 $0.10 · 출력 $10, 캐시 쓰기 1.25×)로 바로 계산해 드려요. 기존 5.5 모델도 그대로 구분 표시됩니다.",
+    },
+    {
+        title: "업데이트 새 기능 1회 안내 팝업 추가",
+        desc: "앞으로 GCC를 새 버전으로 업데이트하면 마이너 업데이트는 GCC 창을 열 때, 메이저·긴급 업데이트는 새로고침 직후 버전당 딱 한 번만 핵심 변경점을 안내해 드려요.",
+    },
+];
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
 const STATS_STORAGE_KEY = "gemini_cost_daily_stats_v2";
 const RECENT_LOGS_KEY = "gemini_cost_recent_logs_v2";
@@ -109,8 +127,8 @@ const PRESETS = {
     },
     // 타사 최신 모델 12종 (기본 접힘 · 선택/감지 시 상단 자동 노출)
     "claude-opus-5.5": {
-        label: "Claude Opus 5.5",
-        shortLabel: "Opus 5.5",
+        label: "Claude Opus 5.6 / 5.5",
+        shortLabel: "Opus 5.6",
         group: "other",
         provider: "Claude",
         tierThreshold: 1000000,
@@ -118,8 +136,8 @@ const PRESETS = {
         inHigh: 4.00, cacheHigh: 0.20, outHigh: 20.00,
     },
     "claude-sonnet-5.5": {
-        label: "Claude Sonnet 5.5",
-        shortLabel: "Sonnet 5.5",
+        label: "Claude Sonnet 5.6 / 5.5",
+        shortLabel: "Sonnet 5.6",
         group: "other",
         provider: "Claude",
         tierThreshold: 1000000,
@@ -257,6 +275,7 @@ const DEFAULT_SETTINGS = {
     monthlyBudgetUsd: 0,
     dailyBudgetJpy: 0,
     monthlyBudgetJpy: 0,
+    seenVersion: "",
 };
 
 const CATEGORY_LABELS = {
@@ -1359,7 +1378,7 @@ function getDefaultPresetKey() {
 /**
  * 제공사·모델별 공식 프롬프트 캐싱 최소 토큰 임계값
  * - DeepSeek: 64t
- * - Claude 5.5 / Opus 5 / Fable·Mythos 5.x: 512t | Sonnet 5 / 4.x 기본: 1,024t | Opus 4.7: 2,048t | Haiku 4.5 / Opus 4.5·4.6: 4,096t
+ * - Claude 5.5·5.6 / Opus 5 / Fable·Mythos 5.x: 512t | Sonnet 5 / 4.x 기본: 1,024t | Opus 4.7: 2,048t | Haiku 4.5 / Opus 4.5·4.6: 4,096t
  * - OpenAI (GPT / o-시리즈): 1,024t
  * - Gemini 2.5 계열: 2,048t | Gemini 3.x / 4 계열: 4,096t
  */
@@ -1369,8 +1388,8 @@ function getMinCacheTokens(modelHint = "") {
     if (lower.includes("claude")) {
         if (/(haiku[-_\s]*4[.\-_]?5|opus[-_\s]*4[.\-_]?[56])/.test(lower)) return 4096;
         if (/(opus[-_\s]*4[.\-_]?7|mythos[-_\s]*preview)/.test(lower)) return 2048;
-        if (/(sonnet[-_\s]*5(?![.\-_]?5))/.test(lower)) return 1024;
-        if (/((^|[^0-9])5[.\-_]5([^0-9]|$)|opus[-_\s]*5(?![.\-_]?[0-4](?!\d))|fable[-_\s]*5|mythos[-_\s]*5)/.test(lower)) return 512;
+        if (/(sonnet[-_\s]*5(?![.\-_]?[56]))/.test(lower)) return 1024;
+        if (/((^|[^0-9])5[.\-_][56]([^0-9]|$)|opus[-_\s]*5(?![.\-_]?[0-4](?!\d))|fable[-_\s]*5|mythos[-_\s]*5)/.test(lower)) return 512;
         return 1024;
     }
     if (/\b(gpt|chatgpt|o[134])([-_\s.\d]|$)/.test(lower) || lower.includes("openai")) return 1024;
@@ -1888,13 +1907,15 @@ function resolveModelPricing(modelName, settings, connInfo = null) {
         }
 
         // 3순위: 내장 타사 최신 모델 12종 (Claude · GPT · DeepSeek · GLM · MiMo · Gemma)
-        if (lower.includes("opus") && (lower.includes("5.5") || lower.includes("5-5"))) {
+        if (lower.includes("opus") && (lower.includes("5.6") || lower.includes("5-6") || lower.includes("5.5") || lower.includes("5-5"))) {
             const p = PRESETS["claude-opus-5.5"];
-            return { key: "claude-opus-5.5", shortLabel: p.shortLabel, pricing: p, matched: true, isGemini: false };
+            const is56 = lower.includes("5.6") || lower.includes("5-6");
+            return { key: "claude-opus-5.5", shortLabel: is56 ? "Opus 5.6" : "Opus 5.5", pricing: p, matched: true, isGemini: false };
         }
-        if (lower.includes("sonnet") && (lower.includes("5.5") || lower.includes("5-5"))) {
+        if (lower.includes("sonnet") && (lower.includes("5.6") || lower.includes("5-6") || lower.includes("5.5") || lower.includes("5-5"))) {
             const p = PRESETS["claude-sonnet-5.5"];
-            return { key: "claude-sonnet-5.5", shortLabel: p.shortLabel, pricing: p, matched: true, isGemini: false };
+            const is56 = lower.includes("5.6") || lower.includes("5-6");
+            return { key: "claude-sonnet-5.5", shortLabel: is56 ? "Sonnet 5.6" : "Sonnet 5.5", pricing: p, matched: true, isGemini: false };
         }
         if (lower.includes("astra") && (lower.includes("gpt") || lower.includes("6.2") || lower.includes("6-2"))) {
             const p = PRESETS["gpt-6.2-astra"];
@@ -4667,6 +4688,7 @@ async function openCostModal(upToIndex = null, defaultTab = "chat", opts = {}) {
 
     if (reqSeq !== modalOpenSeq) return;
     renderCombinedModal(settings, chatResult, defaultTab, upToIndex, basePromptInfo, cacheRateInfo);
+    if (!silentToast) announceUpdateIfNeeded("modal");
 }
 
 function fmtK(num) {
@@ -7542,10 +7564,13 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         popEl.style.setProperty("max-height", `${Math.max(160, vh - Math.round(top) - 12)}px`, "important");
     };
 
+    // 타사 모델 단가 접기/펼치기 시 팝오버 상단(top)을 고정해 위아래로 튀는 현상 방지
     $pricePopover.find(".gcost-pt-other-details").on("toggle", () => {
-        if ($pricePopover.hasClass("is-visible")) {
-            positionPricePopover(lastPriceHelpBtn);
-        }
+        const popEl = $pricePopover[0];
+        if (!popEl || !$pricePopover.hasClass("is-visible")) return;
+        const vh = window.innerHeight || document.documentElement.clientHeight || 700;
+        const curTop = Math.max(12, Math.round(popEl.getBoundingClientRect().top));
+        popEl.style.setProperty("max-height", `${Math.max(160, vh - curTop - 12)}px`, "important");
     });
 
     modalHtml.on("mouseenter", ".gcost-price-help", function () {
@@ -8407,6 +8432,108 @@ function bindSettingsUI() {
     });
 }
 
+/**
+ * [v3.5.6] 버전 업데이트 후 기존 사용자에게 새 기능 안내 팝업을 1회 표시할지 판별
+ * - minor: GCC 창을 열 때("modal") 1회 표시
+ * - major / hotfix: 새로고침 직후("boot") 1회 표시
+ */
+function shouldShowUpdateNotice(prevSeenVersion, currentVersion, hasExistingUsageData, releaseType = "minor", trigger = "boot") {
+    const prev = String(prevSeenVersion || "").trim();
+    const cur = String(currentVersion || "").trim();
+    if (!cur || prev === cur) return false;
+    // 완전 신규 설치 사용자(이전 버전 기록도 없고 기존 사용 데이터도 없음)에게는 표시하지 않음
+    if (!prev && !hasExistingUsageData) return false;
+    const isMinor = releaseType === "minor";
+    if (isMinor && trigger !== "modal") return false;
+    if (!isMinor && trigger !== "boot") return false;
+    return true;
+}
+
+function hasExistingGccUsageData() {
+    try {
+        const stats = loadDailyStats();
+        if (stats && Object.keys(stats).length > 0) return true;
+        const logs = loadRecentLogs();
+        if (Array.isArray(logs) && logs.length > 0) return true;
+        const wallets = loadWallets();
+        if (wallets?.items && wallets.items.length > 0) return true;
+    } catch { /* ignore */ }
+    return false;
+}
+
+function openUpdateNoticeModal(version = EXT_VERSION, items = WHATS_NEW_ITEMS, release = WHATS_NEW_RELEASE, trigger = "boot") {
+    if (!Array.isArray(items) || items.length === 0) return;
+    $(".gcost-whatsnew-overlay").remove();
+
+    const relType = ["major", "minor", "hotfix"].includes(release?.type) ? release.type : "minor";
+    const defaultTypeLabels = { major: "메이저 업데이트", minor: "마이너 업데이트", hotfix: "긴급 업데이트" };
+    const typeLabel = release?.typeLabel || defaultTypeLabels[relType];
+    const headline = release?.headline || `v${version} 업데이트 안내`;
+    const footerNote = release?.footerNote || `Gemini Cost Calculator v${version}에서 확인해보세요!`;
+    const isInModal = trigger === "modal" || relType === "minor";
+
+    const listHtml = items.map((it, idx) => `
+        <li class="gcost-whatsnew-item">
+            <div class="gcost-whatsnew-item-title"><span class="gcost-whatsnew-num">${idx + 1}</span><span>${escapeHtml(it.title || "")}</span></div>
+            <div class="gcost-whatsnew-item-desc">${escapeHtml(it.desc || "")}</div>
+        </li>
+    `).join("");
+
+    const footerButtonsHtml = isInModal
+        ? `<button type="button" class="gcost-btn gcost-btn-primary gcost-whatsnew-ok-btn">닫기</button>`
+        : `<button type="button" class="gcost-btn gcost-whatsnew-open-btn">GCC 열기</button><button type="button" class="gcost-btn gcost-btn-primary gcost-whatsnew-ok-btn">확인</button>`;
+
+    const overlay = $(`
+        <div class="gcost-whatsnew-overlay" role="dialog" aria-modal="true" aria-label="GCC 업데이트 안내">
+            <div class="gcost-whatsnew-modal">
+                <div class="gcost-whatsnew-titlebar">
+                    <div class="gcost-whatsnew-titlebar-left">
+                        <span class="gcost-whatsnew-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                        <span class="gcost-whatsnew-ver-text">GCC v${escapeHtml(version)}</span>
+                        <span class="gcost-whatsnew-type-badge is-${relType}">${escapeHtml(typeLabel)}</span>
+                    </div>
+                    <button type="button" class="gcost-whatsnew-x" aria-label="닫기" title="닫기">×</button>
+                </div>
+                <div class="gcost-whatsnew-body">
+                    <div class="gcost-whatsnew-headline">${escapeHtml(headline)}</div>
+                    <ul class="gcost-whatsnew-list">${listHtml}</ul>
+                    <div class="gcost-whatsnew-cta-note">${escapeHtml(footerNote)}</div>
+                </div>
+                <div class="gcost-whatsnew-foot">${footerButtonsHtml}</div>
+            </div>
+        </div>
+    `);
+
+    const close = () => overlay.remove();
+    overlay.on("click", (e) => { if (e.target === overlay[0]) close(); });
+    overlay.find(".gcost-whatsnew-x, .gcost-whatsnew-ok-btn").on("click", close);
+    overlay.find(".gcost-whatsnew-open-btn").on("click", () => {
+        close();
+        openCostModal(null, "chat");
+    });
+
+    $("body").append(overlay);
+}
+
+function announceUpdateIfNeeded(trigger = "boot") {
+    try {
+        const s = getSettings();
+        if (!s.enabled) return;
+        const prev = String(extension_settings[MODULE_NAME]?.seenVersion || "").trim();
+        if (prev === EXT_VERSION) return;
+        const hasData = hasExistingGccUsageData();
+        // 완전 신규 설치 사용자는 부팅 시 seenVersion만 조용히 기록하고 팝업 생략
+        if (!prev && !hasData) {
+            updateSettings({ seenVersion: EXT_VERSION });
+            return;
+        }
+        const relType = WHATS_NEW_RELEASE?.type || "minor";
+        if (!shouldShowUpdateNotice(prev, EXT_VERSION, hasData, relType, trigger)) return;
+        updateSettings({ seenVersion: EXT_VERSION });
+        openUpdateNoticeModal(EXT_VERSION, WHATS_NEW_ITEMS, WHATS_NEW_RELEASE, trigger);
+    } catch { /* ignore */ }
+}
+
 jQuery(async () => {
     try {
         applyThemeClass(getSettings());
@@ -8467,6 +8594,11 @@ jQuery(async () => {
             window.__gcostEscBound = true;
             document.addEventListener("keydown", (e) => {
                 if (e.key !== "Escape") return;
+                const $whatsnew = $(".gcost-whatsnew-overlay");
+                if ($whatsnew.length) {
+                    $whatsnew.remove();
+                    return;
+                }
                 const $cguide = $(".gcost-cguide-overlay");
                 if ($cguide.length) {
                     $cguide.remove();
@@ -8620,6 +8752,7 @@ jQuery(async () => {
 
         renderAllBadges();
         resolveErrorCode("GCOST-INIT");
+        setTimeout(() => announceUpdateIfNeeded("boot"), 1500);
         console.log(`[Gemini Cost Calculator v${EXT_VERSION}] 로드 완료`);
     } catch (err) {
         recordErrorLog("GCOST-INIT", "확장 초기화", err);
