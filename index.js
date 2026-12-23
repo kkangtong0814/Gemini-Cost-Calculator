@@ -3,23 +3,27 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.5.6";
+const EXT_VERSION = "3.5.7";
 // 버전 업데이트 시 기존 사용자에게 1회 표시할 새 기능 안내 설정
 // type: "minor" (마이너 업데이트) | "hotfix" (긴급 업데이트) | "major" (메이저 업데이트)
 const WHATS_NEW_RELEASE = {
     type: "minor",
     typeLabel: "마이너 업데이트",
-    headline: "새 모델 지원과 업데이트 안내 기능이 추가됐어요",
+    headline: "스트림 끊김 비용 보존과 타사·보조 모델 단가가 더 정밀해졌어요",
     footerNote: `Gemini Cost Calculator v${EXT_VERSION}에서 확인해보세요!`,
 };
 const WHATS_NEW_ITEMS = [
     {
-        title: "Claude Opus 5.6 · Sonnet 5.6 공식 지원",
-        desc: "새로 출시된 claude-opus-5-6과 claude-sonnet-5-6 모델을 자동으로 알아보고, 기존 5.5와 동일한 공식 동결 단가(Opus 입력 $4 · 캐시 $0.20 · 출력 $20 / Sonnet 입력 $2 · 캐시 $0.10 · 출력 $10, 캐시 쓰기 1.25×)로 바로 계산해 드려요. 기존 5.5 모델도 그대로 구분 표시됩니다.",
+        title: "HTTP 200 스트림 중 끊김 입력·부분 출력 비용 보존",
+        desc: "서버가 이미 응답을 처리하던 도중 프록시 타임아웃·네트워크 오류로 스트림이 끊겨도 전송된 입력 토큰과 확보된 부분 출력을 보수적으로 기록해 실제 크레딧보다 느리게 차감되는 현상을 줄였어요. (429 등 요청 거절 오류는 기존처럼 0원 제외)",
     },
     {
-        title: "업데이트 새 기능 1회 안내 팝업 추가",
-        desc: "앞으로 GCC를 새 버전으로 업데이트하면 마이너 업데이트는 GCC 창을 열 때, 메이저·긴급 업데이트는 새로고침 직후 버전당 딱 한 번만 핵심 변경점을 안내해 드려요.",
+        title: "GPT-6.3 Astra · 장문 구간 단가 및 보조·특수 모델 7종 자동 인식",
+        desc: "GPT-6.3 Astra와 Astra·Sol 272k 초과 장문 단가를 공식 가격표 기준으로 반영했어요. 번역·요약 등 보조 확장에서 쓰이는 모델 7종(Haiku 5.5·Fable 5.2·GPT-6 Luna/Terra·GLM FlashX·MiMo UltraSpeed·Gemini 2.5 Flash)도 단가표를 복잡하게 늘리지 않고 자동으로 인식해 계산해 드려요.",
+    },
+    {
+        title: "업데이트 안내 팝업 저장 안정성 및 접근성 보강",
+        desc: "팝업 확인 직후 바로 새로고침해도 다시 뜨지 않도록 즉시 동기 저장을 추가하고, 키보드 포커스·Tab 이동·부드러운 등장 모션을 다듬었어요.",
     },
 ];
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
@@ -29,6 +33,7 @@ const ERROR_LOGS_KEY = "gemini_cost_error_logs_v1";
 const WALLETS_STORAGE_KEY = "gemini_cost_wallets_v1";
 const SYS_SNAP_STORAGE_KEY = "gemini_cost_sys_snap_v3";
 const LAST_CONN_STORAGE_KEY = "gemini_cost_last_conn_v1";
+const SEEN_VER_STORAGE_KEY = "gemini_cost_seen_ver_v1";
 
 // 2026 최신 Gemini 및 타사 주요 모델별 단가 프리셋 (1M 토큰당 USD)
 const PRESETS = {
@@ -145,22 +150,22 @@ const PRESETS = {
         inHigh: 2.00, cacheHigh: 0.10, outHigh: 10.00,
     },
     "gpt-6.2-astra": {
-        label: "GPT-6.2 Astra",
-        shortLabel: "GPT-6.2 Astra",
+        label: "GPT-6.3 / 6.2 Astra",
+        shortLabel: "GPT-6.3 Astra",
         group: "other",
         provider: "GPT",
-        tierThreshold: 1050000,
+        tierThreshold: 272000,
         inBase: 8.00, cacheBase: 0.40, outBase: 40.00,
-        inHigh: 8.00, cacheHigh: 0.40, outHigh: 40.00,
+        inHigh: 16.00, cacheHigh: 0.80, outHigh: 60.00,
     },
     "gpt-6.2-sol": {
         label: "GPT-6.2 / 6.1 Sol",
         shortLabel: "GPT-6.2 Sol",
         group: "other",
         provider: "GPT",
-        tierThreshold: 1050000,
+        tierThreshold: 272000,
         inBase: 2.00, cacheBase: 0.10, outBase: 10.00,
-        inHigh: 2.00, cacheHigh: 0.10, outHigh: 10.00,
+        inHigh: 4.00, cacheHigh: 0.20, outHigh: 15.00,
     },
     "deepseek-v4-pro": {
         label: "DeepSeek-V4-Pro (피크)",
@@ -233,6 +238,66 @@ const PRESETS = {
         tierThreshold: 200000,
         inBase: 0.20, cacheBase: 0.05, outBase: 0.40,
         inHigh: 0.20, cacheHigh: 0.05, outHigh: 0.40,
+    },
+};
+
+// [v3.5.7] UI 드롭다운·단가표(21종)에는 노출하지 않지만 보조 확장·특수 티어 호출 시 오집계를 막는 숨김 자동 매칭 단가
+const HIDDEN_PRESETS = {
+    "claude-haiku-5-5": {
+        shortLabel: "Haiku 5.5",
+        group: "other",
+        provider: "Claude",
+        tierThreshold: 100000,
+        inBase: 0.10, cacheBase: 0.01, outBase: 0.50,
+        inHigh: 0.50, cacheHigh: 0.05, outHigh: 2.50,
+    },
+    "claude-fable-5-2": {
+        shortLabel: "Fable 5.2",
+        group: "other",
+        provider: "Claude",
+        tierThreshold: 1000000,
+        inBase: 8.00, cacheBase: 0.20, outBase: 40.00,
+        inHigh: 8.00, cacheHigh: 0.20, outHigh: 40.00,
+    },
+    "gpt-6-luna": {
+        shortLabel: "GPT-6 Luna",
+        group: "other",
+        provider: "GPT",
+        tierThreshold: 272000,
+        inBase: 0.10, cacheBase: 0.01, outBase: 0.50,
+        inHigh: 0.20, cacheHigh: 0.02, outHigh: 0.75,
+    },
+    "gpt-6.1-terra": {
+        shortLabel: "GPT-6.1 Terra",
+        group: "other",
+        provider: "GPT",
+        tierThreshold: 272000,
+        inBase: 1.00, cacheBase: 0.05, outBase: 5.00,
+        inHigh: 2.00, cacheHigh: 0.10, outHigh: 7.50,
+    },
+    "glm-5.3-flashx": {
+        shortLabel: "GLM-5.3-FlashX",
+        group: "other",
+        provider: "GLM",
+        tierThreshold: 200000,
+        inBase: 0.37, cacheBase: 0.075, outBase: 1.25,
+        inHigh: 0.37, cacheHigh: 0.075, outHigh: 1.25,
+    },
+    "mimo-v2.6-pro-ultraspeed": {
+        shortLabel: "MiMo-V2.6 Ultra",
+        group: "other",
+        provider: "MiMo",
+        tierThreshold: 1000000,
+        inBase: 4.35, cacheBase: 0.036, outBase: 8.70,
+        inHigh: 4.35, cacheHigh: 0.036, outHigh: 8.70,
+    },
+    "gemini-2.5-flash": {
+        shortLabel: "2.5 Flash",
+        group: "gemini",
+        provider: "Gemini",
+        tierThreshold: 200000,
+        inBase: 0.30, cacheBase: 0.03, outBase: 2.50,
+        inHigh: 0.30, cacheHigh: 0.03, outHigh: 2.50,
     },
 };
 
@@ -1352,6 +1417,7 @@ function getEffectivePresetPricing(key, basePricing) {
 function findPresetByKey(key, settings) {
     if (!key) return null;
     if (PRESETS[key]) return getEffectivePresetPricing(key, PRESETS[key]);
+    if (HIDDEN_PRESETS[key]) return HIDDEN_PRESETS[key];
     const customs = Array.isArray(settings?.customPresets) ? settings.customPresets : [];
     const found = customs.find(c => c.id === key);
     if (found) {
@@ -1402,7 +1468,8 @@ function minCacheTokensOf(o) {
 }
 
 function isGeminiPresetKey(key) {
-    return Boolean(key && PRESETS[key] && PRESETS[key].group === "gemini");
+    const p = key ? (PRESETS[key] || HIDDEN_PRESETS[key]) : null;
+    return Boolean(p && p.group === "gemini");
 }
 
 function normalizeProxyMultiplier(raw) {
@@ -1905,8 +1972,12 @@ function resolveModelPricing(modelName, settings, connInfo = null) {
         if (!isOtherVendorBrand && (lower.includes("3.1-pro") || lower.includes("3.1_pro"))) {
             return { key: "gemini-3.1-pro", shortLabel: PRESETS["gemini-3.1-pro"].shortLabel, pricing: PRESETS["gemini-3.1-pro"], matched: true, isGemini: true };
         }
+        if (!isOtherVendorBrand && !lower.includes("lite") && !lower.includes("image") && !lower.includes("tts") && (lower.includes("2.5-flash") || lower.includes("2.5_flash") || lower.includes("2-5-flash"))) {
+            const p = HIDDEN_PRESETS["gemini-2.5-flash"];
+            return { key: "gemini-2.5-flash", shortLabel: p.shortLabel, pricing: p, matched: true, isGemini: true };
+        }
 
-        // 3순위: 내장 타사 최신 모델 12종 (Claude · GPT · DeepSeek · GLM · MiMo · Gemma)
+        // 3순위: 내장 타사 최신 모델 12종 + 숨김 경량/특수 모델 (Claude · GPT · DeepSeek · GLM · MiMo · Gemma)
         if (lower.includes("opus") && (lower.includes("5.6") || lower.includes("5-6") || lower.includes("5.5") || lower.includes("5-5"))) {
             const p = PRESETS["claude-opus-5.5"];
             const is56 = lower.includes("5.6") || lower.includes("5-6");
@@ -1917,13 +1988,30 @@ function resolveModelPricing(modelName, settings, connInfo = null) {
             const is56 = lower.includes("5.6") || lower.includes("5-6");
             return { key: "claude-sonnet-5.5", shortLabel: is56 ? "Sonnet 5.6" : "Sonnet 5.5", pricing: p, matched: true, isGemini: false };
         }
-        if (lower.includes("astra") && (lower.includes("gpt") || lower.includes("6.2") || lower.includes("6-2"))) {
+        if (lower.includes("haiku") && (lower.includes("5.5") || lower.includes("5-5"))) {
+            const p = HIDDEN_PRESETS["claude-haiku-5-5"];
+            return { key: "claude-haiku-5-5", shortLabel: p.shortLabel, pricing: p, matched: true, isGemini: false };
+        }
+        if (lower.includes("fable") && (lower.includes("5.2") || lower.includes("5-2"))) {
+            const p = HIDDEN_PRESETS["claude-fable-5-2"];
+            return { key: "claude-fable-5-2", shortLabel: p.shortLabel, pricing: p, matched: true, isGemini: false };
+        }
+        if (lower.includes("astra") && (lower.includes("gpt") || lower.includes("6.3") || lower.includes("6-3") || lower.includes("6.2") || lower.includes("6-2"))) {
             const p = PRESETS["gpt-6.2-astra"];
-            return { key: "gpt-6.2-astra", shortLabel: p.shortLabel, pricing: p, matched: true, isGemini: false };
+            const is63 = lower.includes("6.3") || lower.includes("6-3");
+            return { key: "gpt-6.2-astra", shortLabel: is63 ? "GPT-6.3 Astra" : "GPT-6.2 Astra", pricing: p, matched: true, isGemini: false };
         }
         if (/\bsol\b|[-_.]sol\b|6[.-][12][-_.]?sol/.test(lower) && (lower.includes("gpt") || lower.includes("6.2") || lower.includes("6.1") || lower.includes("6-2") || lower.includes("6-1"))) {
             const p = PRESETS["gpt-6.2-sol"];
             return { key: "gpt-6.2-sol", shortLabel: p.shortLabel, pricing: p, matched: true, isGemini: false };
+        }
+        if (/\bterra\b|[-_.]terra\b/.test(lower) && (lower.includes("gpt") || lower.includes("6.1") || lower.includes("6-1"))) {
+            const p = HIDDEN_PRESETS["gpt-6.1-terra"];
+            return { key: "gpt-6.1-terra", shortLabel: p.shortLabel, pricing: p, matched: true, isGemini: false };
+        }
+        if (/\bluna\b|[-_.]luna\b/.test(lower) && (lower.includes("gpt-6") || lower.includes("gpt_6") || /(^|[^0-9.])6([.-]0)?[-_.]?luna/.test(lower))) {
+            const p = HIDDEN_PRESETS["gpt-6-luna"];
+            return { key: "gpt-6-luna", shortLabel: p.shortLabel, pricing: p, matched: true, isGemini: false };
         }
         if (lower.includes("deepseek")) {
             if (lower.includes("flash") || lower.includes("v4-f") || lower.includes("v4.1") || lower.includes("v4-1")) {
@@ -1936,6 +2024,10 @@ function resolveModelPricing(modelName, settings, connInfo = null) {
             }
         }
         if (lower.includes("glm")) {
+            if (lower.includes("flashx")) {
+                const p = HIDDEN_PRESETS["glm-5.3-flashx"];
+                return { key: "glm-5.3-flashx", shortLabel: p.shortLabel, pricing: p, matched: true, isGemini: false };
+            }
             if (lower.includes("flash")) {
                 const p = PRESETS["glm-5.3-flash"];
                 return { key: "glm-5.3-flash", shortLabel: p.shortLabel, pricing: p, matched: true, isGemini: false };
@@ -1946,6 +2038,10 @@ function resolveModelPricing(modelName, settings, connInfo = null) {
             }
         }
         if (lower.includes("mimo") && /(^|[^0-9])2[.-]6([^0-9]|$)/.test(lower)) {
+            if (lower.includes("ultraspeed")) {
+                const p = HIDDEN_PRESETS["mimo-v2.6-pro-ultraspeed"];
+                return { key: "mimo-v2.6-pro-ultraspeed", shortLabel: p.shortLabel, pricing: p, matched: true, isGemini: false };
+            }
             if (lower.includes("flash")) {
                 const p = PRESETS["mimo-v2.6-flash"];
                 return { key: "mimo-v2.6-flash", shortLabel: p.shortLabel, pricing: p, matched: true, isGemini: false };
@@ -3582,11 +3678,13 @@ function installFetchInterceptor() {
                             try {
                                 step = await reader.read();
                             } catch (readErr) {
-                                if (readErr?.name === "AbortError" || /abort/i.test(String(readErr?.message || ""))) {
-                                    wasStreamAborted = true;
-                                    break;
+                                // [v3.5.7] HTTP 200 스트림 수신 중 사용자 Stop(AbortError)뿐만 아니라 프록시 타임아웃·네트워크 끊김도
+                                // 서버가 이미 프롬프트를 처리한 상태이므로 전송된 입력·부분 출력 비용을 보수적으로 보존
+                                if (!(readErr?.name === "AbortError" || /abort/i.test(String(readErr?.message || "")))) {
+                                    recordErrorLog("GCOST-FETCH", "스트림 수신 중 연결 끊김", readErr);
                                 }
-                                throw readErr;
+                                wasStreamAborted = true;
+                                break;
                             }
                             const { done, value } = step;
                             if (done) {
@@ -3688,6 +3786,18 @@ function installFetchInterceptor() {
                     exactCostUsd = usage.exactCostUsd ?? null;
                     cacheReported = usage.cacheReported !== false;
                     isEstimated = false;
+                    // [v3.5.7 QA] 앞선 청크에 usage가 실린 뒤 스트림이 중도 끊긴 경우(Claude message_start·Gemini 앞청크 등)
+                    // 수집된 부분 출력·생각 텍스트 토큰을 보수적으로 보완해 출력 누락 방지
+                    if (wasStreamAborted && exactCostUsd === null) {
+                        const partialOutText = outChunks.join("");
+                        const partialThinkText = thinkChunks.join("");
+                        const partialOutTok = partialOutText ? await getTokenCountAsync(partialOutText) : 0;
+                        const partialThinkTok = partialThinkText ? await getTokenCountAsync(partialThinkText) : 0;
+                        const mergedTotal = Math.max(outTokens + thinkTokens, partialOutTok + partialThinkTok);
+                        if (mergedTotal > outTokens + thinkTokens) isEstimated = true;
+                        thinkTokens = Math.max(thinkTokens, partialThinkTok);
+                        outTokens = Math.max(0, mergedTotal - thinkTokens);
+                    }
                 } else {
                     // API가 usage 실측도 안 주고 실질적인 출력·생각 텍스트가 없거나(프록시 keep-alive 공백 포함),
                     // 스트림 내부 에러(429/5xx)만 내려온 경우 0원(무시) 처리
@@ -3839,7 +3949,7 @@ function installFetchInterceptor() {
                         lastStBackendRecord = record;
                     }
                 }
-                resolveErrorCode("GCOST-FETCH");
+                if (!wasStreamAborted) resolveErrorCode("GCOST-FETCH");
 
                 if (category === "main" && reqChatSeq === chatGenerationSeq && reqMainSeq === mainFetchSeq) {
                     lastCapturedMainRecord = record;
@@ -4470,9 +4580,9 @@ function estimateMeasuredCacheRate(fallbackRate = 0, preferredModelKey = "") {
         if (measured.length > 0) {
             const targetKey = String(preferredModelKey || "").trim();
             const sameModel = targetKey ? measured.filter(l => l.modelKey === targetKey) : [];
-            const targetProvider = targetKey ? (PRESETS[targetKey]?.provider || "") : "";
+            const targetProvider = targetKey ? ((PRESETS[targetKey] || HIDDEN_PRESETS[targetKey])?.provider || "") : "";
             const sameProvider = (!sameModel.length && targetProvider)
-                ? measured.filter(l => (PRESETS[l.modelKey]?.provider || "") === targetProvider)
+                ? measured.filter(l => ((PRESETS[l.modelKey] || HIDDEN_PRESETS[l.modelKey])?.provider || "") === targetProvider)
                 : [];
             const targetList = targetKey
                 ? (sameModel.length > 0 ? sameModel : sameProvider)
@@ -6878,9 +6988,9 @@ function getConnectionSummaryData(settings) {
         : "";
     const modelLabel = snap?.modelLabel
         || (settings.preset === "custom" ? (settings.customName?.trim() || "직접 입력") : (activePresetObj?.shortLabel || "기본"));
-    const pricingSrc = (snap?.modelKey && PRESETS[snap.modelKey])
-        ? getEffectivePresetPricing(snap.modelKey, PRESETS[snap.modelKey])
-        : (findPresetByKey(activeModelKey, settings) || settings);
+    const pricingSrc = findPresetByKey(snap?.modelKey, settings)
+        || findPresetByKey(activeModelKey, settings)
+        || settings;
     const mult = activeTierState.effectiveMult;
     const inRate = (pricingSrc.inBase ?? settings.inBase ?? 0) * mult;
     const cacheRate = (pricingSrc.cacheBase ?? settings.cacheBase ?? 0) * mult;
@@ -8461,9 +8571,27 @@ function hasExistingGccUsageData() {
     return false;
 }
 
+function readLocalSeenVersion() {
+    try {
+        return String(localStorage.getItem(SEEN_VER_STORAGE_KEY) || "").trim();
+    } catch {
+        return "";
+    }
+}
+
+function writeLocalSeenVersion(version) {
+    try {
+        localStorage.setItem(SEEN_VER_STORAGE_KEY, String(version || "").trim());
+    } catch { /* ignore */ }
+}
+
 function openUpdateNoticeModal(version = EXT_VERSION, items = WHATS_NEW_ITEMS, release = WHATS_NEW_RELEASE, trigger = "boot") {
     if (!Array.isArray(items) || items.length === 0) return;
     $(".gcost-whatsnew-overlay").remove();
+
+    const prevFocusEl = (document.activeElement && typeof document.activeElement.focus === "function")
+        ? document.activeElement
+        : null;
 
     const relType = ["major", "minor", "hotfix"].includes(release?.type) ? release.type : "minor";
     const defaultTypeLabels = { major: "메이저 업데이트", minor: "마이너 업데이트", hotfix: "긴급 업데이트" };
@@ -8504,31 +8632,63 @@ function openUpdateNoticeModal(version = EXT_VERSION, items = WHATS_NEW_ITEMS, r
         </div>
     `);
 
-    const close = () => overlay.remove();
+    const close = () => {
+        overlay.remove();
+        if (prevFocusEl && document.contains(prevFocusEl)) {
+            try { prevFocusEl.focus(); } catch { /* ignore */ }
+        }
+    };
     overlay.on("click", (e) => { if (e.target === overlay[0]) close(); });
     overlay.find(".gcost-whatsnew-x, .gcost-whatsnew-ok-btn").on("click", close);
     overlay.find(".gcost-whatsnew-open-btn").on("click", () => {
-        close();
+        overlay.remove();
         openCostModal(null, "chat");
+    });
+    // [v3.5.7] 팝업 내부 Tab 포커스 트랩
+    overlay.on("keydown", (e) => {
+        if (e.key !== "Tab") return;
+        const focusables = overlay.find("button:visible, [href], input:visible, [tabindex]:not([tabindex='-1'])").toArray();
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+        }
     });
 
     $("body").append(overlay);
+    setTimeout(() => {
+        const okBtn = overlay.find(".gcost-whatsnew-ok-btn")[0];
+        if (okBtn) okBtn.focus();
+    }, 0);
 }
 
 function announceUpdateIfNeeded(trigger = "boot") {
     try {
         const s = getSettings();
         if (!s.enabled) return;
-        const prev = String(extension_settings[MODULE_NAME]?.seenVersion || "").trim();
-        if (prev === EXT_VERSION) return;
+        const extSeen = String(extension_settings[MODULE_NAME]?.seenVersion || "").trim();
+        const localSeen = readLocalSeenVersion();
+        if (extSeen === EXT_VERSION || localSeen === EXT_VERSION) {
+            if (extSeen !== EXT_VERSION) updateSettings({ seenVersion: EXT_VERSION });
+            if (localSeen !== EXT_VERSION) writeLocalSeenVersion(EXT_VERSION);
+            return;
+        }
+        const prev = extSeen || localSeen;
         const hasData = hasExistingGccUsageData();
-        // 완전 신규 설치 사용자는 부팅 시 seenVersion만 조용히 기록하고 팝업 생략
+        // 완전 신규 설치 사용자는 부팅 시 seenVersion만 양쪽 저장소에 조용히 기록하고 팝업 생략
         if (!prev && !hasData) {
+            writeLocalSeenVersion(EXT_VERSION);
             updateSettings({ seenVersion: EXT_VERSION });
             return;
         }
         const relType = WHATS_NEW_RELEASE?.type || "minor";
         if (!shouldShowUpdateNotice(prev, EXT_VERSION, hasData, relType, trigger)) return;
+        writeLocalSeenVersion(EXT_VERSION);
         updateSettings({ seenVersion: EXT_VERSION });
         openUpdateNoticeModal(EXT_VERSION, WHATS_NEW_ITEMS, WHATS_NEW_RELEASE, trigger);
     } catch { /* ignore */ }
@@ -8596,7 +8756,9 @@ jQuery(async () => {
                 if (e.key !== "Escape") return;
                 const $whatsnew = $(".gcost-whatsnew-overlay");
                 if ($whatsnew.length) {
-                    $whatsnew.remove();
+                    const $x = $whatsnew.find(".gcost-whatsnew-x");
+                    if ($x.length) $x.trigger("click");
+                    else $whatsnew.remove();
                     return;
                 }
                 const $cguide = $(".gcost-cguide-overlay");
