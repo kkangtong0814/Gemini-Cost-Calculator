@@ -3,27 +3,23 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.5.7";
+const EXT_VERSION = "3.6.0";
 // 버전 업데이트 시 기존 사용자에게 1회 표시할 새 기능 안내 설정
 // type: "minor" (마이너 업데이트) | "hotfix" (긴급 업데이트) | "major" (메이저 업데이트)
 const WHATS_NEW_RELEASE = {
     type: "minor",
     typeLabel: "마이너 업데이트",
-    headline: "스트림 끊김 비용 보존과 타사·보조 모델 단가가 더 정밀해졌어요",
+    headline: "전체 4개 탭·확장 설정 UI를 깔끔하게 정리하고 보수적 계산 모드를 추가했어요",
     footerNote: `Gemini Cost Calculator v${EXT_VERSION}에서 확인해보세요!`,
 };
 const WHATS_NEW_ITEMS = [
     {
-        title: "HTTP 200 스트림 중 끊김 입력·부분 출력 비용 보존",
-        desc: "서버가 이미 응답을 처리하던 도중 프록시 타임아웃·네트워크 오류로 스트림이 끊겨도 전송된 입력 토큰과 확보된 부분 출력을 보수적으로 기록해 실제 크레딧보다 느리게 차감되는 현상을 줄였어요. (429 등 요청 거절 오류는 기존처럼 0원 제외)",
+        title: "전체 4개 탭 · 확장 설정 UI 대개편",
+        desc: "[비용 설정]을 크레딧 지갑·환율·모델·요금·접이식 계산 보정·예산 카드로 정리하고, 토글·세그먼트·드롭다운으로 컨트롤을 통일했어요. 하단 중복 닫기 버튼을 없애 화면을 더 넓게 쓰고, 백업·복원은 [확장 설정]의 데이터 관리로 모았어요.",
     },
     {
-        title: "GPT-6.3 Astra · 장문 구간 단가 및 보조·특수 모델 7종 자동 인식",
-        desc: "GPT-6.3 Astra와 Astra·Sol 272k 초과 장문 단가를 공식 가격표 기준으로 반영했어요. 번역·요약 등 보조 확장에서 쓰이는 모델 7종(Haiku 5.5·Fable 5.2·GPT-6 Luna/Terra·GLM FlashX·MiMo UltraSpeed·Gemini 2.5 Flash)도 단가표를 복잡하게 늘리지 않고 자동으로 인식해 계산해 드려요.",
-    },
-    {
-        title: "업데이트 안내 팝업 저장 안정성 및 접근성 보강",
-        desc: "팝업 확인 직후 바로 새로고침해도 다시 뜨지 않도록 즉시 동기 저장을 추가하고, 키보드 포커스·Tab 이동·부드러운 등장 모션을 다듬었어요.",
+        title: "보수적 계산 모드 (여유분 1~50% 자유 설정)",
+        desc: "[비용 설정 → 계산 보정]에서 보수적 계산 모드를 켜고 여유분(1~50%, 기본 5%)을 지정하면 말풍선 배지·통계·크레딧 지갑 차감·예산 전체에 여유분을 더해 실제 청구보다 보수적으로 추정·차감해요.",
     },
 ];
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
@@ -311,6 +307,8 @@ const DEFAULT_SETTINGS = {
     vertexRegionalMarkup: false,
     serviceTierMode: "auto",
     proxyRateMultiplier: 1,
+    conservativeMode: false,
+    conservativeMarginPct: 5,
     interceptFetch: true,
     autoModelPricing: true,
     preset: "gemini-4-carbon-std",
@@ -1360,7 +1358,7 @@ function buildDiagnosticReportText() {
         `[Gemini Cost Calculator 진단 리포트]`,
         `- 버전: v${EXT_VERSION}`,
         `- 시각: ${getTodayKey()} ${getTimeStr()}`,
-        `- 설정: preset=${s.preset}, intercept=${s.interceptFetch}, autoModel=${s.autoModelPricing}, autoCache=${s.autoCache}, autoBase=${s.autoBasePrompt}, rate=${s.exchangeRate}`,
+        `- 설정: preset=${s.preset}, intercept=${s.interceptFetch}, autoModel=${s.autoModelPricing}, autoCache=${s.autoCache}, autoBase=${s.autoBasePrompt}, rate=${s.exchangeRate}, conservative=${s.conservativeMode ? `+${normalizeConservativeMarginPct(s.conservativeMarginPct)}%` : "off"}`,
         `- 환경: ${navigator.userAgent}`,
         `- 기록된 오류: ${errors.length}건`,
     ];
@@ -1487,6 +1485,18 @@ function getProxyMultiplier(settings, targetWallet = null) {
 
 function getRegionalMultiplier(settings, isCustomPricing = false, isGeminiModel = true) {
     return (settings?.vertexRegionalMarkup && !isCustomPricing && isGeminiModel) ? 1.1 : 1;
+}
+
+function normalizeConservativeMarginPct(raw) {
+    if (raw == null || String(raw).trim() === "") return 5;
+    const num = Number(raw);
+    if (!Number.isFinite(num)) return 5;
+    return Math.min(50, Math.max(1, Math.round(num * 10) / 10));
+}
+
+function getConservativeMultiplier(settings) {
+    if (!settings?.conservativeMode) return 1;
+    return 1 + normalizeConservativeMarginPct(settings.conservativeMarginPct) / 100;
 }
 
 function hashShortText(str) {
@@ -1719,7 +1729,8 @@ function resolveTierPricingDecision(settings, requestedFlex, responseTier, isCus
     const regionalMult = isFlex ? 1 : getRegionalMultiplier(settings, isCustomPricing, isGeminiModel);
     const tierMult = isFlex ? 0.5 : 1;
     const proxyMult = getProxyMultiplier(settings, targetWallet);
-    return { isFlex, flexStatus, tierMult, regionalMult, proxyMult, effectiveMult: regionalMult * tierMult * proxyMult };
+    const conservativeMult = getConservativeMultiplier(settings);
+    return { isFlex, flexStatus, tierMult, regionalMult, proxyMult, conservativeMult, effectiveMult: regionalMult * tierMult * proxyMult * conservativeMult };
 }
 
 function getEstimateTierState(settings, isCustomPricing = false, isGeminiModel = true, targetWallet = undefined) {
@@ -1745,7 +1756,8 @@ function getEstimateTierState(settings, isCustomPricing = false, isGeminiModel =
     const regionalMult = isFlex ? 1 : getRegionalMultiplier(settings, isCustomPricing, isGeminiModel);
     const tierMult = isFlex ? 0.5 : 1;
     const proxyMult = getProxyMultiplier(settings, resolvedWallet);
-    return { isFlex, regionalMult, tierMult, proxyMult, effectiveMult: regionalMult * tierMult * proxyMult };
+    const conservativeMult = getConservativeMultiplier(settings);
+    return { isFlex, regionalMult, tierMult, proxyMult, conservativeMult, effectiveMult: regionalMult * tierMult * proxyMult * conservativeMult };
 }
 
 /**
@@ -2111,7 +2123,7 @@ function safeStatKey(raw, fallback = "Unknown") {
     return FORBIDDEN_STAT_KEYS.has(k) ? `_${k}` : k;
 }
 
-function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, rawModel = "", chatId = "", cacheReported = true, costUsd, costKrw, thinkCostUsd = 0, thinkCostKrw = 0, savedUsd = 0, savedKrw = 0, normalInput, cacheTokens, cacheWriteTokens = 0, outTokens, thinkTokens, isEstimated, costSource = "", reqSource = "", providerLabel = "", walletHint = null, exchangeRate, isFlex = false, flexStatus = "", proxyMult = 1, prefixHash = "", configSig = "" }) {
+function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, rawModel = "", chatId = "", cacheReported = true, costUsd, costKrw, thinkCostUsd = 0, thinkCostKrw = 0, savedUsd = 0, savedKrw = 0, normalInput, cacheTokens, cacheWriteTokens = 0, outTokens, thinkTokens, isEstimated, costSource = "", reqSource = "", providerLabel = "", walletHint = null, exchangeRate, isFlex = false, flexStatus = "", proxyMult = 1, conservativeMult = 1, prefixHash = "", configSig = "" }) {
     const stats = loadDailyStats();
     const today = getTodayKey();
     const hasOwn = Object.prototype.hasOwnProperty;
@@ -2194,6 +2206,7 @@ function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, r
         isFlex: Boolean(isFlex),
         flexStatus: flexStatus || "",
         proxyMult: Number(proxyMult) > 0 ? Number(proxyMult) : 1,
+        conservativeMult: Number(conservativeMult) > 0 ? Number(conservativeMult) : 1,
         prefixHash: prefixHash || "",
         configSig: configSig || "",
     });
@@ -2436,7 +2449,9 @@ function recalcFallbackLogsForCustomPreset(customPreset) {
         const rate = Number(l.exchangeRate) || settings.exchangeRate || 1400;
         const totalIn = Number(l.totalInput) || ((Number(l.normalInput) || 0) + (Number(l.cacheTokens) || 0) + (Number(l.cacheWriteTokens) || 0));
         const normalIn = Math.max(0, totalIn - (Number(l.cacheTokens) || 0) - (Number(l.cacheWriteTokens) || 0));
-        const mult = Number(l.proxyMult) > 0 ? Number(l.proxyMult) : 1;
+        const baseMult = Number(l.proxyMult) > 0 ? Number(l.proxyMult) : 1;
+        const consMult = Number(l.conservativeMult) > 0 ? Number(l.conservativeMult) : 1;
+        const mult = baseMult * consMult;
 
         const calcRes = calcTurnCostUsd(
             normalIn,
@@ -2452,9 +2467,13 @@ function recalcFallbackLogsForCustomPreset(customPreset) {
         const newKrw = newUsd * rate;
         const newThinkUsd = calcRes.thinkCostUsd;
         const newThinkKrw = newThinkUsd * rate;
-        const noCacheCalc = calcTurnCostUsd(totalIn, 0, l.outTokens || 0, l.thinkTokens || 0, totalIn, customPreset, mult, 0);
-        const newSavedUsd = Math.max(0, noCacheCalc.costUsd - newUsd);
-        const newSavedKrw = newSavedUsd * rate;
+        const { savedUsd: newSavedUsd, savedKrw: newSavedKrw } = calcCacheSaved(
+            l.cacheTokens || 0,
+            totalIn,
+            customPreset,
+            rate,
+            baseMult
+        );
         const newLabelKey = safeStatKey(customPreset.label, "Custom");
 
         // 지갑 잔액 차액 보정 ($0 임시 프리셋 → 유료 커스텀 단가 소급 포함)
@@ -2538,7 +2557,7 @@ function recalcFallbackLogsForCustomPreset(customPreset) {
             const rate = Number(info.exchangeRate) || settings.exchangeRate || 1400;
             const totalIn = Number(info.totalInput) || ((Number(info.normalInput) || 0) + (Number(info.cacheTokens) || 0) + (Number(info.cacheWriteTokens) || 0));
             const normalIn = Math.max(0, totalIn - (Number(info.cacheTokens) || 0) - (Number(info.cacheWriteTokens) || 0));
-            const mult = Number(info.proxyMult) > 0 ? Number(info.proxyMult) : 1;
+            const mult = (Number(info.proxyMult) > 0 ? Number(info.proxyMult) : 1) * (Number(info.conservativeMult) > 0 ? Number(info.conservativeMult) : 1);
             const calcRes = calcTurnCostUsd(
                 normalIn,
                 info.cacheTokens || 0,
@@ -2788,6 +2807,7 @@ function normalizeImportedBackup(parsed) {
                 isFlex: Boolean(l.isFlex),
                 flexStatus: cleanStr(l.flexStatus, 24),
                 proxyMult: numOr(l.proxyMult, 1) > 0 ? numOr(l.proxyMult, 1) : 1,
+                conservativeMult: numOr(l.conservativeMult, 1) > 0 ? numOr(l.conservativeMult, 1) : 1,
                 statsDetached: Boolean(l.statsDetached),
                 prefixHash: cleanStr(l.prefixHash, 32),
                 configSig: cleanStr(l.configSig, 64),
@@ -3868,7 +3888,7 @@ function installFetchInterceptor() {
                 const costSource = isExactProviderCost
                     ? (usage?.exactCostSource || "openrouter")
                     : (!resolved.matched && respModel ? "fallback" : "");
-                const costUsd = isExactProviderCost ? (exactCostUsd * tierDecision.proxyMult) : calcRes.costUsd;
+                const costUsd = isExactProviderCost ? (exactCostUsd * tierDecision.proxyMult * tierDecision.conservativeMult) : calcRes.costUsd;
                 const thinkCostUsd = isExactProviderCost && calcRes.costUsd > 0 && thinkTokens > 0
                     ? costUsd * (calcRes.thinkCostUsd / calcRes.costUsd)
                     : calcRes.thinkCostUsd;
@@ -3877,7 +3897,7 @@ function installFetchInterceptor() {
                 const thinkCostKrw = thinkCostUsd * curSettings.exchangeRate;
                 const { savedUsd, savedKrw } = (exactCostUsd === 0)
                     ? { savedUsd: 0, savedKrw: 0 }
-                    : calcCacheSaved(cacheTokens, totalInput, resolved.pricing, curSettings.exchangeRate, tierDecision.effectiveMult);
+                    : calcCacheSaved(cacheTokens, totalInput, resolved.pricing, curSettings.exchangeRate, tierDecision.regionalMult * tierDecision.tierMult * tierDecision.proxyMult);
 
                 const curChatId = reqChatId;
                 const prefixHash = reqPrefixHash;
@@ -3915,6 +3935,7 @@ function installFetchInterceptor() {
                     flexStatus: tierDecision.flexStatus,
                     regionalMult: tierDecision.regionalMult,
                     proxyMult: tierDecision.proxyMult,
+                    conservativeMult: tierDecision.conservativeMult,
                     prefixHash,
                     configSig,
                     genType: callGenType,
@@ -4235,7 +4256,7 @@ async function onMessageReceived(messageId) {
     const costKrw = costUsd * settings.exchangeRate;
     const thinkCostKrw = thinkCostUsd * settings.exchangeRate;
     const { savedUsd, savedKrw } = calcCacheSaved(
-        cacheTokens, totalInput, resolved.pricing, settings.exchangeRate, tierState.effectiveMult
+        cacheTokens, totalInput, resolved.pricing, settings.exchangeRate, tierState.regionalMult * tierState.tierMult * tierState.proxyMult
     );
 
     const record = {
@@ -4262,6 +4283,7 @@ async function onMessageReceived(messageId) {
         flexStatus: tierState.isFlex ? "manual" : "",
         regionalMult: tierState.regionalMult,
         proxyMult: tierState.proxyMult,
+        conservativeMult: tierState.conservativeMult,
         exchangeRate: settings.exchangeRate,
     };
 
@@ -4797,7 +4819,7 @@ async function openCostModal(upToIndex = null, defaultTab = "chat", opts = {}) {
     }
 
     if (reqSeq !== modalOpenSeq) return;
-    renderCombinedModal(settings, chatResult, defaultTab, upToIndex, basePromptInfo, cacheRateInfo);
+    renderCombinedModal(settings, chatResult, defaultTab, upToIndex, basePromptInfo, cacheRateInfo, opts);
     if (!silentToast) announceUpdateIfNeeded("modal");
 }
 
@@ -5109,6 +5131,9 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs") {
                 flexTag = `<span class="gcost-flex-tag rejected" title="Flex를 요청했으나 서버가 정가(Standard)로 처리함">Flex 미적용</span>`;
                 flexNote = "티어: Flex 요청했으나 서버가 정가(Standard)로 처리됨";
             }
+            const consPctLog = Number(l.conservativeMult) > 1 ? Math.round((Number(l.conservativeMult) - 1) * 1000) / 10 : 0;
+            const consTag = consPctLog > 0 ? `<span class="gcost-cons-tag" title="보수적 계산 +${consPctLog}% 적용">(+${consPctLog}%)</span>` : "";
+            const consNote = consPctLog > 0 ? `보수적 계산: +${consPctLog}% 여유분 적용` : "";
             const totalIn = l.totalInput || 0;
             const cacheIn = l.cacheTokens || 0;
             const cacheWriteIn = l.cacheWriteTokens || 0;
@@ -5134,6 +5159,7 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs") {
                 `출력 ${outT.toLocaleString()}t (생각 ${thinkT.toLocaleString()}t 포함${thinkCostLine})`,
                 `${gapLine}${savedLine}`,
                 flexNote,
+                consNote,
                 fallbackNote,
             ].filter(Boolean).join("\n");
             const regTargetModel = String(l.rawModel || l.modelLabel || "").replace(/…$/, "").trim();
@@ -5147,6 +5173,7 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs") {
                         ${callerTag}
                         ${flexTag}
                         <span class="gcost-model-label">${escapeHtml(l.modelLabel)}</span>
+                        ${consTag}
                         ${regBtnHtml}
                     </span>
                     <span class="gcost-model-usd">${escapeHtml(l.time)} · ${fmtK(totalIn)}→${fmtK(outT + thinkT)}</span>
@@ -5307,7 +5334,7 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs") {
             <div class="gcost-mini-insight ${isWarn ? "warn" : "ok"}" title="최근 실측 ${measuredMainLogs.length}회 기준${sumSavedKrw >= 1 ? ` · 약 ${Math.round(sumSavedKrw).toLocaleString()}원 절약` : ""}">
                 <div class="gcost-mini-insight-left">
                     <span class="gcost-mini-insight-k">실측 캐시 적중률</span>
-                    <span class="gcost-mini-insight-s">${subText}</span>
+                    <span class="gcost-mini-insight-s${sumSavedKrw >= 1 ? " is-saved" : ""}">${subText}</span>
                 </div>
                 <strong class="gcost-mini-insight-v">${hitPct}%</strong>
             </div>
@@ -5410,7 +5437,7 @@ function buildCacheAnalysisHtml() {
                     <strong class="gcost-empty-title" style="margin:0;">캐싱 분석 데이터 수집 대기 중</strong>
                     <button type="button" class="gcost-cache-guide-btn" aria-label="클릭 시 실전 가이드를 확인할 수 있어요" title="클릭 시 실전 가이드를 확인할 수 있어요">!</button>
                 </span>
-                <span>${reason}</span>
+                <span style="display:block;">${reason}</span>
             </div>
             <div class="gcost-cache-spec-box">
                 <div class="gcost-cache-spec-title">공식 문서 기준 안내 (Google Gemini API · Vertex AI)</div>
@@ -6013,61 +6040,16 @@ function buildModalSettingsHtml(settings, basePromptInfo = null, cacheRateInfo =
         </div>
 
         <div class="gcost-mset-group">
+            <div class="gcost-mset-section-head">
+                <span class="gcost-mset-section-title">모델 · 요금</span>
+                <button type="button" class="gcost-price-help" aria-label="모델별 기본 단가표 보기">?</button>
+            </div>
             <div class="gcost-mset-row">
-                <div class="gcost-mset-label">
-                    <span class="gcost-compare-title-wrap">
-                        <label for="gcost_modal_preset" style="margin:0;cursor:pointer;">기본 모델 단가 프리셋</label>
-                        <button type="button" class="gcost-price-help" aria-label="모델별 기본 단가표 보기">?</button>
-                    </span>
-                </div>
+                <label class="gcost-mset-label" for="gcost_modal_preset">기본 모델 단가 프리셋</label>
                 <select id="gcost_modal_preset" class="gcost-mset-select">
                     ${presetOptions}
                 </select>
                 <div id="gcost_modal_preset_meta" class="gcost-preset-meta" style="${settings.preset === "custom" ? "display:none;" : ""}">${buildPresetMetaHtml(settings.preset, settings)}</div>
-                <label class="gcost-regional-chk-row" title="Vertex AI에서 지역(Region)을 'global'이 아닌 개별 지역(예: us-central1, asia-northeast3 등)으로 설정하거나, 프록시로 Vertex 개별 지역을 돌려 쓰는 경우에만 체크하세요!&#10;구글 공식 정책상 Vertex 비글로벌 지역 호출은 요금이 10% 더 붙어요. AI Studio나 Vertex global 사용자는 꺼두시면 됩니다.">
-                    <input id="gcost_modal_vertex_regional" type="checkbox" class="gcost-extset-chk" ${settings.vertexRegionalMarkup ? "checked" : ""} />
-                    <span>Vertex AI 비글로벌 지역 설정 (+10% 할증)</span>
-                </label>
-                <div class="gcost-tier-mode-row">
-                    <div>
-                        <div class="gcost-tier-mode-title">서비스 티어 (Flex 50% 할인)</div>
-                        <div class="gcost-tier-mode-sub">AI Studio · OpenRouter 등 지원 환경 (Vertex 미지원)</div>
-                    </div>
-                    <div class="gcost-theme-chips">
-                        <button type="button" class="gcost-filter-chip gcost-tier-chip ${(settings.serviceTierMode || "auto") === "auto" ? "active" : ""}" data-tier="auto">자동</button>
-                        <button type="button" class="gcost-filter-chip gcost-tier-chip ${settings.serviceTierMode === "standard" ? "active" : ""}" data-tier="standard">Standard</button>
-                        <button type="button" class="gcost-filter-chip gcost-tier-chip ${settings.serviceTierMode === "flex" ? "active" : ""}" data-tier="flex">Flex -50%</button>
-                    </div>
-                </div>
-                <div class="gcost-proxy-mult-row">
-                    <div class="gcost-mset-label" style="margin-bottom:6px;">
-                        <span>중계 단가 배수</span>
-                    </div>
-                    ${(() => {
-                        const curM = getProxyMultiplier(settings);
-                        const presetMults = [0.5, 0.7, 1, 1.055, 1.1];
-                        const isCustomMult = !presetMults.some(m => Math.abs(curM - m) < 0.0005);
-                        const chipsHtml = presetMults.map(m => {
-                            const act = !isCustomMult && Math.abs(curM - m) < 0.0005 ? "active" : "";
-                            return `<button type="button" class="gcost-rate-chip gcost-proxy-chip ${act}" data-mult="${m}">×${m}</button>`;
-                        }).join("");
-                        return `
-                            <div class="gcost-proxy-pills">
-                                ${chipsHtml}
-                                <button type="button" id="gcost_modal_proxy_custom_btn" class="gcost-rate-chip gcost-proxy-custom-btn ${isCustomMult ? "active" : ""}">직접 설정</button>
-                            </div>
-                            <div class="gcost-proxy-footer">
-                                <span id="gcost_modal_proxy_mult_val" class="gcost-proxy-status-badge ${curM !== 1 ? "is-modified" : ""}">적용 ×${curM}</span>
-                                <span class="gcost-proxy-hint">공식 API는 ×1 유지 · 할인·수수료 중계 시에만 조정</span>
-                            </div>
-                            <div id="gcost_modal_proxy_custom_tray" class="gcost-proxy-custom-tray" style="${isCustomMult ? "" : "display:none;"}">
-                                <label for="gcost_modal_proxy_mult" class="gcost-proxy-custom-label">배수 직접 입력</label>
-                                <input id="gcost_modal_proxy_mult" type="number" step="0.05" min="0.05" max="10" class="gcost-mset-input gcost-proxy-mult-input" value="${curM}" />
-                                <span class="gcost-proxy-custom-unit">배 (0.05 ~ 10)</span>
-                            </div>
-                        `;
-                    })()}
-                </div>
             </div>
             <div id="gcost_modal_custom_box" class="gcost-mset-custom-box" style="${settings.preset === "custom" ? "" : "display:none;"}">
                 <div class="gcost-mset-grid2">
@@ -6100,29 +6082,144 @@ function buildModalSettingsHtml(settings, basePromptInfo = null, cacheRateInfo =
                 </div>
             </div>
             ${savedCustomListHtml}
-            <div class="gcost-mset-grid2">
-                <div class="gcost-mset-row">
-                    <label class="gcost-mset-label" for="gcost_modal_cache_rate">
-                        <span>추정 캐시 적중률</span>
-                        <span style="display:inline-flex;align-items:center;gap:5px;">
-                            <span id="gcost_modal_cache_val">${settings.cacheRate}%</span>
-                            <button type="button" id="gcost_modal_auto_cache_btn" class="gcost-inline-auto-btn ${autoCacheClass}" title="${autoCacheHint}">${settings.autoCacheRate ? "자동" : "자동 맞춤"}</button>
-                        </span>
-                    </label>
-                    <div class="gcost-range-wrap">
-                        <input id="gcost_modal_cache_rate" type="range" min="0" max="99" step="1" value="${settings.cacheRate}" />
-                    </div>
-                    <div id="gcost_modal_cache_detail" class="gcost-mset-hint" title="${autoCacheHint}">${escapeHtml(autoCacheDetail)}</div>
+
+            <div class="gcost-setting-row">
+                <div class="gcost-setting-row-left">
+                    <label class="gcost-setting-row-title" for="gcost_modal_vertex_regional">Vertex 비글로벌 지역 (+10%)</label>
+                    <div class="gcost-setting-row-sub">단일 리전(us-central1 등) 사용 시 · AI Studio/global은 끔</div>
                 </div>
-                <div class="gcost-mset-row">
-                    <label class="gcost-mset-label" for="gcost_modal_base_prompt">
-                        <span>고정 프롬프트 (토큰)</span>
-                        <button type="button" id="gcost_modal_auto_base_btn" class="gcost-inline-auto-btn ${autoActiveClass}" title="${autoHint}">${settings.autoBasePrompt ? "자동" : "자동 측정"}</button>
-                    </label>
-                    <input id="gcost_modal_base_prompt" type="number" step="500" min="0" class="gcost-mset-input" value="${settings.basePromptTokens}" title="${autoHint}" />
-                    <div id="gcost_modal_base_detail" class="gcost-mset-hint" title="${autoHint}">${escapeHtml(basePromptInfo?.detail || (settings.autoBasePrompt ? "자동 측정 대기" : "수동 입력값"))}</div>
+                <label class="gcost-toggle-wrap" title="구글 공식 정책상 Vertex 비글로벌 지역 호출은 요금이 10% 더 붙어요.">
+                    <input id="gcost_modal_vertex_regional" type="checkbox" class="gcost-toggle-input" ${settings.vertexRegionalMarkup ? "checked" : ""} />
+                    <span class="gcost-toggle-slider"></span>
+                </label>
+            </div>
+
+            <div class="gcost-setting-row">
+                <div class="gcost-setting-row-left">
+                    <div class="gcost-setting-row-title">서비스 티어 (Flex 50% 할인)</div>
+                    <div class="gcost-setting-row-sub">AI Studio · OpenRouter 등 지원 (Vertex 미지원)</div>
+                </div>
+                <div class="gcost-seg-control" role="group" aria-label="서비스 티어 선택">
+                    <button type="button" class="gcost-seg-btn gcost-tier-chip ${(settings.serviceTierMode || "auto") === "auto" ? "active" : ""}" data-tier="auto">자동</button>
+                    <button type="button" class="gcost-seg-btn gcost-tier-chip ${settings.serviceTierMode === "standard" ? "active" : ""}" data-tier="standard">Standard</button>
+                    <button type="button" class="gcost-seg-btn gcost-tier-chip ${settings.serviceTierMode === "flex" ? "active" : ""}" data-tier="flex">Flex -50%</button>
                 </div>
             </div>
+
+            ${(() => {
+                const curM = getProxyMultiplier(settings);
+                const presetMults = [
+                    { v: 0.5, label: "×0.5 (-50%)" },
+                    { v: 0.7, label: "×0.7 (-30%)" },
+                    { v: 1, label: "×1.0 (기본)" },
+                    { v: 1.055, label: "×1.055 (+5.5%)" },
+                    { v: 1.1, label: "×1.1 (+10%)" },
+                    { v: 1.2, label: "×1.2 (+20%)" },
+                    { v: 1.5, label: "×1.5 (+50%)" },
+                    { v: 2, label: "×2.0 (2배)" },
+                ];
+                const matchedOpt = presetMults.find(o => Math.abs(curM - o.v) < 0.0005);
+                const isCustomMult = !matchedOpt;
+                const proxyHelpText = "중계 사이트나 리셀러가 공식 단가보다 할인 또는 수수료를 붙여 과금할 때 조정하세요. 공식 API 직접 연결은 ×1.0(기본)을 유지하면 됩니다.";
+                const optsHtml = presetMults.map(o =>
+                    `<option value="${o.v}" ${matchedOpt && matchedOpt.v === o.v ? "selected" : ""}>${o.label}</option>`
+                ).join("") + `<option value="custom" ${isCustomMult ? "selected" : ""}>직접 설정...</option>`;
+                return `
+                    <div class="gcost-setting-row">
+                        <div class="gcost-setting-row-left">
+                            <div class="gcost-setting-row-title">
+                                <label for="gcost_modal_proxy_select" style="margin:0;cursor:pointer;">중계 단가 배수</label>
+                                <button type="button" id="gcost_proxy_help_btn" class="gcost-conservative-help" title="${proxyHelpText}" aria-label="중계 단가 배수 안내" aria-expanded="false">?</button>
+                            </div>
+                        </div>
+                        <select id="gcost_modal_proxy_select" class="gcost-mset-select gcost-proxy-select" aria-label="중계 단가 배수 선택">
+                            ${optsHtml}
+                        </select>
+                    </div>
+                    <div id="gcost_proxy_help_pop" class="gcost-conservative-pop" style="display:none;">${proxyHelpText}</div>
+                    <div id="gcost_modal_proxy_custom_tray" class="gcost-proxy-custom-tray" style="${isCustomMult ? "" : "display:none;"}">
+                        <label for="gcost_modal_proxy_mult" class="gcost-proxy-custom-label">배수 직접 입력</label>
+                        <input id="gcost_modal_proxy_mult" type="number" step="0.05" min="0.05" max="10" class="gcost-mset-input gcost-proxy-mult-input" value="${curM}" />
+                        <span class="gcost-proxy-custom-unit">배 (0.05 ~ 10)</span>
+                    </div>
+                `;
+            })()}
+        </div>
+
+        ${(() => {
+            const isConsOn = Boolean(settings.conservativeMode);
+            const consPct = normalizeConservativeMarginPct(settings.conservativeMarginPct);
+            const helpText = "켜면 말풍선 배지·최근 로그·통계·크레딧 지갑 차감·예산 알림 전체에 지정한 여유분(1~50%)을 더해 실제 청구보다 보수적으로 추정·차감합니다. (캐시 절약액은 순수 단가 기준 유지)";
+            const summaryParts = [];
+            if (isConsOn) summaryParts.push(`보수적 +${consPct}%`);
+            summaryParts.push((settings.autoCacheRate && settings.autoBasePrompt) ? "자동" : "일부 수동");
+            const baseBreakdownText = basePromptInfo?.tooltip || basePromptInfo?.detail || (settings.autoBasePrompt ? "자동 측정 대기" : "수동 입력값");
+            return `
+        <details id="gcost_calib_details" class="gcost-mset-group gcost-calib-details"${settings._keepCalibOpen ? " open" : ""}>
+            <summary class="gcost-calib-summary">
+                <span class="gcost-calib-summary-left">
+                    <span class="gcost-mset-section-title">계산 보정</span>
+                    <span id="gcost_calib_summary_pill" class="gcost-calib-pill${isConsOn ? " is-active" : ""}">${summaryParts.join(" · ")}</span>
+                </span>
+                <span class="gcost-calib-caret" aria-hidden="true">▾</span>
+            </summary>
+            <div class="gcost-calib-body">
+                <div class="gcost-setting-row">
+                    <div class="gcost-setting-row-left">
+                        <div class="gcost-setting-row-title">
+                            <label for="gcost_modal_conservative_mode" style="margin:0;cursor:pointer;">보수적 계산 모드</label>
+                            <button type="button" id="gcost_conservative_help_btn" class="gcost-conservative-help" title="${helpText}" aria-label="보수적 계산 모드 안내 보기" aria-expanded="false">?</button>
+                        </div>
+                    </div>
+                    <div class="gcost-conservative-right">
+                        <div class="gcost-conservative-ctrl">
+                            <span class="gcost-conservative-prefix">+</span>
+                            <input id="gcost_modal_conservative_pct" type="number" step="0.1" min="1" max="50" class="gcost-mset-input gcost-conservative-input" value="${consPct}" ${isConsOn ? "" : "disabled"} aria-label="보수적 계산 여유분 퍼센트" />
+                            <span class="gcost-conservative-unit">%</span>
+                        </div>
+                        <label class="gcost-toggle-wrap">
+                            <input id="gcost_modal_conservative_mode" type="checkbox" class="gcost-toggle-input" ${isConsOn ? "checked" : ""} />
+                            <span class="gcost-toggle-slider"></span>
+                        </label>
+                    </div>
+                </div>
+                <div id="gcost_conservative_help_pop" class="gcost-conservative-pop" style="display:none;">${helpText}</div>
+
+                <div class="gcost-mset-grid2 gcost-calib-grid">
+                    <div class="gcost-mset-row">
+                        <label class="gcost-mset-label" for="gcost_modal_cache_rate">
+                            <span class="gcost-auto-label-wrap">
+                                <span>추정 캐시 적중률</span>
+                                <span id="gcost_modal_cache_auto_tag" class="gcost-auto-badge ${settings.autoCacheRate ? "is-auto" : ""}">${settings.autoCacheRate ? "자동" : "수동"}</span>
+                            </span>
+                            <span style="display:inline-flex;align-items:center;gap:5px;">
+                                <span id="gcost_modal_cache_val">${settings.cacheRate}%</span>
+                                <button type="button" id="gcost_modal_auto_cache_btn" class="gcost-inline-auto-btn ${autoCacheClass}" title="${autoCacheHint}">${settings.autoCacheRate ? "자동" : "자동 맞춤"}</button>
+                            </span>
+                        </label>
+                        <div class="gcost-range-wrap ${settings.autoCacheRate ? "is-auto-mode" : ""}" id="gcost_modal_cache_wrap">
+                            <input id="gcost_modal_cache_rate" type="range" min="0" max="99" step="1" value="${settings.cacheRate}" />
+                        </div>
+                        <div id="gcost_modal_cache_detail" class="gcost-mset-hint" title="${autoCacheHint}">${escapeHtml(autoCacheDetail)}</div>
+                    </div>
+                    <div class="gcost-mset-row">
+                        <label class="gcost-mset-label" for="gcost_modal_base_prompt">
+                            <span class="gcost-auto-label-wrap">
+                                <span>고정 프롬프트 (토큰)</span>
+                                <span id="gcost_modal_base_auto_tag" class="gcost-auto-badge ${settings.autoBasePrompt ? "is-auto" : ""}">${settings.autoBasePrompt ? "자동" : "수동"}</span>
+                                <button type="button" id="gcost_base_help_btn" class="gcost-conservative-help" title="${escapeHtml(baseBreakdownText)}" aria-label="고정 프롬프트 구성요소 상세 보기" aria-expanded="false">?</button>
+                            </span>
+                            <button type="button" id="gcost_modal_auto_base_btn" class="gcost-inline-auto-btn ${autoActiveClass}" title="${autoHint}">${settings.autoBasePrompt ? "자동" : "자동 측정"}</button>
+                        </label>
+                        <input id="gcost_modal_base_prompt" type="number" step="500" min="0" class="gcost-mset-input ${settings.autoBasePrompt ? "is-auto-mode" : ""}" value="${settings.basePromptTokens}" title="${autoHint}" />
+                        <div id="gcost_base_help_pop" class="gcost-conservative-pop" style="display:none;white-space:pre-line;">${escapeHtml(baseBreakdownText)}</div>
+                    </div>
+                </div>
+            </div>
+        </details>`;
+        })()}
+
+        <div class="gcost-mset-group">
             ${(() => {
                 const bCur = getBudgetCurrency(settings);
                 const bUnit = bCur === "USD" ? "$" : (bCur === "JPY" ? "¥" : "원");
@@ -6131,12 +6228,12 @@ function buildModalSettingsHtml(settings, basePromptInfo = null, cacheRateInfo =
                 const bDailyVal = bCur === "USD" ? (settings.dailyBudgetUsd || 0) : (bCur === "JPY" ? (settings.dailyBudgetJpy || 0) : (settings.dailyBudgetKrw || 0));
                 const bMonthVal = bCur === "USD" ? (settings.monthlyBudgetUsd || 0) : (bCur === "JPY" ? (settings.monthlyBudgetJpy || 0) : (settings.monthlyBudgetKrw || 0));
                 return `
-            <div class="gcost-rate-tabs-head" style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--gcost-border, #e2e8f0);border-bottom:none;margin-bottom:6px;">
-                <span class="gcost-mset-label" style="margin:0;">예산 알림 단위 (80% 경고 · 100% 초과)</span>
-                <div class="gcost-rate-tabs" role="tablist" aria-label="예산 통화 단위 선택">
-                    <button type="button" role="tab" aria-selected="${bCur === "KRW" ? "true" : "false"}" class="gcost-rate-tab-btn gcost-budget-cur-btn ${bCur === "KRW" ? "active" : ""}" data-bcur="KRW">원화(₩)</button>
-                    <button type="button" role="tab" aria-selected="${bCur === "USD" ? "true" : "false"}" class="gcost-rate-tab-btn gcost-budget-cur-btn ${bCur === "USD" ? "active" : ""}" data-bcur="USD">달러($)</button>
-                    <button type="button" role="tab" aria-selected="${bCur === "JPY" ? "true" : "false"}" class="gcost-rate-tab-btn gcost-budget-cur-btn ${bCur === "JPY" ? "active" : ""}" data-bcur="JPY">엔화(¥)</button>
+            <div class="gcost-mset-section-head">
+                <span class="gcost-mset-section-title">예산 (80% 경고 · 100% 초과)</span>
+                <div class="gcost-seg-control" role="tablist" aria-label="예산 통화 단위 선택">
+                    <button type="button" role="tab" aria-selected="${bCur === "KRW" ? "true" : "false"}" class="gcost-seg-btn gcost-budget-cur-btn ${bCur === "KRW" ? "active" : ""}" data-bcur="KRW">원화(₩)</button>
+                    <button type="button" role="tab" aria-selected="${bCur === "USD" ? "true" : "false"}" class="gcost-seg-btn gcost-budget-cur-btn ${bCur === "USD" ? "active" : ""}" data-bcur="USD">달러($)</button>
+                    <button type="button" role="tab" aria-selected="${bCur === "JPY" ? "true" : "false"}" class="gcost-seg-btn gcost-budget-cur-btn ${bCur === "JPY" ? "active" : ""}" data-bcur="JPY">엔화(¥)</button>
                 </div>
             </div>
             <div class="gcost-mset-grid2">
@@ -6152,11 +6249,7 @@ function buildModalSettingsHtml(settings, basePromptInfo = null, cacheRateInfo =
             })()}
         </div>
 
-        <div class="gcost-mset-actions">
-            <div class="gcost-mset-backup-btns">
-                <button type="button" id="gcost_modal_export_btn" class="gcost-btn">백업</button>
-                <button type="button" id="gcost_modal_import_btn" class="gcost-btn">복원</button>
-            </div>
+        <div class="gcost-mset-save-row">
             <button type="button" id="gcost_modal_save_recalc" class="gcost-btn gcost-btn-primary">설정 저장 및 다시 계산</button>
         </div>
     `;
@@ -6630,49 +6723,53 @@ function openExtensionSettingsModal(onChanged) {
                     <span class="gcost-modal-close gcost-extset-close" title="닫기">✕</span>
                 </div>
                 <div class="gcost-modal-body">
-                    <div class="gcost-tab-desc">확장 활성화 여부와 배지 표시, 캐시 미적중 알림을 한 번에 설정할 수 있어요.</div>
-
                     <div class="gcost-mset-group">
+                        <div class="gcost-mset-section-title">표시</div>
+
                         <div class="gcost-extset-toggle-row">
                             <div>
                                 <div class="gcost-extset-title">비용 계산 확장 활성화</div>
-                                <div class="gcost-extset-sub">확장 전체의 추적 및 배지 기능을 켜거나 끕니다.</div>
+                                <div class="gcost-extset-sub">확장 전체의 추적과 배지 표시를 켜거나 꺼요.</div>
                             </div>
-                            <input id="gcost_ext_enabled" type="checkbox" class="gcost-extset-chk" ${s.enabled ? "checked" : ""} />
+                            <label class="gcost-toggle-wrap">
+                                <input id="gcost_ext_enabled" type="checkbox" class="gcost-toggle-input" ${s.enabled ? "checked" : ""} />
+                                <span class="gcost-toggle-slider"></span>
+                            </label>
                         </div>
 
                         <div class="gcost-extset-toggle-row">
                             <div>
                                 <div class="gcost-extset-title">화면 테마</div>
-                                <div class="gcost-extset-sub">ST·시스템 자동 감지 또는 라이트 / 다크 수동 전환</div>
+                                <div class="gcost-extset-sub">자동 감지 또는 라이트·다크 수동 전환</div>
                             </div>
-                            <div class="gcost-theme-chips">
-                                <button type="button" class="gcost-filter-chip gcost-theme-chip ${(s.theme || "auto") === "auto" ? "active" : ""}" data-theme="auto">자동</button>
-                                <button type="button" class="gcost-filter-chip gcost-theme-chip ${s.theme === "light" ? "active" : ""}" data-theme="light">라이트</button>
-                                <button type="button" class="gcost-filter-chip gcost-theme-chip ${s.theme === "dark" ? "active" : ""}" data-theme="dark">다크</button>
+                            <div class="gcost-seg-control">
+                                <button type="button" class="gcost-seg-btn gcost-theme-chip ${(s.theme || "auto") === "auto" ? "active" : ""}" data-theme="auto">자동</button>
+                                <button type="button" class="gcost-seg-btn gcost-theme-chip ${s.theme === "light" ? "active" : ""}" data-theme="light">라이트</button>
+                                <button type="button" class="gcost-seg-btn gcost-theme-chip ${s.theme === "dark" ? "active" : ""}" data-theme="dark">다크</button>
                             </div>
                         </div>
 
                         <div class="gcost-extset-toggle-row">
                             <div>
                                 <div class="gcost-extset-title">진입 메뉴 버튼 위치</div>
-                                <div class="gcost-extset-sub">채팅 비용 계산기 바로가기를 표시할 메뉴를 선택해요.</div>
+                                <div class="gcost-extset-sub">계산기 바로가기를 표시할 메뉴 선택</div>
                             </div>
-                            <div class="gcost-theme-chips">
-                                <button type="button" class="gcost-filter-chip gcost-menu-chip ${(s.menuLocation || "wand") === "wand" ? "active" : ""}" data-menu="wand">마법봉</button>
-                                <button type="button" class="gcost-filter-chip gcost-menu-chip ${s.menuLocation === "options" ? "active" : ""}" data-menu="options">햄버거</button>
-                                <button type="button" class="gcost-filter-chip gcost-menu-chip ${s.menuLocation === "both" ? "active" : ""}" data-menu="both">둘 다</button>
+                            <div class="gcost-seg-control">
+                                <button type="button" class="gcost-seg-btn gcost-menu-chip ${(s.menuLocation || "wand") === "wand" ? "active" : ""}" data-menu="wand">마법봉</button>
+                                <button type="button" class="gcost-seg-btn gcost-menu-chip ${s.menuLocation === "options" ? "active" : ""}" data-menu="options">햄버거</button>
+                                <button type="button" class="gcost-seg-btn gcost-menu-chip ${s.menuLocation === "both" ? "active" : ""}" data-menu="both">둘 다</button>
                             </div>
                         </div>
-                    </div>
 
-                    <div class="gcost-mset-group">
                         <div class="gcost-extset-toggle-row">
                             <div>
                                 <div class="gcost-extset-title">말풍선 하단 비용 배지 표시</div>
-                                <div class="gcost-extset-sub">꺼도 백그라운드 비용 계산과 지갑 차감은 계속 동작해요.</div>
+                                <div class="gcost-extset-sub">꺼도 백그라운드 계산과 지갑 차감은 유지돼요.</div>
                             </div>
-                            <input id="gcost_ext_show_badges" type="checkbox" class="gcost-extset-chk" ${s.showBadges !== false ? "checked" : ""} />
+                            <label class="gcost-toggle-wrap">
+                                <input id="gcost_ext_show_badges" type="checkbox" class="gcost-toggle-input" ${s.showBadges !== false ? "checked" : ""} />
+                                <span class="gcost-toggle-slider"></span>
+                            </label>
                         </div>
 
                         <div class="gcost-extset-toggle-row">
@@ -6692,25 +6789,34 @@ function openExtensionSettingsModal(onChanged) {
                                 </label>
                             </div>
                         </div>
+                    </div>
+
+                    <div class="gcost-mset-group">
+                        <div class="gcost-mset-section-title">알림</div>
 
                         <div class="gcost-extset-toggle-row">
                             <div>
                                 <div class="gcost-extset-title">캐시 풀 미스(0%) 실시간 알림</div>
-                                <div class="gcost-extset-sub">임계값 이상 메인 호출에서 캐시가 0%일 때 토스트로 알려줘요.</div>
+                                <div class="gcost-extset-sub">임계값 이상 호출에서 캐시가 0%일 때 알려줘요.</div>
                             </div>
-                            <input id="gcost_ext_notify_miss" type="checkbox" class="gcost-extset-chk" ${s.notifyCacheMiss ? "checked" : ""} />
+                            <label class="gcost-toggle-wrap">
+                                <input id="gcost_ext_notify_miss" type="checkbox" class="gcost-toggle-input" ${s.notifyCacheMiss ? "checked" : ""} />
+                                <span class="gcost-toggle-slider"></span>
+                            </label>
                         </div>
 
                         <div class="gcost-extset-toggle-row">
                             <div>
                                 <div class="gcost-extset-title">크레딧 지갑 소진 임박 알림</div>
-                                <div class="gcost-extset-sub">설정 비율 이하일 때 실제 클라우드 콘솔 확인을 안내해요.</div>
+                                <div class="gcost-extset-sub">설정 비율 이하일 때 콘솔 확인을 안내해요.</div>
                             </div>
                             <div class="gcost-wallet-alert-controls">
-                                <button type="button" class="gcost-filter-chip gcost-walert-chip ${(s.walletAlertMode || "10") === "off" ? "active" : ""}" data-walert="off">끄기</button>
-                                <button type="button" class="gcost-filter-chip gcost-walert-chip ${(s.walletAlertMode || "10") === "10" ? "active" : ""}" data-walert="10">10%</button>
-                                <button type="button" class="gcost-filter-chip gcost-walert-chip ${(s.walletAlertMode || "10") === "5" ? "active" : ""}" data-walert="5">5%</button>
-                                <button type="button" class="gcost-filter-chip gcost-walert-chip ${(s.walletAlertMode || "10") === "custom" ? "active" : ""}" data-walert="custom">커스텀</button>
+                                <div class="gcost-seg-control">
+                                    <button type="button" class="gcost-seg-btn gcost-walert-chip ${(s.walletAlertMode || "10") === "off" ? "active" : ""}" data-walert="off">끄기</button>
+                                    <button type="button" class="gcost-seg-btn gcost-walert-chip ${(s.walletAlertMode || "10") === "10" ? "active" : ""}" data-walert="10">10%</button>
+                                    <button type="button" class="gcost-seg-btn gcost-walert-chip ${(s.walletAlertMode || "10") === "5" ? "active" : ""}" data-walert="5">5%</button>
+                                    <button type="button" class="gcost-seg-btn gcost-walert-chip ${(s.walletAlertMode || "10") === "custom" ? "active" : ""}" data-walert="custom">직접</button>
+                                </div>
                                 <span class="gcost-walert-custom-wrap" style="${(s.walletAlertMode || "10") === "custom" ? "" : "display:none;"}">
                                     <input id="gcost_ext_wallet_alert_pct" type="number" min="1" max="99" step="1" class="gcost-mset-input" style="width:54px;text-align:right;padding:3px 6px;" value="${Math.min(99, Math.max(1, Math.round(Number(s.walletAlertCustomPct ?? 15) || 15)))}" />
                                     <span style="font-size:11.5px;font-weight:600;color:#64748b;">%</span>
@@ -6720,14 +6826,21 @@ function openExtensionSettingsModal(onChanged) {
 
                         <div class="gcost-extset-toggle-row">
                             <div>
-                                <div class="gcost-extset-title">장기 채팅 계산 알림 기준 (메시지 수)</div>
-                                <div class="gcost-extset-sub">계산이 0.35초 이상 걸릴 때만 떠요. 0을 입력하면 알림을 꺼요.</div>
+                                <div class="gcost-extset-title">장기 채팅 계산 알림 기준</div>
+                                <div class="gcost-extset-sub">메시지 수 기준 (0 입력 시 알림 끔)</div>
                             </div>
                             <input id="gcost_ext_long_chat_toast" type="number" min="0" step="10" class="gcost-mset-input" style="width:76px;text-align:right;flex-shrink:0;" value="${Math.max(0, Number(s.longChatToastThreshold ?? 80) || 0)}" placeholder="80" />
                         </div>
                     </div>
 
                     <div class="gcost-mset-group">
+                        <div class="gcost-mset-section-title">데이터 관리</div>
+
+                        <div class="gcost-extset-action-grid">
+                            <button type="button" id="gcost_ext_export_btn" class="gcost-btn">백업 내보내기</button>
+                            <button type="button" id="gcost_ext_import_btn" class="gcost-btn">백업 복원</button>
+                        </div>
+
                         <div class="gcost-extset-toggle-row">
                             <div>
                                 <div class="gcost-extset-title">확장 오류 확인 및 제보</div>
@@ -6735,12 +6848,15 @@ function openExtensionSettingsModal(onChanged) {
                             </div>
                             <button type="button" id="gcost_ext_open_diag_btn" class="${diagBtnClass}">${diagBtnLabel}</button>
                         </div>
-                    </div>
 
-                    <div class="gcost-extset-danger-row">
-                        <button type="button" id="gcost_ext_prune_old" class="gcost-btn gcost-btn-xs" title="90일 이전의 오래된 일별 통계만 안전하게 정리">90일 이전 정리</button>
-                        <button type="button" id="gcost_ext_reset_today" class="gcost-btn gcost-btn-xs">오늘 지출 초기화</button>
-                        <button type="button" id="gcost_ext_reset_all" class="gcost-btn gcost-btn-xs">전체 통계 초기화</button>
+                        <div class="gcost-extset-action-grid">
+                            <button type="button" id="gcost_ext_prune_old" class="gcost-btn gcost-btn-xs" title="90일 이전의 오래된 일별 통계만 안전하게 정리">90일 이전 정리</button>
+                            <button type="button" id="gcost_ext_reset_today" class="gcost-btn gcost-btn-xs">오늘 지출 초기화</button>
+                        </div>
+
+                        <div class="gcost-extset-danger-zone">
+                            <button type="button" id="gcost_ext_reset_all" class="gcost-btn gcost-btn-danger">전체 통계 초기화</button>
+                        </div>
                     </div>
                 </div>
                 <div class="gcost-modal-footer">
@@ -6891,6 +7007,13 @@ function openExtensionSettingsModal(onChanged) {
         }
     });
 
+    extModal.find("#gcost_ext_export_btn").on("click", () => exportCostData());
+    extModal.find("#gcost_ext_import_btn").on("click", () => {
+        triggerImportCostData(() => {
+            if (typeof onChanged === "function") onChanged(true);
+        });
+    });
+
     extModal.find("#gcost_ext_open_diag_btn").on("click", () => {
         openDiagnosticModal();
     });
@@ -6986,6 +7109,10 @@ function getConnectionSummaryData(settings) {
     const proxyPillHtml = proxyMult !== 1
         ? `<span class="gcost-conn-pill region">중계 ×${proxyMult}</span>`
         : "";
+    const conservativePct = settings.conservativeMode ? normalizeConservativeMarginPct(settings.conservativeMarginPct) : 0;
+    const conservativePillHtml = conservativePct > 0
+        ? `<span class="gcost-conn-pill region">보수적 +${conservativePct}%</span>`
+        : "";
     const modelLabel = snap?.modelLabel
         || (settings.preset === "custom" ? (settings.customName?.trim() || "직접 입력") : (activePresetObj?.shortLabel || "기본"));
     const pricingSrc = findPresetByKey(snap?.modelKey, settings)
@@ -7009,12 +7136,16 @@ function getConnectionSummaryData(settings) {
         proxyMult,
         activeWalletLabel,
         activeWalletProv,
-        regionPillHtml: `${regionPillHtml}${proxyPillHtml}`,
+        regionPillHtml: `${regionPillHtml}${proxyPillHtml}${conservativePillHtml}`,
         tierBadgeHtml,
         inRate,
         cacheRate,
         outRate,
-        noteText: proxyMult !== 1 ? `중계 배수 ×${proxyMult} 적용 중 · ${noteText}` : noteText,
+        noteText: [
+            proxyMult !== 1 ? `중계 배수 ×${proxyMult} 적용 중` : "",
+            conservativePct > 0 ? `보수적 계산 +${conservativePct}% 적용 중` : "",
+            noteText,
+        ].filter(Boolean).join(" · "),
         isWarn: isGeminiActive && (settings.serviceTierMode || "auto") === "auto" && snap?.flexStatus === "rejected",
     };
 }
@@ -7046,7 +7177,7 @@ function buildConnectionPopoverHtml(connData) {
     `;
 }
 
-function renderCombinedModal(settings, result, defaultTab, upToIndex = null, basePromptInfo = null, cacheRateInfo = null) {
+function renderCombinedModal(settings, result, defaultTab, upToIndex = null, basePromptInfo = null, cacheRateInfo = null, opts = {}) {
     $(".gcost-modal-overlay").remove();
 
     const customLabel = (settings.customName || "").trim() || "직접 입력";
@@ -7290,7 +7421,8 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
 
     const liveTabHtml = buildLiveStatsHtml(modalLogFilter, modalLogLimit, modalLiveSeg);
     const cacheTabHtml = buildCacheAnalysisHtml();
-    const settingsTabHtml = buildModalSettingsHtml(settings, basePromptInfo, cacheRateInfo);
+    const settingsForRender = opts?.keepCalibOpen ? { ...settings, _keepCalibOpen: true } : settings;
+    const settingsTabHtml = buildModalSettingsHtml(settingsForRender, basePromptInfo, cacheRateInfo);
     const isChatTab = defaultTab === "chat";
     const isLiveTab = defaultTab === "live";
     const isCacheTab = defaultTab === "cache";
@@ -7307,7 +7439,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
 
     const modalHtml = $(`
         <div class="gcost-modal-overlay">
-            <div class="gcost-modal">
+            <div class="gcost-modal gcost-main-modal">
                 <div class="gcost-modal-header">
                     <div class="gcost-modal-title-wrap">
                         <h3>Gemini 비용 계산기</h3>
@@ -7326,16 +7458,19 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
                     ${connPopoverHtml}
                 </div>
 
-                <div class="gcost-tabs">
-                    <button type="button" class="gcost-tab-btn ${isChatTab ? "active" : ""}" data-tab="chat">현재 채팅</button>
-                    <button type="button" class="gcost-tab-btn ${isLiveTab ? "active" : ""}" data-tab="live">전체 내역</button>
-                    <button type="button" class="gcost-tab-btn ${isCacheTab ? "active" : ""}" data-tab="cache">캐싱 분석</button>
-                    <button type="button" class="gcost-tab-btn ${isSetTab ? "active" : ""}" data-tab="settings">비용 설정</button>
+                <div class="gcost-tabs" role="tablist">
+                    <button type="button" role="tab" aria-selected="${isChatTab ? "true" : "false"}" class="gcost-tab-btn ${isChatTab ? "active" : ""}" data-tab="chat">현재 채팅</button>
+                    <button type="button" role="tab" aria-selected="${isLiveTab ? "true" : "false"}" class="gcost-tab-btn ${isLiveTab ? "active" : ""}" data-tab="live">전체 내역</button>
+                    <button type="button" role="tab" aria-selected="${isCacheTab ? "true" : "false"}" class="gcost-tab-btn ${isCacheTab ? "active" : ""}" data-tab="cache">캐싱 분석</button>
+                    <button type="button" role="tab" aria-selected="${isSetTab ? "true" : "false"}" class="gcost-tab-btn ${isSetTab ? "active" : ""}" data-tab="settings">비용 설정</button>
                 </div>
 
                 <div class="gcost-modal-body">
                     <div class="gcost-tab-panel ${isChatTab ? "active" : ""}" data-panel="chat">
-                        <div class="gcost-tab-desc">지금 열려 있는 이 채팅방의 예상·실측 비용과 모델별 비교를 계산해 드려요.</div>
+                        <div class="gcost-tab-intro-row">
+                            <div class="gcost-tab-desc">지금 열려 있는 이 채팅방의 예상·실측 비용과 모델별 비교를 계산해 드려요.</div>
+                            ${result ? `<button type="button" id="gcost_apply_badges_btn" class="gcost-btn gcost-btn-primary gcost-btn-xs">배지 일괄 적용</button>` : ""}
+                        </div>
                         ${chatTabHtml}
                     </div>
                     <div class="gcost-tab-panel ${isLiveTab ? "active" : ""}" data-panel="live">
@@ -7347,14 +7482,8 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
                         <div class="gcost-cache-inner">${cacheTabHtml}</div>
                     </div>
                     <div class="gcost-tab-panel ${isSetTab ? "active" : ""}" data-panel="settings">
-                        <div class="gcost-tab-desc">크레딧 지갑, 환율, 모델 단가 프리셋, 예산 알림과 백업·복원을 관리할 수 있어요.</div>
                         ${settingsTabHtml}
                     </div>
-                </div>
-
-                <div class="gcost-modal-footer">
-                    ${result ? `<button type="button" id="gcost_apply_badges_btn" class="gcost-btn gcost-btn-primary ${isChatTab ? "" : "gcost-hidden"}">배지 일괄 적용</button>` : ""}
-                    <button type="button" id="gcost_close_modal_btn" class="gcost-btn">닫기</button>
                 </div>
             </div>
             ${buildPriceTablePopoverHtml(settings)}
@@ -7364,10 +7493,23 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
     $("body").append(modalHtml);
     applyThemeClass(settings);
 
+    const $mainModalEl = modalHtml.find(".gcost-main-modal");
+    const $modalBodyEl = modalHtml.find(".gcost-modal-body");
+    const updateBottomFade = () => {
+        const el = $modalBodyEl[0];
+        if (!el) return;
+        const hasMoreBelow = (el.scrollHeight - el.clientHeight - el.scrollTop) > 8;
+        $mainModalEl.toggleClass("has-bottom-fade", hasMoreBelow);
+    };
+    $modalBodyEl.on("scroll", updateBottomFade);
+    modalHtml.find("details").on("toggle", () => requestAnimationFrame(updateBottomFade));
+    requestAnimationFrame(updateBottomFade);
+
     const refreshLiveAndCachePanels = () => {
         modalHtml.find(".gcost-live-inner").html(buildLiveStatsHtml(modalLogFilter, modalLogLimit, modalLiveSeg));
         modalHtml.find(".gcost-cache-inner").html(buildCacheAnalysisHtml());
         syncDarkThemeInputs(modalHtml[0], resolveEffectiveDarkTheme(getSettings()));
+        requestAnimationFrame(updateBottomFade);
     };
 
     const closeConnPopover = () => {
@@ -7631,12 +7773,12 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
 
     modalHtml.find(".gcost-tab-btn").on("click", function () {
         const target = $(this).data("tab");
-        modalHtml.find(".gcost-tab-btn").removeClass("active");
-        $(this).addClass("active");
+        modalHtml.find(".gcost-tab-btn").removeClass("active").attr("aria-selected", "false");
+        $(this).addClass("active").attr("aria-selected", "true");
         modalHtml.find(".gcost-tab-panel").removeClass("active");
         modalHtml.find(`.gcost-tab-panel[data-panel="${target}"]`).addClass("active");
-        modalHtml.find("#gcost_apply_badges_btn").toggleClass("gcost-hidden", target !== "chat");
         $pricePopover.removeClass("is-pinned is-visible");
+        requestAnimationFrame(updateBottomFade);
     });
 
     // 모델별 기본 단가표 ? 팝오버 (모달 레이아웃·스크롤에 영향 없는 fixed 배치: ? 바로 위, 모바일/좁은 화면 자동 클램핑)
@@ -7777,11 +7919,23 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
     let modalAutoCacheRate = !!settings.autoCacheRate;
     let modalAutoBasePrompt = !!settings.autoBasePrompt;
 
+    const syncCalibSummaryPill = () => {
+        const consOn = modalHtml.find("#gcost_modal_conservative_mode").is(":checked");
+        const pct = normalizeConservativeMarginPct(modalHtml.find("#gcost_modal_conservative_pct").val());
+        const parts = [];
+        if (consOn) parts.push(`보수적 +${pct}%`);
+        parts.push((modalAutoCacheRate && modalAutoBasePrompt) ? "자동" : "일부 수동");
+        modalHtml.find("#gcost_calib_summary_pill").text(parts.join(" · ")).toggleClass("is-active", consOn);
+    };
+
     modalHtml.find("#gcost_modal_cache_rate").on("input", function () {
         modalAutoCacheRate = false;
         modalHtml.find("#gcost_modal_cache_val").text(`${$(this).val()}%`);
         modalHtml.find("#gcost_modal_auto_cache_btn").removeClass("active").text("자동 맞춤");
+        modalHtml.find("#gcost_modal_cache_auto_tag").removeClass("is-auto").text("수동");
+        modalHtml.find("#gcost_modal_cache_wrap").removeClass("is-auto-mode");
         modalHtml.find("#gcost_modal_cache_detail").text("수동 설정값").attr("title", "수동 설정값");
+        syncCalibSummaryPill();
     });
 
     modalHtml.find("#gcost_modal_auto_cache_btn").on("click", function () {
@@ -7790,8 +7944,11 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         modalAutoCacheRate = true;
         modalHtml.find("#gcost_modal_cache_rate").val(est.rate);
         modalHtml.find("#gcost_modal_cache_val").text(`${est.rate}%`);
+        modalHtml.find("#gcost_modal_cache_auto_tag").addClass("is-auto").text("자동");
+        modalHtml.find("#gcost_modal_cache_wrap").addClass("is-auto-mode");
         modalHtml.find("#gcost_modal_cache_detail").text(est.detail).attr("title", `현재 기준: ${est.detail}`);
         $(this).addClass("active").text("자동").attr("title", `현재 기준: ${est.detail}`);
+        syncCalibSummaryPill();
         if (window.toastr) {
             toastr.info(`추정 캐시 적중률 ${est.rate}% (${est.detail})`);
         }
@@ -7799,8 +7956,12 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
 
     modalHtml.find("#gcost_modal_base_prompt").on("input", function () {
         modalAutoBasePrompt = false;
+        $(this).removeClass("is-auto-mode");
         modalHtml.find("#gcost_modal_auto_base_btn").removeClass("active").text("자동 측정");
-        modalHtml.find("#gcost_modal_base_detail").text("수동 입력값").attr("title", "수동 입력값");
+        modalHtml.find("#gcost_modal_base_auto_tag").removeClass("is-auto").text("수동");
+        modalHtml.find("#gcost_base_help_pop").text("수동 입력값");
+        modalHtml.find("#gcost_base_help_btn").attr("title", "수동 입력값");
+        syncCalibSummaryPill();
     });
 
     modalHtml.find("#gcost_modal_auto_base_btn").on("click", async function () {
@@ -7809,12 +7970,24 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         const est = await estimateBasePromptTokens(upToIndex);
         modalAutoBasePrompt = true;
         const tipText = est.tooltip || `현재 산출: ${est.detail}`;
-        modalHtml.find("#gcost_modal_base_prompt").val(est.tokens).attr("title", tipText);
-        modalHtml.find("#gcost_modal_base_detail").text(est.detail).attr("title", tipText);
+        modalHtml.find("#gcost_modal_base_prompt").val(est.tokens).addClass("is-auto-mode").attr("title", tipText);
+        modalHtml.find("#gcost_modal_base_auto_tag").addClass("is-auto").text("자동");
+        modalHtml.find("#gcost_base_help_pop").text(tipText);
+        modalHtml.find("#gcost_base_help_btn").attr("title", tipText);
         $btn.addClass("active").text("자동").attr("title", tipText);
+        syncCalibSummaryPill();
         if (window.toastr) {
             toastr.info(`고정 프롬프트 ${est.tokens.toLocaleString()}t (${est.detail})`);
         }
+    });
+
+    modalHtml.find("#gcost_base_help_btn").on("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        const pop = modalHtml.find("#gcost_base_help_pop");
+        const willOpen = !pop.is(":visible");
+        pop.toggle(willOpen);
+        $(this).attr("aria-expanded", willOpen ? "true" : "false");
     });
 
     modalHtml.on("click", "#gcost_open_monthly_report_btn", () => {
@@ -7864,11 +8037,10 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         e.stopPropagation();
         const modelName = String($(this).data("model-name") || "").trim();
         if (!modelName) return;
-        modalHtml.find(".gcost-tab-btn").removeClass("active");
-        modalHtml.find('.gcost-tab-btn[data-tab="settings"]').addClass("active");
+        modalHtml.find(".gcost-tab-btn").removeClass("active").attr("aria-selected", "false");
+        modalHtml.find('.gcost-tab-btn[data-tab="settings"]').addClass("active").attr("aria-selected", "true");
         modalHtml.find(".gcost-tab-panel").removeClass("active");
         modalHtml.find('.gcost-tab-panel[data-panel="settings"]').addClass("active");
-        modalHtml.find("#gcost_apply_badges_btn").addClass("gcost-hidden");
 
         modalHtml.find("#gcost_modal_preset").val("custom").trigger("change");
         modalHtml.find("#gcost_modal_custom_name").val(modelName.slice(0, 30));
@@ -7911,6 +8083,69 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         openCostModal(upToIndex, "settings", { silent: true });
     });
 
+    modalHtml.find("#gcost_conservative_help_btn").on("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        const pop = modalHtml.find("#gcost_conservative_help_pop");
+        const willOpen = !pop.is(":visible");
+        pop.toggle(willOpen);
+        $(this).attr("aria-expanded", willOpen ? "true" : "false");
+    });
+
+    modalHtml.find("#gcost_modal_conservative_mode").on("change", function () {
+        const checked = $(this).is(":checked");
+        const pct = normalizeConservativeMarginPct(modalHtml.find("#gcost_modal_conservative_pct").val());
+        updateSettings({ conservativeMode: checked, conservativeMarginPct: pct });
+        if (window.toastr) {
+            toastr.info(checked
+                ? `보수적 계산 모드(+${pct}%)를 적용했습니다.`
+                : "보수적 계산 모드를 해제했습니다.");
+        }
+        openCostModal(upToIndex, "settings", { silent: true, keepCalibOpen: true });
+    });
+
+    let conservativeRerenderTimer = null;
+    let isModalPointerDown = false;
+    let pendingConservativeRerender = false;
+    const scheduleConservativeRerender = () => {
+        if (conservativeRerenderTimer) clearTimeout(conservativeRerenderTimer);
+        conservativeRerenderTimer = setTimeout(() => {
+            conservativeRerenderTimer = null;
+            if (document.body.contains(modalHtml[0])) {
+                openCostModal(upToIndex, "settings", { silent: true, keepCalibOpen: true });
+            }
+        }, 0);
+    };
+    const handleModalPointerRelease = () => {
+        isModalPointerDown = false;
+        if (pendingConservativeRerender) {
+            pendingConservativeRerender = false;
+            scheduleConservativeRerender();
+        }
+    };
+    modalHtml.on("pointerdown", () => {
+        isModalPointerDown = true;
+        window.addEventListener("pointerup", handleModalPointerRelease, { once: true });
+        window.addEventListener("pointercancel", handleModalPointerRelease, { once: true });
+    });
+
+    modalHtml.find("#gcost_modal_conservative_pct").on("change", function () {
+        const pct = normalizeConservativeMarginPct($(this).val());
+        $(this).val(pct);
+        updateSettings({ conservativeMarginPct: pct });
+        if (getSettings().conservativeMode) {
+            if (window.toastr) {
+                toastr.info(`보수적 계산 여유분을 +${pct}%로 변경했습니다.`);
+            }
+            // [v3.5.8 QA R1/L2] 포인터를 꾹 누른 상태(길게 누르기 포함)에서는 리렌더를 보류해 클릭 씹힘 원천 차단
+            if (isModalPointerDown) {
+                pendingConservativeRerender = true;
+            } else {
+                scheduleConservativeRerender();
+            }
+        }
+    });
+
     modalHtml.on("click", ".gcost-tier-chip", function () {
         const nextTier = String($(this).data("tier") || "auto");
         const patch = { serviceTierMode: nextTier };
@@ -7945,37 +8180,29 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         }
     });
 
-    // 커스텀 프리셋 목록에 추가 버튼
-    // 중계 단가 배수 빠른 칩 · 직접 설정 토글 · 입력 연동
-    const syncProxyMultBadge = (multVal) => {
-        const $badge = modalHtml.find("#gcost_modal_proxy_mult_val");
-        $badge.text(`적용 ×${multVal}`).toggleClass("is-modified", Math.abs(multVal - 1) >= 0.0005);
-    };
-    modalHtml.find(".gcost-proxy-chip").on("click", function () {
-        const multVal = parseFloat($(this).data("mult"));
-        if (!Number.isFinite(multVal) || multVal <= 0) return;
-        modalHtml.find("#gcost_modal_proxy_mult").val(multVal);
-        syncProxyMultBadge(multVal);
-        modalHtml.find(".gcost-proxy-chip, #gcost_modal_proxy_custom_btn").removeClass("active");
-        $(this).addClass("active");
-        modalHtml.find("#gcost_modal_proxy_custom_tray").slideUp(140);
+    // 중계 단가 배수 드롭다운 · 직접 설정 토글 · 도움말 연동
+    modalHtml.find("#gcost_proxy_help_btn").on("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        const pop = modalHtml.find("#gcost_proxy_help_pop");
+        const willOpen = !pop.is(":visible");
+        pop.toggle(willOpen);
+        $(this).attr("aria-expanded", willOpen ? "true" : "false");
     });
-    modalHtml.find("#gcost_modal_proxy_custom_btn").on("click", function () {
+    modalHtml.find("#gcost_modal_proxy_select").on("change", function () {
+        const val = String($(this).val() || "1");
         const $tray = modalHtml.find("#gcost_modal_proxy_custom_tray");
-        if ($tray.is(":visible")) {
-            $tray.slideUp(140);
+        if (val === "custom") {
+            $tray.slideDown(140, () => {
+                modalHtml.find("#gcost_modal_proxy_mult").trigger("focus").trigger("select");
+            });
             return;
         }
-        modalHtml.find(".gcost-proxy-chip").removeClass("active");
-        $(this).addClass("active");
-        $tray.slideDown(150, () => {
-            modalHtml.find("#gcost_modal_proxy_mult").trigger("focus").trigger("select");
-        });
-    });
-    modalHtml.find("#gcost_modal_proxy_mult").on("input", function () {
-        const multVal = parseFloat($(this).val());
-        const disp = Number.isFinite(multVal) && multVal > 0 ? Math.min(10, Math.max(0.05, Math.round(multVal * 1000) / 1000)) : 1;
-        syncProxyMultBadge(disp);
+        const multVal = parseFloat(val);
+        if (Number.isFinite(multVal) && multVal > 0) {
+            modalHtml.find("#gcost_modal_proxy_mult").val(multVal);
+        }
+        $tray.slideUp(120);
     });
 
     modalHtml.find("#gcost_modal_add_custom_btn").on("click", () => {
@@ -8055,14 +8282,6 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         openCostModal(upToIndex, "settings", { silent: true });
     });
 
-    // 모달 내 설정 탭 백업 / 복원
-    modalHtml.find("#gcost_modal_export_btn").on("click", () => exportCostData());
-    modalHtml.find("#gcost_modal_import_btn").on("click", () => {
-        triggerImportCostData(() => {
-            openCostModal(upToIndex, "settings", { silent: true });
-        });
-    });
-
     let modalBudgetCurrency = getBudgetCurrency(getSettings());
     modalHtml.on("click", ".gcost-budget-cur-btn", function () {
         const nextCur = String($(this).data("bcur") || "KRW").toUpperCase();
@@ -8083,6 +8302,11 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
     });
 
     modalHtml.find("#gcost_modal_save_recalc").on("click", () => {
+        pendingConservativeRerender = false;
+        if (conservativeRerenderTimer) {
+            clearTimeout(conservativeRerenderTimer);
+            conservativeRerenderTimer = null;
+        }
         const newRate = parseFloat(modalHtml.find("#gcost_modal_exchange_rate").val());
         const newJpyRate = parseFloat(modalHtml.find("#gcost_modal_jpy_rate").val());
         const newPreset = modalHtml.find("#gcost_modal_preset").val();
@@ -8094,11 +8318,15 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         const newMonthlyBudget = rawMonthlyBudgetStr === "" ? 0 : parseFloat(rawMonthlyBudgetStr);
         const newVertexRegional = modalHtml.find("#gcost_modal_vertex_regional").is(":checked");
         const newProxyMult = parseFloat(modalHtml.find("#gcost_modal_proxy_mult").val());
+        const newConservativeMode = modalHtml.find("#gcost_modal_conservative_mode").is(":checked");
+        const newConservativePct = normalizeConservativeMarginPct(modalHtml.find("#gcost_modal_conservative_pct").val());
 
         const patch = {
             autoBasePrompt: modalAutoBasePrompt,
             autoCacheRate: modalAutoCacheRate,
             vertexRegionalMarkup: newVertexRegional,
+            conservativeMode: newConservativeMode,
+            conservativeMarginPct: newConservativePct,
             budgetCurrency: modalBudgetCurrency,
         };
         if (Number.isFinite(newProxyMult) && newProxyMult > 0) {
@@ -8148,8 +8376,15 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
 
     const closeModal = () => modalHtml.remove();
     let modalOverlayMouseDown = false;
-    modalHtml.find("#gcost_open_extset_btn").on("click", () => openExtensionSettingsModal(() => refreshLiveAndCachePanels()));
-    modalHtml.find(".gcost-modal-close, #gcost_close_modal_btn").on("click", closeModal);
+    modalHtml.find("#gcost_open_extset_btn").on("click", () => openExtensionSettingsModal((fullReload) => {
+        if (fullReload) {
+            const curTab = modalHtml.find(".gcost-tab-btn.active").data("tab") || "settings";
+            openCostModal(upToIndex, curTab, { silent: true });
+        } else {
+            refreshLiveAndCachePanels();
+        }
+    }));
+    modalHtml.find(".gcost-modal-close").on("click", closeModal);
     modalHtml.on("mousedown", function (e) {
         modalOverlayMouseDown = $(e.target).hasClass("gcost-modal-overlay");
     });
@@ -8162,6 +8397,11 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         modalHtml.find("#gcost_apply_badges_btn").on("click", async () => {
             let appliedCount = 0;
             let preservedCount = 0;
+            const badgeTierState = getEstimateTierState(
+                settings,
+                settings.preset === "custom" || Boolean(activePresetObj?.isCustom),
+                isGeminiPresetKey(settings.preset)
+            );
             result.turnRecords.forEach(t => {
                 const msg = chat[t.index];
                 if (!msg) return;
@@ -8183,6 +8423,10 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
                     totalInput: t.totalInput,
                     isHighTier: t.isHighTier,
                     isEstimated: true,
+                    isFlex: badgeTierState.isFlex,
+                    regionalMult: badgeTierState.regionalMult,
+                    proxyMult: badgeTierState.proxyMult,
+                    conservativeMult: badgeTierState.conservativeMult,
                     costUsd: t.costUsd,
                     costKrw: t.costKrw,
                     exchangeRate: settings.exchangeRate,
@@ -8328,7 +8572,7 @@ function renderAllBadges() {
 
         const turnText = formatCost(baseUsd, baseKrw, settings.displayMode, curJpy100);
         const totalText = formatCost(cumulativeUsd, cumulativeKrw, settings.displayMode, curJpy100);
-        const sig = `${settings.displayMode}|${curJpy100}|${info.modelLabel || ""}|${turnText}|${totalText}|${rerollCount}|${Math.round(turnTotalKrw)}|${info.isHighTier ? 1 : 0}|${info.isEstimated ? 1 : 0}|${info.isFlex ? 1 : 0}|${info.regionalMult || 1}|${info.proxyMult || 1}`;
+        const sig = `${settings.displayMode}|${curJpy100}|${info.modelLabel || ""}|${turnText}|${totalText}|${rerollCount}|${Math.round(turnTotalKrw)}|${info.isHighTier ? 1 : 0}|${info.isEstimated ? 1 : 0}|${info.isFlex ? 1 : 0}|${info.regionalMult || 1}|${info.proxyMult || 1}|${info.conservativeMult || 1}`;
 
         // [최적화] 이미 동일한 내용의 배지가 붙어 있으면 DOM을 건드리지 않고 스킵 (리플로우 99% 감소)
         const existingBadge = blockEl.querySelector(":scope > .gcost-badge");
@@ -8340,6 +8584,8 @@ function renderAllBadges() {
 
         const modelTag = info.modelLabel ? `<span class="gcost-model-pill">${escapeHtml(info.modelLabel)}</span>` : "";
         const flexPill = info.isFlex ? `<span class="gcost-flex-pill">Flex</span>` : "";
+        const consPctBadge = Number(info.conservativeMult) > 1 ? Math.round((Number(info.conservativeMult) - 1) * 1000) / 10 : 0;
+        const consPill = consPctBadge > 0 ? `<span class="gcost-cons-pill" title="보수적 계산 +${consPctBadge}% 적용">(+${consPctBadge}%)</span>` : "";
         const rerollTag = rerollCount > 0
             ? `<span class="gcost-reroll-tag" title="리롤/재생성 ${rerollCount}회 추가 (이 턴 총 ${Math.round(turnTotalKrw).toLocaleString()}원)">리롤+${rerollCount} · ${Math.round(turnTotalKrw).toLocaleString()}원</span>`
             : "";
@@ -8367,6 +8613,7 @@ function renderAllBadges() {
         if (info.isFlex) multTags.push("Flex -50%");
         else if (Number(info.regionalMult) > 1) multTags.push("리전 +10%");
         if (Number(info.proxyMult) && Number(info.proxyMult) !== 1) multTags.push(`중계 ×${Number(info.proxyMult)}`);
+        if (Number(info.conservativeMult) > 1) multTags.push(`보수적 +${Math.round((Number(info.conservativeMult) - 1) * 1000) / 10}%`);
         const multSuffix = multTags.length > 0 ? ` (${multTags.join(" · ")})` : "";
 
         const tooltipLines = [
@@ -8387,7 +8634,7 @@ function renderAllBadges() {
         badgeEl.setAttribute("title", tooltipLines.join("\n"));
         badgeEl.dataset.mesid = String(index);
         badgeEl.dataset.sig = sig;
-        badgeEl.innerHTML = `${modelTag}${flexPill}<span class="gcost-turn-cost">${estPrefix}${turnText}</span>${rerollTag}<span class="gcost-sep">·</span><span class="gcost-total-cost">누적 ${totalText}</span>${tierTag}`;
+        badgeEl.innerHTML = `${modelTag}${flexPill}<span class="gcost-turn-cost">${estPrefix}${turnText}</span>${consPill}${rerollTag}<span class="gcost-sep">·</span><span class="gcost-total-cost">누적 ${totalText}</span>${tierTag}`;
 
         blockEl.appendChild(badgeEl);
         domChanged = true;
