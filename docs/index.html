@@ -1549,7 +1549,7 @@
           </svg>
         </span>
         <span>Gemini Cost Calculator</span>
-        <span class="brand-ver mono">v3.6.0</span>
+        <span class="brand-ver mono">v3.6.1</span>
       </a>
 
       <nav class="toc" id="tocNav" aria-label="섹션 이동">
@@ -1582,7 +1582,7 @@
           <div>
             <div class="hero-eyebrow mono">
               <span class="hero-eyebrow-dot"></span>
-              <span>SillyTavern Extension · v3.6.0 · 100% Local</span>
+              <span>SillyTavern Extension · v3.6.1 · 100% Local</span>
             </div>
             <h1>실리태번 API 비용을<br />가장 투명하게 계산하고 관리하세요.</h1>
             <p class="hero-desc">
@@ -1759,11 +1759,11 @@
         </div>
       </section>
 
-      <!-- 03. GCC 화면 미리보기 체험 (실제 v3.6.0 모달 UI 재현) -->
+      <!-- 03. GCC 화면 미리보기 체험 (실제 v3.6.1 모달 UI 재현) -->
       <section id="preview" class="section-card">
         <span class="sec-eyebrow mono">03 · LIVE UI PREVIEW</span>
         <h2 class="sec-h2">GCC 화면 미리 체험해 보기</h2>
-        <p class="sec-lead">실제 GCC v3.6.0의 4개 탭(현재 채팅 · 전체 내역 · 캐싱 분석 · 비용 설정)과 개편된 확장 설정·접이식 계산 보정·월간 영수증을 아래에서 직접 눌러 둘러볼 수 있습니다.</p>
+        <p class="sec-lead">실제 GCC v3.6.1의 4개 탭(현재 채팅 · 전체 내역 · 캐싱 분석 · 비용 설정)과 개편된 확장 설정·접이식 계산 보정·월간 영수증을 아래에서 직접 눌러 둘러볼 수 있습니다.</p>
 
         <div class="gmock-shell">
           <div class="gmock-head">
@@ -1776,7 +1776,7 @@
                 <path d="M10 14v3.5c0 1.33 2.46 2.4 5.5 2.4s5.5-1.07 5.5-2.4V14" />
               </svg>
               <span>Gemini 비용 계산기</span>
-              <span class="tag mono" style="margin:0;">v3.6.0</span>
+              <span class="tag mono" style="margin:0;">v3.6.1</span>
             </div>
             <div class="gmock-head-r">
               <button type="button" id="pToggleExtBtn" class="p-chip-act">⚙ 확장 설정</button>
@@ -2451,23 +2451,34 @@
 
         <div class="log-card" style="border-color:var(--ink);border-left:4px solid var(--ink);background:var(--surface-2);margin-bottom:14px;">
           <div class="log-head">
-            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · 최근 업데이트(v3.6.0) 핵심 포인트</strong></div>
+            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · 최근 업데이트(v3.6.0 ~ v3.6.1) 핵심 포인트</strong></div>
           </div>
           <p style="font-size:13.5px;color:var(--ink-2);margin:6px 0 10px;">
-            기능을 계속 추가하다 보니 UI가 점점 지저분해져서, <strong>v3.6.0에서 전체 4개 탭과 확장 설정 UI를 한 번 싹 정리</strong>하고 <strong>보수적 계산 모드</strong>를 함께 담았습니다.
+            <strong>v3.6.0</strong>에서 전체 4개 탭과 확장 설정 UI를 한 번 싹 정리하고 <strong>보수적 계산 모드</strong>를 도입한 데 이어, <strong>v3.6.1</strong>에서 스크롤·미저장 입력 보존, 320px 모바일 지갑 레이아웃, 접근성·메모리 안정성을 다듬었습니다.
           </p>
           <ul>
-            <li><strong>전체 4개 탭 · 확장 설정 UI 대개편:</strong> <code>[비용 설정]</code>을 지갑·환율·모델·요금·접이식 <code>계산 보정</code>·예산 카드로 정리하고, On/Off는 토글·단일 선택은 세그먼트·중계 배수는 드롭다운으로 통일했습니다. 하단 중복 닫기 버튼을 없애고 스크롤 끝단 자동 페이드를 적용했습니다.</li>
+            <li><strong>재렌더 상태·스크롤 완전 보존 (v3.6.1):</strong> <code>[비용 설정]</code>에서 토글·티어·지갑을 조작하거나 다른 탭을 다녀와도 스크롤 위치, 미저장 환율·프리셋·예산·지갑 추가/편집 입력값, <code>[전체 내역]</code> 활성 탭이 그대로 유지됩니다.</li>
+            <li><strong>전체 4개 탭 · 확장 설정 UI 대개편 (v3.6.0):</strong> <code>[비용 설정]</code>을 지갑·환율·모델·요금·접이식 <code>계산 보정</code>·예산 카드로 정리하고, On/Off는 토글·단일 선택은 세그먼트·중계 배수는 드롭다운으로 통일했습니다.</li>
             <li><strong>보수적 계산 모드 (여유분 <code>1~50%</code> 자유 설정):</strong> <code>[비용 설정 → 계산 보정]</code>에서 안전 여유분(기본 <code>5%</code>)을 설정하면 말풍선 배지·최근 로그·통계·크레딧 지갑 차감·예산 알림 전체에 일관되게 반영됩니다.</li>
-            <li><strong>전체 내역 5종 통합 탭 &amp; 다중 API 키 실시간 매칭:</strong> <code>최근 로그 | 모델별 | 용도·확장 | 일자별 | 채팅방별</code> 5개 탭, 지갑 예상 소진일, 통합 <code>CSV</code> 내보내기, 원클릭 <code>+단가</code> 등록 및 소급 교정을 지원합니다.</li>
           </ul>
         </div>
 
         <div class="log-timeline">
           <div class="log-card latest">
             <div class="log-head">
-              <div><span class="tag tag-dark mono">v3.6.0</span><strong>전체 4개 탭 · 확장 설정 UI 대개편 &amp; 보수적 계산 모드</strong></div>
+              <div><span class="tag tag-dark mono">v3.6.1</span><strong>스크롤·미저장 입력 보존 · 320px 모바일 지갑 · 접근성 &amp; 안정성 패치</strong></div>
               <span class="tag mono" style="margin:0;">최신</span>
+            </div>
+            <ul>
+              <li><strong>재렌더 시 스크롤·미저장 입력·탭 상태 완전 보존:</strong> 보수적 모드·Vertex 할증·티어 변경·지갑 조작이나 다른 탭 경유 후에도 스크롤 위치, 미저장 환율·프리셋·통화별 예산·지갑 추가/편집 입력값, <code>[전체 내역]</code> 세그먼트와 필터가 초기화되지 않고 그대로 유지됩니다.</li>
+              <li><strong>320px 모바일 지갑 행 넘침 해소 &amp; 터치 영역 보강:</strong> 아주 좁은 화면(320px)에서도 긴 지갑 이름이 말줄임 처리되어 잔액과 편집·충전·보정·삭제 버튼이 잘리지 않게 고쳤으며, 터치 기기(<code>pointer: coarse</code>)의 소형 버튼 터치 영역을 <code>24~28px</code> 이상으로 키웠습니다.</li>
+              <li><strong>통계 격리 · 키보드 접근성 · 내부 최적화:</strong> <code>오늘 기록 초기화</code> 후 커스텀 단가 소급 재계산 시 초기화된 기록이 새 일별 통계에 섞이지 않도록 막았고, 메인 모달 <code>role="dialog"</code>·<code>&lt;button&gt;</code> 닫기 버튼·닫기 후 포커스 복원, 포인터 리스너 정리 및 미사용 CSS 200줄 경량화를 완료했습니다.</li>
+            </ul>
+          </div>
+
+          <div class="log-card">
+            <div class="log-head">
+              <div><span class="tag tag-dark mono">v3.6.0</span><strong>전체 4개 탭 · 확장 설정 UI 대개편 &amp; 보수적 계산 모드</strong></div>
             </div>
             <ul>
               <li><strong>전체 4개 탭 · 확장 설정 UI 대개편:</strong> 기능을 추가하다 보니 지저분해진 화면을 한 번 싹 정리했습니다. <code>[비용 설정]</code>을 카드 위계와 접이식 <code>계산 보정</code>으로 정돈하고, 토글·세그먼트·중계 배수 드롭다운으로 컨트롤을 통일했습니다. 백업·복원은 <code>⚙ 확장 설정 → 데이터 관리</code>로 모았고, 중복 하단 닫기 제거 및 스크롤 끝단 자동 페이드를 적용했습니다.</li>

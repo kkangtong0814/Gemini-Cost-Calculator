@@ -3,23 +3,23 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.6.0";
+const EXT_VERSION = "3.6.1";
 // 버전 업데이트 시 기존 사용자에게 1회 표시할 새 기능 안내 설정
 // type: "minor" (마이너 업데이트) | "hotfix" (긴급 업데이트) | "major" (메이저 업데이트)
 const WHATS_NEW_RELEASE = {
     type: "minor",
     typeLabel: "마이너 업데이트",
-    headline: "전체 4개 탭·확장 설정 UI를 깔끔하게 정리하고 보수적 계산 모드를 추가했어요",
+    headline: "비용 설정 재렌더 시 스크롤·입력값 유지와 모바일·통계 안정화를 적용했어요",
     footerNote: `Gemini Cost Calculator v${EXT_VERSION}에서 확인해보세요!`,
 };
 const WHATS_NEW_ITEMS = [
     {
-        title: "전체 4개 탭 · 확장 설정 UI 대개편",
-        desc: "[비용 설정]을 크레딧 지갑·환율·모델·요금·접이식 계산 보정·예산 카드로 정리하고, 토글·세그먼트·드롭다운으로 컨트롤을 통일했어요. 하단 중복 닫기 버튼을 없애 화면을 더 넓게 쓰고, 백업·복원은 [확장 설정]의 데이터 관리로 모았어요.",
+        title: "비용 설정·전체 내역 상태 및 스크롤 위치 유지",
+        desc: "[비용 설정]에서 보수적 모드·할증·티어 등을 바꿀 때 스크롤이 맨 위로 튀거나 미저장 입력값이 초기화되던 현상을 수정했어요. [전체 내역]에서 지갑 충전·보정 후에도 보고 있던 탭과 필터가 그대로 유지돼요.",
     },
     {
-        title: "보수적 계산 모드 (여유분 1~50% 자유 설정)",
-        desc: "[비용 설정 → 계산 보정]에서 보수적 계산 모드를 켜고 여유분(1~50%, 기본 5%)을 지정하면 말풍선 배지·통계·크레딧 지갑 차감·예산 전체에 여유분을 더해 실제 청구보다 보수적으로 추정·차감해요.",
+        title: "320px 모바일 지갑 행·터치 영역·소급 재계산 보강",
+        desc: "초소형 모바일(320px)에서 지갑 잔액·버튼이 잘리지 않게 고치고 터치 영역과 키보드 닫기 접근성을 보강했어요. 오늘 지출 초기화 후 커스텀 단가 소급 재계산 시 초기화된 기록이 통계에 섞이지 않도록 차단했습니다.",
     },
 ];
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
@@ -2491,8 +2491,8 @@ function recalcFallbackLogsForCustomPreset(customPreset) {
             }
         }
 
-        // 일별 통계 차액 보정
-        if (l.date && stats[l.date]) {
+        // 일별 통계 차액 보정 (오늘 지출 초기화로 분리된 statsDetached 로그는 통계에 재가산 금지)
+        if (l.date && stats[l.date] && !l.statsDetached) {
             const day = stats[l.date];
             const dUsd = newUsd - oldUsd;
             const dKrw = newKrw - oldKrw;
@@ -7178,6 +7178,80 @@ function buildConnectionPopoverHtml(connData) {
 }
 
 function renderCombinedModal(settings, result, defaultTab, upToIndex = null, basePromptInfo = null, cacheRateInfo = null, opts = {}) {
+    // [v3.6.1 QA R1/N1/N2/N3] silent 재렌더 시 미저장 입력·세그먼트·접이식 상태 보존 (스크롤·포커스는 동일 탭일 때만)
+    const $prevOverlay = $(".gcost-modal-overlay").has(".gcost-main-modal").first();
+    const prevActiveTab = $prevOverlay.length ? String($prevOverlay.find(".gcost-tab-btn.active").data("tab") || "") : "";
+    const prevFocusBeforeModal = $prevOverlay.length
+        ? ($prevOverlay.data("gcostPrevFocus") || null)
+        : (document.activeElement && typeof document.activeElement.focus === "function" ? document.activeElement : null);
+    const isSilentRerender = Boolean(opts?.silent && $prevOverlay.length);
+    const isSameTab = prevActiveTab === defaultTab;
+    const shouldPreserveDrafts = isSilentRerender && defaultTab !== "chat";
+    let prevState = null;
+    if (isSilentRerender) {
+        const prevBodyEl = $prevOverlay.find(".gcost-main-modal > .gcost-modal-body")[0];
+        const activeEl = document.activeElement;
+        const activeFocusId = (isSameTab && activeEl && $prevOverlay[0]?.contains(activeEl) && activeEl.id) ? activeEl.id : "";
+        const $addForm = $prevOverlay.find("#gcost_w_add_form");
+        const walletAddOpen = opts?.resetWalletForm ? false : ($addForm.length > 0 && $addForm.css("display") !== "none");
+        let walletEditDraft = null;
+        if (shouldPreserveDrafts && !opts?.resetWalletEdit) {
+            const $openEdit = $prevOverlay.find(".gcost-wallet-edit-box").filter(function () {
+                return $(this).css("display") !== "none";
+            }).first();
+            if ($openEdit.length) {
+                walletEditDraft = {
+                    id: String($openEdit.attr("data-wallet-edit-id") || ""),
+                    name: $openEdit.find(".gcost-we-name").val(),
+                    provider: $openEdit.find(".gcost-we-provider").val(),
+                    keys: $openEdit.find(".gcost-we-keys").val(),
+                    expires: $openEdit.find(".gcost-we-expires").val(),
+                    mult: $openEdit.find(".gcost-we-mult").val(),
+                    plat: String($openEdit.find(".gcost-we-plat-pills").attr("data-plat-value") || ""),
+                };
+            }
+        }
+        prevState = {
+            sameTab: isSameTab,
+            scrollTop: (isSameTab && prevBodyEl) ? prevBodyEl.scrollTop : 0,
+            activeFocusId,
+            liveSeg: String($prevOverlay.find(".gcost-live-seg-btn.active").data("seg") || "logs"),
+            logFilter: String($prevOverlay.find(".gcost-log-filters .gcost-filter-chip.active").data("filter") || "all"),
+            logLimit: parseInt($prevOverlay.find(".gcost-live-seg-wrap").attr("data-log-limit"), 10) || 8,
+            calibOpen: $prevOverlay.find("#gcost_calib_details").prop("open") === true,
+            rateTab: String($prevOverlay.find(".gcost-rate-tab-btn[data-rate-tab].active").data("rate-tab") || "usd"),
+            walletAddOpen,
+            walletAddDraft: walletAddOpen ? {
+                name: $prevOverlay.find("#gcost_w_name").val(),
+                currency: $prevOverlay.find("#gcost_w_currency").val(),
+                amount: $prevOverlay.find("#gcost_w_amount").val(),
+                expires: $prevOverlay.find("#gcost_w_expires").val(),
+                profile: $prevOverlay.find("#gcost_w_profile").val(),
+            } : null,
+            walletEditDraft,
+            budgetCur: String($prevOverlay.find(".gcost-budget-cur-btn.active").data("bcur") || getBudgetCurrency(settings)).toUpperCase(),
+            budgetDrafts: shouldPreserveDrafts ? ($prevOverlay.data("gcostBudgetDrafts") || null) : null,
+            dirty: shouldPreserveDrafts ? {
+                exchangeRate: $prevOverlay.find("#gcost_modal_exchange_rate").val(),
+                jpyRate: $prevOverlay.find("#gcost_modal_jpy_rate").val(),
+                preset: opts?.resetPresetDraft ? null : $prevOverlay.find("#gcost_modal_preset").val(),
+                customName: $prevOverlay.find("#gcost_modal_custom_name").val(),
+                customKeywords: $prevOverlay.find("#gcost_modal_custom_keywords").val(),
+                inBase: $prevOverlay.find("#gcost_modal_in_base").val(),
+                cacheBase: $prevOverlay.find("#gcost_modal_cache_base").val(),
+                outBase: $prevOverlay.find("#gcost_modal_out_base").val(),
+                proxySelect: $prevOverlay.find("#gcost_modal_proxy_select").val(),
+                proxyMult: $prevOverlay.find("#gcost_modal_proxy_mult").val(),
+                cacheRate: $prevOverlay.find("#gcost_modal_cache_rate").val(),
+                autoCache: $prevOverlay.find("#gcost_modal_auto_cache_btn").hasClass("active"),
+                basePrompt: $prevOverlay.find("#gcost_modal_base_prompt").val(),
+                autoBase: $prevOverlay.find("#gcost_modal_auto_base_btn").hasClass("active"),
+                dailyBudget: $prevOverlay.find("#gcost_modal_daily_budget").val(),
+                monthlyBudget: $prevOverlay.find("#gcost_modal_monthly_budget").val(),
+            } : null,
+        };
+    }
+
     $(".gcost-modal-overlay").remove();
 
     const customLabel = (settings.customName || "").trim() || "직접 입력";
@@ -7415,13 +7489,13 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         `;
     }
 
-    let modalLogFilter = "all";
-    let modalLogLimit = 8;
-    let modalLiveSeg = "logs";
+    let modalLogFilter = prevState?.logFilter || "all";
+    let modalLogLimit = prevState?.logLimit || 8;
+    let modalLiveSeg = prevState?.liveSeg || "logs";
 
     const liveTabHtml = buildLiveStatsHtml(modalLogFilter, modalLogLimit, modalLiveSeg);
     const cacheTabHtml = buildCacheAnalysisHtml();
-    const settingsForRender = opts?.keepCalibOpen ? { ...settings, _keepCalibOpen: true } : settings;
+    const settingsForRender = (opts?.keepCalibOpen || prevState?.calibOpen) ? { ...settings, _keepCalibOpen: true } : settings;
     const settingsTabHtml = buildModalSettingsHtml(settingsForRender, basePromptInfo, cacheRateInfo);
     const isChatTab = defaultTab === "chat";
     const isLiveTab = defaultTab === "live";
@@ -7439,7 +7513,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
 
     const modalHtml = $(`
         <div class="gcost-modal-overlay">
-            <div class="gcost-modal gcost-main-modal">
+            <div class="gcost-modal gcost-main-modal" role="dialog" aria-modal="true" aria-label="Gemini 비용 계산기">
                 <div class="gcost-modal-header">
                     <div class="gcost-modal-title-wrap">
                         <h3>Gemini 비용 계산기</h3>
@@ -7453,7 +7527,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
                             <span class="gcost-conn-caret">▾</span>
                         </button>
                         <button type="button" id="gcost_open_extset_btn" class="${gearErrClass}" title="${escapeHtml(gearTitle)}" aria-label="확장 설정"><i class="fa-solid fa-gear"></i></button>
-                        <span class="gcost-modal-close" title="닫기">✕</span>
+                        <button type="button" class="gcost-modal-close" title="닫기" aria-label="닫기">✕</button>
                     </div>
                     ${connPopoverHtml}
                 </div>
@@ -7706,7 +7780,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         target.updatedAt = Date.now();
         saveWallets(wData);
             if (window.toastr) toastr.success(`[${toastText(target.name)}] 지갑 정보를 저장했습니다.`);
-        openCostModal(upToIndex, "settings", { silent: true });
+        openCostModal(upToIndex, "settings", { silent: true, resetWalletEdit: true });
     });
 
     modalHtml.on("click", "#gcost_w_add_btn", () => {
@@ -7751,7 +7825,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         wData.paused = false;
         saveWallets(wData);
             if (window.toastr) toastr.success(`"${toastText(name)}" 크레딧 지갑을 추가하고 활성화했습니다.`);
-        openCostModal(upToIndex, "settings", { silent: true });
+        openCostModal(upToIndex, "settings", { silent: true, resetWalletForm: true });
     });
 
     modalHtml.on("click", ".gcost-wallet-del-btn", function () {
@@ -7886,13 +7960,21 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
     const syncRateTabBadges = () => {
         const uVal = parseFloat(modalHtml.find("#gcost_modal_exchange_rate").val());
         if (Number.isFinite(uVal) && uVal > 0) {
-            modalHtml.find('.gcost-rate-tab-btn[data-rate-tab="usd"]').text(`달러 ${Math.round(uVal).toLocaleString()}원`);
-            modalHtml.find("#gcost_usd_rate_sub").text(`현재 ${Math.round(uVal).toLocaleString()}원`);
+            const uRounded = Math.round(uVal);
+            modalHtml.find('.gcost-rate-tab-btn[data-rate-tab="usd"]').text(`달러 ${uRounded.toLocaleString()}원`);
+            modalHtml.find("#gcost_usd_rate_sub").text(`현재 ${uRounded.toLocaleString()}원`);
+            modalHtml.find(".gcost-rate-chip[data-rate]").each(function () {
+                $(this).toggleClass("active", Number($(this).data("rate")) === uRounded);
+            });
         }
         const jVal = parseFloat(modalHtml.find("#gcost_modal_jpy_rate").val());
         if (Number.isFinite(jVal) && jVal > 0) {
-            modalHtml.find('.gcost-rate-tab-btn[data-rate-tab="jpy"]').text(`엔화 ${Math.round(jVal).toLocaleString()}원`);
-            modalHtml.find("#gcost_jpy_rate_sub").text(`현재 ${Math.round(jVal).toLocaleString()}원`);
+            const jRounded = Math.round(jVal);
+            modalHtml.find('.gcost-rate-tab-btn[data-rate-tab="jpy"]').text(`엔화 ${jRounded.toLocaleString()}원`);
+            modalHtml.find("#gcost_jpy_rate_sub").text(`현재 ${jRounded.toLocaleString()}원`);
+            modalHtml.find(".gcost-rate-chip[data-jpy-rate]").each(function () {
+                $(this).toggleClass("active", Number($(this).data("jpy-rate")) === jRounded);
+            });
         }
     };
     modalHtml.find("#gcost_modal_exchange_rate, #gcost_modal_jpy_rate").on("input", syncRateTabBadges);
@@ -8116,7 +8198,12 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
             }
         }, 0);
     };
+    const cleanupModalPointerListeners = () => {
+        window.removeEventListener("pointerup", handleModalPointerRelease);
+        window.removeEventListener("pointercancel", handleModalPointerRelease);
+    };
     const handleModalPointerRelease = () => {
+        cleanupModalPointerListeners();
         isModalPointerDown = false;
         if (pendingConservativeRerender) {
             pendingConservativeRerender = false;
@@ -8125,6 +8212,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
     };
     modalHtml.on("pointerdown", () => {
         isModalPointerDown = true;
+        cleanupModalPointerListeners();
         window.addEventListener("pointerup", handleModalPointerRelease, { once: true });
         window.addEventListener("pointercancel", handleModalPointerRelease, { once: true });
     });
@@ -8259,7 +8347,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         } else if (window.toastr) {
             toastr.success(`"${toastText(cName)}" 커스텀 프리셋을 추가했습니다. 다음 턴부터 새 단가로 자동 계산돼요.`);
         }
-        openCostModal(upToIndex, "settings", { silent: true });
+        openCostModal(upToIndex, "settings", { silent: true, resetPresetDraft: true });
     });
 
     // 저장된 커스텀 프리셋 삭제 버튼
@@ -8279,26 +8367,45 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         }
         updateSettings(patch);
         if (window.toastr) toastr.info("커스텀 프리셋을 삭제했습니다.");
-        openCostModal(upToIndex, "settings", { silent: true });
+        openCostModal(upToIndex, "settings", { silent: true, resetPresetDraft: true });
     });
 
     let modalBudgetCurrency = getBudgetCurrency(getSettings());
-    modalHtml.on("click", ".gcost-budget-cur-btn", function () {
-        const nextCur = String($(this).data("bcur") || "KRW").toUpperCase();
-        if (!["KRW", "USD", "JPY"].includes(nextCur)) return;
+    const initCurS = getSettings();
+    const budgetDrafts = prevState?.budgetDrafts || {
+        KRW: { daily: String(initCurS.dailyBudgetKrw || 0), monthly: String(initCurS.monthlyBudgetKrw || 0) },
+        USD: { daily: String(initCurS.dailyBudgetUsd || 0), monthly: String(initCurS.monthlyBudgetUsd || 0) },
+        JPY: { daily: String(initCurS.dailyBudgetJpy || 0), monthly: String(initCurS.monthlyBudgetJpy || 0) },
+    };
+    modalHtml.data("gcostBudgetDrafts", budgetDrafts);
+
+    const saveCurrentBudgetDraft = () => {
+        budgetDrafts[modalBudgetCurrency] = {
+            daily: String(modalHtml.find("#gcost_modal_daily_budget").val() ?? ""),
+            monthly: String(modalHtml.find("#gcost_modal_monthly_budget").val() ?? ""),
+        };
+    };
+    modalHtml.find("#gcost_modal_daily_budget, #gcost_modal_monthly_budget").on("input", saveCurrentBudgetDraft);
+
+    const applyBudgetCurrencyUi = (nextCur) => {
         modalBudgetCurrency = nextCur;
         modalHtml.find(".gcost-budget-cur-btn").removeClass("active").attr("aria-selected", "false");
-        $(this).addClass("active").attr("aria-selected", "true");
-        const curS = getSettings();
+        modalHtml.find(`.gcost-budget-cur-btn[data-bcur="${nextCur}"]`).addClass("active").attr("aria-selected", "true");
         const unit = nextCur === "USD" ? "$" : (nextCur === "JPY" ? "¥" : "원");
         const dStep = nextCur === "USD" ? "any" : (nextCur === "JPY" ? "100" : "1000");
         const mStep = nextCur === "USD" ? "any" : (nextCur === "JPY" ? "500" : "5000");
-        const dVal = nextCur === "USD" ? (curS.dailyBudgetUsd || 0) : (nextCur === "JPY" ? (curS.dailyBudgetJpy || 0) : (curS.dailyBudgetKrw || 0));
-        const mVal = nextCur === "USD" ? (curS.monthlyBudgetUsd || 0) : (nextCur === "JPY" ? (curS.monthlyBudgetJpy || 0) : (curS.monthlyBudgetKrw || 0));
+        const draft = budgetDrafts[nextCur] || { daily: "0", monthly: "0" };
         modalHtml.find("#gcost_modal_daily_budget_lbl").text(`일일 예산 (${unit} · 0=끔)`);
         modalHtml.find("#gcost_modal_monthly_budget_lbl").text(`월간 예산 (${unit} · 0=끔)`);
-        modalHtml.find("#gcost_modal_daily_budget").attr("step", dStep).val(dVal);
-        modalHtml.find("#gcost_modal_monthly_budget").attr("step", mStep).val(mVal);
+        modalHtml.find("#gcost_modal_daily_budget").attr("step", dStep).val(draft.daily);
+        modalHtml.find("#gcost_modal_monthly_budget").attr("step", mStep).val(draft.monthly);
+    };
+
+    modalHtml.on("click", ".gcost-budget-cur-btn", function () {
+        const nextCur = String($(this).data("bcur") || "KRW").toUpperCase();
+        if (!["KRW", "USD", "JPY"].includes(nextCur)) return;
+        saveCurrentBudgetDraft();
+        applyBudgetCurrencyUi(nextCur);
     });
 
     modalHtml.find("#gcost_modal_save_recalc").on("click", () => {
@@ -8374,7 +8481,127 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         openCostModal(upToIndex, "chat", { silent: true });
     });
 
-    const closeModal = () => modalHtml.remove();
+    // [v3.6.1 QA R1/N1/N2/N3] silent 재렌더 시 미저장 입력·서브탭·스크롤 위치·포커스 복원
+    if (prevState) {
+        if (prevState.dirty) {
+            const d = prevState.dirty;
+            if (d.exchangeRate !== undefined && d.exchangeRate !== null) {
+                modalHtml.find("#gcost_modal_exchange_rate").val(d.exchangeRate);
+            }
+            if (d.jpyRate !== undefined && d.jpyRate !== null) {
+                modalHtml.find("#gcost_modal_jpy_rate").val(d.jpyRate);
+            }
+            syncRateTabBadges();
+            if (prevState.rateTab === "jpy") {
+                modalHtml.find('.gcost-rate-tab-btn[data-rate-tab="jpy"]').trigger("click");
+            }
+            if (prevState.walletAddOpen) {
+                modalHtml.find("#gcost_w_add_form").show();
+                modalHtml.find("#gcost_w_toggle_form_btn").removeClass("active").text("접기");
+                const wd = prevState.walletAddDraft;
+                if (wd) {
+                    if (wd.name !== undefined) modalHtml.find("#gcost_w_name").val(wd.name);
+                    if (wd.currency !== undefined) modalHtml.find("#gcost_w_currency").val(wd.currency).trigger("change");
+                    if (wd.amount !== undefined) modalHtml.find("#gcost_w_amount").val(wd.amount);
+                    if (wd.expires !== undefined) modalHtml.find("#gcost_w_expires").val(wd.expires);
+                    if (wd.profile !== undefined) modalHtml.find("#gcost_w_profile").val(wd.profile);
+                }
+            }
+            if (prevState.walletEditDraft?.id) {
+                const ed = prevState.walletEditDraft;
+                const safeEditId = String(ed.id).replace(/"/g, '\\"');
+                const $editBox = modalHtml.find(`.gcost-wallet-edit-box[data-wallet-edit-id="${safeEditId}"]`);
+                if ($editBox.length) {
+                    $editBox.show();
+                    if (ed.name !== undefined) $editBox.find(".gcost-we-name").val(ed.name);
+                    if (ed.provider !== undefined) $editBox.find(".gcost-we-provider").val(ed.provider);
+                    if (ed.keys !== undefined) $editBox.find(".gcost-we-keys").val(ed.keys);
+                    if (ed.expires !== undefined) $editBox.find(".gcost-we-expires").val(ed.expires);
+                    if (ed.mult !== undefined) $editBox.find(".gcost-we-mult").val(ed.mult);
+                    const safePlat = (ed.plat === "ais" || ed.plat === "vertex") ? ed.plat : "";
+                    const $platGroup = $editBox.find(".gcost-we-plat-pills");
+                    $platGroup.attr("data-plat-value", safePlat);
+                    $platGroup.find(".gcost-we-plat-btn").removeClass("active");
+                    $platGroup.find(`.gcost-we-plat-btn[data-plat="${safePlat}"]`).addClass("active");
+                }
+            }
+            if (d.preset && modalHtml.find(`#gcost_modal_preset option[value="${String(d.preset).replace(/"/g, '\\"')}"]`).length) {
+                modalHtml.find("#gcost_modal_preset").val(d.preset).trigger("change");
+                if (d.preset === "custom") {
+                    if (d.customName !== undefined) modalHtml.find("#gcost_modal_custom_name").val(d.customName);
+                    if (d.customKeywords !== undefined) modalHtml.find("#gcost_modal_custom_keywords").val(d.customKeywords);
+                    if (d.inBase !== undefined) modalHtml.find("#gcost_modal_in_base").val(d.inBase);
+                    if (d.cacheBase !== undefined) modalHtml.find("#gcost_modal_cache_base").val(d.cacheBase);
+                    if (d.outBase !== undefined) modalHtml.find("#gcost_modal_out_base").val(d.outBase);
+                }
+            }
+            if (d.proxySelect !== undefined && d.proxySelect !== null) {
+                modalHtml.find("#gcost_modal_proxy_select").val(d.proxySelect);
+                if (d.proxySelect === "custom") {
+                    modalHtml.find("#gcost_modal_proxy_custom_tray").show();
+                } else {
+                    modalHtml.find("#gcost_modal_proxy_custom_tray").hide();
+                }
+            }
+            if (d.proxyMult !== undefined && d.proxyMult !== null) {
+                modalHtml.find("#gcost_modal_proxy_mult").val(d.proxyMult);
+            }
+            if (!d.autoCache && d.cacheRate !== undefined && d.cacheRate !== null) {
+                modalHtml.find("#gcost_modal_cache_rate").val(d.cacheRate);
+                modalHtml.find("#gcost_modal_cache_val").text(`${d.cacheRate}%`);
+                modalAutoCacheRate = false;
+                modalHtml.find("#gcost_modal_auto_cache_btn").removeClass("active").text("자동 맞춤");
+                modalHtml.find("#gcost_modal_cache_auto_tag").removeClass("is-auto").text("수동");
+                modalHtml.find("#gcost_modal_cache_wrap").removeClass("is-auto-mode");
+                modalHtml.find("#gcost_modal_cache_detail").text("수동 설정값").attr("title", "수동 설정값");
+            }
+            if (!d.autoBase && d.basePrompt !== undefined && d.basePrompt !== null) {
+                modalHtml.find("#gcost_modal_base_prompt").val(d.basePrompt);
+                modalAutoBasePrompt = false;
+                modalHtml.find("#gcost_modal_base_prompt").removeClass("is-auto-mode");
+                modalHtml.find("#gcost_modal_auto_base_btn").removeClass("active").text("자동 측정");
+                modalHtml.find("#gcost_modal_base_auto_tag").removeClass("is-auto").text("수동");
+            }
+            if (prevState.budgetCur && ["KRW", "USD", "JPY"].includes(prevState.budgetCur)) {
+                if (d.dailyBudget !== undefined || d.monthlyBudget !== undefined) {
+                    budgetDrafts[prevState.budgetCur] = {
+                        daily: String(d.dailyBudget ?? ""),
+                        monthly: String(d.monthlyBudget ?? ""),
+                    };
+                }
+                applyBudgetCurrencyUi(prevState.budgetCur);
+            }
+            syncCalibSummaryPill();
+        }
+        if (prevState.sameTab) {
+            requestAnimationFrame(() => {
+                if ($modalBodyEl[0]) {
+                    $modalBodyEl[0].scrollTop = prevState.scrollTop || 0;
+                }
+                updateBottomFade();
+                if (prevState.activeFocusId) {
+                    const focusTarget = modalHtml.find(`#${prevState.activeFocusId}`)[0];
+                    if (focusTarget && typeof focusTarget.focus === "function") {
+                        try { focusTarget.focus({ preventScroll: true }); } catch { focusTarget.focus(); }
+                    }
+                }
+            });
+        }
+    }
+
+    modalHtml.data("gcostPrevFocus", prevFocusBeforeModal);
+    const closeModal = () => {
+        pendingConservativeRerender = false;
+        if (conservativeRerenderTimer) {
+            clearTimeout(conservativeRerenderTimer);
+            conservativeRerenderTimer = null;
+        }
+        cleanupModalPointerListeners();
+        modalHtml.remove();
+        if (prevFocusBeforeModal && document.contains(prevFocusBeforeModal)) {
+            try { prevFocusBeforeModal.focus({ preventScroll: true }); } catch { prevFocusBeforeModal.focus(); }
+        }
+    };
     let modalOverlayMouseDown = false;
     modalHtml.find("#gcost_open_extset_btn").on("click", () => openExtensionSettingsModal((fullReload) => {
         if (fullReload) {
@@ -9036,7 +9263,9 @@ jQuery(async () => {
                 }
                 const $main = $(".gcost-modal-overlay");
                 if ($main.length) {
-                    $main.remove();
+                    const $closeBtn = $main.find(".gcost-modal-close");
+                    if ($closeBtn.length) $closeBtn.trigger("click");
+                    else $main.remove();
                 }
             });
         }

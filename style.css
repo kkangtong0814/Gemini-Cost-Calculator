@@ -1,5 +1,5 @@
 /* =========================================================
-   Gemini Cost Calculator v3.6.0 - Clean Slate UI + Dark Slate
+   Gemini Cost Calculator v3.6.1 - Clean Slate UI + Dark Slate
    ========================================================= */
 
 .gcost-row {
@@ -896,20 +896,6 @@
     color: #dc2626;
 }
 
-/* 설정 탭 하단 버튼 정렬 */
-.gcost-mset-actions {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-}
-
-.gcost-mset-backup-btns {
-    display: flex;
-    gap: 6px;
-}
-
 /* 모달 상단 우측 오류 확인 버튼 (닫기 X와 여유 간격 유지) */
 .gcost-modal-header-right {
     display: flex;
@@ -1024,13 +1010,6 @@
     flex-shrink: 0;
 }
 
-.gcost-theme-chips {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    flex-shrink: 0;
-}
-
 .gcost-extset-unit-item {
     display: inline-flex;
     align-items: center;
@@ -1040,14 +1019,6 @@
     color: #334155;
     cursor: pointer;
     margin: 0 !important;
-}
-
-.gcost-extset-danger-row {
-    display: flex;
-    justify-content: flex-end;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 2px;
 }
 
 /* 오류 확인 · 제보 서브 모달 */
@@ -1291,18 +1262,6 @@
 
 .gcost-cache-spec-box li:last-child {
     margin-bottom: 0;
-}
-
-/* Vertex 비글로벌 체크박스 */
-.gcost-regional-chk-row {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    margin-top: 4px;
-    font-size: 11.5px;
-    font-weight: 600;
-    color: #475569;
-    cursor: pointer;
 }
 
 /* [v2.1.0] 크레딧 지갑 (다계정 잔액 차감 관리) */
@@ -1728,7 +1687,6 @@ body.gcost-theme-dark .gcost-mset-label,
 body.gcost-theme-dark .gcost-wallet-label,
 body.gcost-theme-dark .gcost-wallet-pct,
 body.gcost-theme-dark .gcost-cache-bucket-label,
-body.gcost-theme-dark .gcost-regional-chk-row,
 body.gcost-theme-dark .gcost-budget-head,
 body.gcost-theme-dark .gcost-extset-unit-item {
     color: var(--gcost-d-text-2) !important;
@@ -2626,29 +2584,6 @@ body.gcost-theme-dark .gcost-gear-btn.has-error-dot::after {
     margin-left: auto !important;
 }
 
-.gcost-tier-mode-row {
-    display: flex !important;
-    align-items: center !important;
-    justify-content: space-between !important;
-    flex-wrap: wrap !important;
-    gap: 8px !important;
-    margin-top: 10px !important;
-    padding-top: 10px !important;
-    border-top: 1px dashed #e2e8f0 !important;
-}
-
-.gcost-tier-mode-title {
-    font-size: 12.5px !important;
-    font-weight: 700 !important;
-    color: #0f172a !important;
-}
-
-.gcost-tier-mode-sub {
-    font-size: 11px !important;
-    color: #64748b !important;
-    margin-top: 2px !important;
-}
-
 .gcost-flex-tag {
     display: inline-flex !important;
     align-items: center !important;
@@ -2736,13 +2671,11 @@ body.gcost-theme-dark .gcost-conn-pop-note {
     border-top-color: rgba(148, 163, 184, 0.18) !important;
 }
 
-body.gcost-theme-dark .gcost-tier-mode-title,
 body.gcost-theme-dark .gcost-wallet-est strong {
     color: var(--gcost-d-text-1) !important;
 }
 
 body.gcost-theme-dark .gcost-conn-price,
-body.gcost-theme-dark .gcost-tier-mode-sub,
 body.gcost-theme-dark .gcost-wallet-est {
     color: var(--gcost-d-text-2) !important;
 }
@@ -2771,10 +2704,6 @@ body.gcost-theme-dark .gcost-flex-tag.rejected {
     color: #fca5a5 !important;
 }
 
-body.gcost-theme-dark .gcost-tier-mode-row {
-    border-top-color: rgba(148, 163, 184, 0.18) !important;
-}
-
 @media (max-width: 520px) {
     .gcost-conn-toggle-btn {
         padding: 4px 6px !important;
@@ -2788,10 +2717,6 @@ body.gcost-theme-dark .gcost-tier-mode-row {
     .gcost-conn-popover {
         right: 10px !important;
         width: min(310px, calc(100% - 20px)) !important;
-    }
-
-    .gcost-tier-mode-row {
-        align-items: flex-start !important;
     }
 }
 
@@ -3553,67 +3478,6 @@ body.gcost-theme-dark .gcost-wallet-edit-box {
     margin-top: 4px;
 }
 
-.gcost-proxy-mult-row {
-    margin-top: 12px;
-    padding-top: 12px;
-    border-top: 1px dashed #e2e8f0;
-}
-
-.gcost-proxy-pills {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    flex-wrap: wrap;
-}
-
-.gcost-proxy-pills .gcost-rate-chip {
-    padding: 5px 10px !important;
-    font-size: 11.5px !important;
-    font-variant-numeric: tabular-nums;
-}
-
-.gcost-proxy-custom-btn {
-    border-style: dashed !important;
-}
-
-.gcost-proxy-custom-btn.active {
-    border-style: solid !important;
-}
-
-.gcost-proxy-footer {
-    margin-top: 8px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-}
-
-.gcost-proxy-status-badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 2px 8px;
-    border-radius: 999px;
-    background: #f1f5f9;
-    border: 1px solid #e2e8f0;
-    color: #334155;
-    font-size: 11px;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-
-.gcost-proxy-status-badge.is-modified {
-    background: #eef2ff;
-    border-color: #c7d2fe;
-    color: #3730a3;
-}
-
-.gcost-proxy-hint {
-    font-size: 11px;
-    color: #64748b;
-    line-height: 1.4;
-}
-
 .gcost-proxy-custom-tray {
     margin-top: 8px;
     padding: 8px 10px;
@@ -3805,24 +3669,10 @@ body.gcost-theme-dark .gcost-we-plat-btn.active {
     color: #86dfb2 !important;
 }
 
-body.gcost-theme-dark .gcost-pt-other-details,
-body.gcost-theme-dark .gcost-proxy-mult-row {
+body.gcost-theme-dark .gcost-pt-other-details {
     border-color: var(--gcost-d-border);
 }
 
-body.gcost-theme-dark .gcost-proxy-status-badge {
-    background: var(--gcost-d-elev1);
-    border-color: var(--gcost-d-border-strong);
-    color: var(--gcost-d-text-2);
-}
-
-body.gcost-theme-dark .gcost-proxy-status-badge.is-modified {
-    background: rgba(129, 140, 248, 0.2);
-    border-color: rgba(129, 140, 248, 0.4);
-    color: #c7d2fe;
-}
-
-body.gcost-theme-dark .gcost-proxy-hint,
 body.gcost-theme-dark .gcost-proxy-custom-unit {
     color: var(--gcost-d-text-3);
 }
@@ -3848,11 +3698,6 @@ body.gcost-theme-dark .gcost-custom-kw-tag {
     .gcost-platform-badge {
         font-size: 9px;
         padding: 1px 6px;
-    }
-
-    .gcost-proxy-pills .gcost-rate-chip {
-        padding: 4px 8px !important;
-        font-size: 11px !important;
     }
     .gcost-proxy-mult-input {
         width: 70px !important;
@@ -5055,43 +4900,7 @@ body.gcost-theme-dark .gcost-whatsnew-foot {
     }
 }
 
-/* [v3.5.8] 보수적 계산 모드 설정 행 (중계 단가 배수 톤에 맞춘 컴팩트 1줄) */
-.gcost-conservative-row {
-    margin-top: 10px !important;
-    padding-top: 10px !important;
-    padding-bottom: 10px !important;
-    border-top: 1px dashed #e2e8f0 !important;
-    border-bottom: 1px dashed #e2e8f0 !important;
-    display: flex !important;
-    flex-direction: column !important;
-    gap: 6px !important;
-}
-
-.gcost-conservative-top {
-    display: flex !important;
-    align-items: center !important;
-    justify-content: space-between !important;
-    gap: 8px !important;
-    flex-wrap: wrap !important;
-}
-
-.gcost-conservative-left {
-    display: inline-flex !important;
-    align-items: center !important;
-    gap: 6px !important;
-}
-
-.gcost-conservative-chk-label {
-    display: inline-flex !important;
-    align-items: center !important;
-    gap: 6px !important;
-    font-size: 12px !important;
-    font-weight: 600 !important;
-    color: #334155 !important;
-    cursor: pointer !important;
-    margin: 0 !important;
-}
-
+/* [v3.5.8] 보수적 계산 모드 도움말·입력 스타일 */
 .gcost-conservative-help {
     width: 17px !important;
     height: 17px !important;
@@ -5156,15 +4965,6 @@ body.gcost-theme-dark .gcost-whatsnew-foot {
     color: #475569 !important;
 }
 
-body.gcost-theme-dark .gcost-conservative-row {
-    border-top-color: var(--gcost-d-border) !important;
-    border-bottom-color: var(--gcost-d-border) !important;
-}
-
-body.gcost-theme-dark .gcost-conservative-chk-label {
-    color: var(--gcost-d-text-1) !important;
-}
-
 body.gcost-theme-dark .gcost-conservative-help {
     background: var(--gcost-d-elev2) !important;
     border-color: var(--gcost-d-border-strong) !important;
@@ -5189,10 +4989,10 @@ body.gcost-theme-dark .gcost-conservative-pop {
 }
 
 @media (max-width: 520px) {
-    .gcost-conservative-chk-label,
     .gcost-conservative-help,
     .gcost-conservative-input,
-    .gcost-whatsnew-btn,
+    .gcost-whatsnew-ok-btn,
+    .gcost-whatsnew-open-btn,
     .gcost-whatsnew-x {
         touch-action: manipulation !important;
     }
@@ -5792,5 +5592,69 @@ body.gcost-theme-dark .gcost-btn-danger:hover {
     .gcost-toggle-wrap,
     .gcost-seg-btn {
         touch-action: manipulation !important;
+    }
+}
+
+/* =========================================================
+   [v3.6.1] 320px 지갑 행 넘침 방지(R2) · 닫기 버튼(L2) · 터치 타겟(L1)
+   ========================================================= */
+button.gcost-modal-close {
+    appearance: none !important;
+    border: none !important;
+    background: transparent !important;
+    padding: 0 !important;
+    font: inherit !important;
+}
+
+.gcost-wallet-saved-row,
+.gcost-wallet-row-top,
+.gcost-wallet-row-bot,
+.gcost-wallet-pick-btn,
+.gcost-wallet-pick-name {
+    min-width: 0 !important;
+}
+
+.gcost-wallet-row-top,
+.gcost-wallet-row-bot {
+    width: 100% !important;
+    box-sizing: border-box !important;
+}
+
+.gcost-wallet-pick-btn {
+    flex: 1 1 0 !important;
+}
+
+.gcost-wallet-pick-name {
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+}
+
+.gcost-wallet-row-bot {
+    flex-wrap: wrap !important;
+}
+
+.gcost-wallet-row-actions {
+    margin-left: auto !important;
+}
+
+@media (pointer: coarse) {
+    .gcost-price-help,
+    .gcost-cache-guide-btn {
+        min-width: 24px !important;
+        min-height: 24px !important;
+        width: 24px !important;
+        height: 24px !important;
+    }
+    .gcost-inline-auto-btn,
+    .gcost-rate-tab-btn,
+    .gcost-receipt-open-btn,
+    .gcost-wallet-pick-btn {
+        min-height: 28px !important;
+    }
+    .gcost-log-del-btn,
+    .gcost-wallet-del-btn {
+        min-width: 26px !important;
+        min-height: 26px !important;
     }
 }
