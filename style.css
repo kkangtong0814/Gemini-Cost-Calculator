@@ -1,5 +1,5 @@
 /* =========================================================
-   Gemini Cost Calculator v3.6.1 - Clean Slate UI + Dark Slate
+   Gemini Cost Calculator v3.6.2 - Clean Slate UI + Dark Slate
    ========================================================= */
 
 .gcost-row {
@@ -5606,6 +5606,11 @@ button.gcost-modal-close {
     font: inherit !important;
 }
 
+.gcost-modal .is-initial-focus:focus-visible {
+    outline: none !important;
+    box-shadow: none !important;
+}
+
 .gcost-wallet-saved-row,
 .gcost-wallet-row-top,
 .gcost-wallet-row-bot,
@@ -5657,4 +5662,559 @@ button.gcost-modal-close {
         min-width: 26px !important;
         min-height: 26px !important;
     }
+}
+
+/* === 월간 리포트 인터랙티브 리캡 (4장 티켓 덱) === */
+.gcost-receipt-modal {
+    --ticket-bg: #ffffff;
+    --ticket-fg: #101115;
+    --ticket-muted: #525964;
+    --ticket-line: #8a9099;
+    --ticket-disc: #dfe2e7;
+    --ticket-edge: #e2e4e8;
+    --ticket-bar-bg: #e2e8f0;
+    --ticket-bar-fill: #0f172a;
+    --ticket-bar-sub: #94a3b8;
+}
+body.gcost-theme-dark .gcost-receipt-modal {
+    --ticket-bg: #181e28;
+    --ticket-fg: #f5f7fb;
+    --ticket-muted: #c4cdda;
+    --ticket-line: #727f94;
+    --ticket-disc: #2d3849;
+    --ticket-edge: #313c4d;
+    --ticket-bar-bg: #2a3444;
+    --ticket-bar-fill: #f1f5f9;
+    --ticket-bar-sub: #64748b;
+}
+.gcost-receipt-modal .gcost-recap-body {
+    padding: 14px 16px 16px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+    overflow-x: hidden !important;
+}
+.gcost-recap-progress {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+}
+.gcost-recap-prog-seg {
+    height: 20px !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    cursor: pointer !important;
+    display: flex !important;
+    align-items: center !important;
+}
+.gcost-recap-prog-seg span {
+    display: block !important;
+    width: 100% !important;
+    height: 4px !important;
+    border-radius: 999px !important;
+    background: var(--ticket-bar-bg) !important;
+    transition: background-color 0.2s ease, height 0.2s ease !important;
+}
+.gcost-recap-prog-seg.is-done span {
+    background: var(--ticket-muted) !important;
+    opacity: 0.55 !important;
+}
+.gcost-recap-prog-seg.is-active span {
+    background: var(--ticket-fg) !important;
+    height: 5px !important;
+}
+.gcost-recap-viewport {
+    width: 100% !important;
+    max-width: 410px !important;
+    margin: 0 auto !important;
+    overflow: hidden !important;
+    border-radius: 22px !important;
+    touch-action: pan-y !important;
+}
+.gcost-recap-track {
+    display: flex !important;
+    transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) {
+    .gcost-recap-track { transition: none !important; }
+}
+.gcost-recap-slide {
+    flex: 0 0 100% !important;
+    min-width: 100% !important;
+    padding: 1px !important;
+    box-sizing: border-box !important;
+}
+.gcost-receipt-modal .gcost-ticket {
+    position: relative !important;
+    isolation: isolate !important;
+    box-sizing: border-box !important;
+    border-radius: 22px !important;
+    padding: 19px 22px 20px !important;
+    width: 100% !important;
+    min-height: 446px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+    background: var(--ticket-bg) !important;
+    border: 1px solid var(--ticket-edge) !important;
+    color: var(--ticket-fg) !important;
+    font-variant-numeric: tabular-nums !important;
+    letter-spacing: -0.02em !important;
+    line-height: 1.35 !important;
+    container-type: inline-size;
+}
+.gcost-receipt-modal .gcost-ticket::before {
+    content: "";
+    position: absolute;
+    border-radius: 50%;
+    background: var(--ticket-disc);
+    z-index: -1;
+    pointer-events: none;
+}
+.gcost-receipt-modal .gcost-ticket-c1::before {
+    bottom: -158px;
+    left: 50%;
+    width: 106%;
+    aspect-ratio: 1;
+    transform: translateX(-50%);
+}
+.gcost-receipt-modal .gcost-ticket-c2::before {
+    top: -115px;
+    right: -115px;
+    width: 250px;
+    height: 250px;
+    opacity: 0.85;
+}
+.gcost-receipt-modal .gcost-ticket-c3::before {
+    bottom: -140px;
+    left: -95px;
+    width: 290px;
+    height: 290px;
+    opacity: 0.85;
+}
+.gcost-receipt-modal .gcost-ticket-c4::before {
+    bottom: -175px;
+    right: -70px;
+    width: 260px;
+    height: 260px;
+    opacity: 0.72;
+}
+.gcost-ticket .gcost-ticket-head,
+.gcost-ticket .gcost-ticket-pair {
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+}
+.gcost-ticket .gcost-ticket-head {
+    gap: 8px !important;
+    font-size: 12.5px !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.02em !important;
+    color: var(--ticket-fg) !important;
+}
+.gcost-ticket-head-left {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    min-width: 0 !important;
+}
+.gcost-ticket-step {
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    color: var(--ticket-muted) !important;
+    letter-spacing: 0.02em !important;
+    flex-shrink: 0 !important;
+}
+.gcost-ticket svg {
+    width: 19px !important;
+    height: 19px !important;
+    fill: none !important;
+    stroke: currentColor !important;
+    stroke-width: 1.7 !important;
+    stroke-linecap: round !important;
+    stroke-linejoin: round !important;
+    flex: none !important;
+}
+.gcost-ticket .gcost-ticket-pair {
+    gap: 6px !important;
+    margin-top: 28px !important;
+    text-align: center !important;
+}
+.gcost-ticket-pair > div { flex: 1 !important; min-width: 0 !important; }
+.gcost-ticket-pair small,
+.gcost-ticket-note {
+    font-size: 12px !important;
+    color: var(--ticket-muted) !important;
+    font-weight: 500 !important;
+    text-align: center !important;
+}
+.gcost-ticket-pair b {
+    display: block !important;
+    font-size: clamp(18px, 8.4cqw, 29px) !important;
+    letter-spacing: -0.055em !important;
+    line-height: 1.22 !important;
+    margin-top: 4px !important;
+    overflow-wrap: anywhere !important;
+    color: inherit !important;
+}
+.gcost-ticket-pair svg {
+    margin-top: 20px !important;
+    width: 22px !important;
+    height: 22px !important;
+}
+.gcost-ticket .gcost-ticket-long {
+    flex-direction: column !important;
+    gap: 8px !important;
+    margin-top: 16px !important;
+}
+.gcost-ticket-long svg {
+    transform: rotate(90deg) !important;
+    margin-top: 0 !important;
+}
+.gcost-ticket-note {
+    margin: 10px 0 0 !important;
+    overflow-wrap: anywhere !important;
+}
+.gcost-ticket-base {
+    margin-top: auto !important;
+    padding-top: 24px !important;
+}
+.gcost-ticket-base-compact {
+    padding-top: 14px !important;
+}
+.gcost-ticket-base strong {
+    font-size: 27px !important;
+    font-weight: 800 !important;
+    letter-spacing: -0.055em !important;
+    line-height: 1.28 !important;
+    color: inherit !important;
+}
+.gcost-ticket-base dl {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 13px 12px !important;
+    margin: 10px 0 0 !important;
+    padding: 0 !important;
+}
+.gcost-ticket-base dl > div {
+    border-top: 1px solid var(--ticket-line) !important;
+    padding-top: 6px !important;
+    min-width: 0 !important;
+}
+.gcost-ticket-base dt,
+.gcost-ticket-base dd {
+    margin: 0 !important;
+    color: inherit !important;
+    overflow-wrap: anywhere !important;
+}
+.gcost-ticket-base dt {
+    font-weight: 500 !important;
+    font-size: 11.5px !important;
+    color: var(--ticket-muted) !important;
+}
+.gcost-ticket-base dd {
+    font-weight: 700 !important;
+    font-size: 16px !important;
+    margin-top: 4px !important;
+}
+.gcost-ticket-code {
+    height: 26px !important;
+    width: 80% !important;
+    margin: 22px auto 0 !important;
+    background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 4px, currentColor 4px 5px, transparent 5px 7px, currentColor 7px 11px, transparent 11px 12px, currentColor 12px 13px, transparent 13px 16px, currentColor 16px 19px, transparent 19px 21px, currentColor 21px 22px, transparent 22px 23px, currentColor 23px 25px, transparent 25px 28px, currentColor 28px 29px, transparent 29px 31px) !important;
+}
+.gcost-ticket-code-bottom {
+    margin-top: auto !important;
+}
+.gcost-recap-kicker {
+    margin-top: 20px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    color: var(--ticket-muted) !important;
+}
+.gcost-recap-hero-val {
+    margin: 4px 0 0 !important;
+    font-size: clamp(21px, 8.2cqw, 29px) !important;
+    font-weight: 800 !important;
+    letter-spacing: -0.045em !important;
+    line-height: 1.22 !important;
+    overflow-wrap: anywhere !important;
+    color: var(--ticket-fg) !important;
+}
+.gcost-recap-hero-sub {
+    margin-top: 5px !important;
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+    color: var(--ticket-muted) !important;
+    overflow-wrap: anywhere !important;
+}
+.gcost-recap-hint {
+    margin-top: 4px !important;
+    font-size: 11.5px !important;
+    color: var(--ticket-muted) !important;
+}
+.gcost-recap-split {
+    margin-top: 18px !important;
+}
+.gcost-recap-split-bar {
+    height: 10px !important;
+    border-radius: 999px !important;
+    background: var(--ticket-bar-bg) !important;
+    overflow: hidden !important;
+    display: flex !important;
+}
+.gcost-recap-split-main {
+    background: var(--ticket-bar-fill) !important;
+    height: 100% !important;
+}
+.gcost-recap-split-aux {
+    background: var(--ticket-bar-sub) !important;
+    height: 100% !important;
+}
+.gcost-recap-split-legend {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 4px !important;
+    margin-top: 8px !important;
+    font-size: 12px !important;
+    color: var(--ticket-muted) !important;
+}
+.gcost-recap-split-legend strong,
+.gcost-recap-think-note strong {
+    color: var(--ticket-fg) !important;
+}
+.gcost-recap-dot {
+    display: inline-block !important;
+    width: 8px !important;
+    height: 8px !important;
+    border-radius: 50% !important;
+    margin-right: 5px !important;
+    vertical-align: middle !important;
+}
+.gcost-recap-dot.is-main { background: var(--ticket-bar-fill) !important; }
+.gcost-recap-dot.is-aux { background: var(--ticket-bar-sub) !important; }
+.gcost-recap-think-note {
+    margin-top: 6px !important;
+    font-size: 12px !important;
+    color: var(--ticket-muted) !important;
+}
+.gcost-recap-rank {
+    margin-top: auto !important;
+    padding-top: 16px !important;
+    display: flex !important;
+    flex-direction: column !important;
+}
+.gcost-recap-rank-head {
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+    color: var(--ticket-muted) !important;
+    margin-bottom: 6px !important;
+}
+.gcost-recap-rank-row {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    padding: 8px 0 !important;
+    border-top: 1px solid var(--ticket-line) !important;
+    font-size: 12.5px !important;
+}
+.gcost-recap-rank-left {
+    display: flex !important;
+    align-items: center !important;
+    gap: 7px !important;
+    min-width: 0 !important;
+}
+.gcost-recap-rank-num {
+    font-size: 11px !important;
+    font-weight: 800 !important;
+    color: var(--ticket-muted) !important;
+    width: 16px !important;
+    flex-shrink: 0 !important;
+}
+.gcost-recap-rank-name {
+    font-weight: 700 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    color: var(--ticket-fg) !important;
+}
+.gcost-recap-rank-right {
+    text-align: right !important;
+    flex-shrink: 0 !important;
+    font-weight: 700 !important;
+    color: var(--ticket-fg) !important;
+}
+.gcost-recap-rank-right small {
+    font-weight: 500 !important;
+    color: var(--ticket-muted) !important;
+    font-size: 11px !important;
+}
+.gcost-recap-pace {
+    display: grid !important;
+    align-items: end !important;
+    gap: 6px !important;
+    height: 76px !important;
+    margin-top: 16px !important;
+    padding: 8px 0 4px !important;
+    border-bottom: 1px solid var(--ticket-line) !important;
+}
+.gcost-recap-pace-col {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    gap: 4px !important;
+    height: 100% !important;
+}
+.gcost-recap-pace-stick {
+    width: 100% !important;
+    max-width: 24px !important;
+    border-radius: 5px 5px 2px 2px !important;
+    background: var(--ticket-bar-sub) !important;
+    min-height: 4px !important;
+}
+.gcost-recap-pace-stick.is-peak {
+    background: var(--ticket-bar-fill) !important;
+}
+.gcost-recap-pace-lbl {
+    font-size: 10px !important;
+    color: var(--ticket-muted) !important;
+    font-weight: 600 !important;
+    white-space: nowrap !important;
+}
+.gcost-recap-c4-bar {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    margin: 14px 0 10px !important;
+}
+.gcost-recap-c4-title {
+    font-size: 15px !important;
+    font-weight: 800 !important;
+    color: var(--ticket-fg) !important;
+}
+.gcost-recap-mini-seg {
+    display: inline-flex !important;
+    padding: 2px !important;
+    border-radius: 8px !important;
+    background: var(--ticket-bar-bg) !important;
+    flex-shrink: 0 !important;
+}
+.gcost-recap-mini-seg button {
+    border: none !important;
+    background: transparent !important;
+    color: var(--ticket-muted) !important;
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+    padding: 4px 10px !important;
+    border-radius: 6px !important;
+    cursor: pointer !important;
+    box-shadow: none !important;
+}
+.gcost-recap-mini-seg button.active {
+    background: var(--ticket-bg) !important;
+    color: var(--ticket-fg) !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1) !important;
+}
+.gcost-recap-day-list {
+    display: flex !important;
+    flex-direction: column !important;
+    max-height: 265px !important;
+    overflow-y: auto !important;
+    margin-bottom: 12px !important;
+}
+.gcost-recap-day-row {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    padding: 8px 2px !important;
+    border-top: 1px solid var(--ticket-line) !important;
+    font-size: 12.5px !important;
+    color: var(--ticket-fg) !important;
+}
+.gcost-recap-day-row small {
+    color: var(--ticket-muted) !important;
+    font-weight: 500 !important;
+}
+.gcost-recap-day-amt {
+    text-align: right !important;
+    flex-shrink: 0 !important;
+}
+.gcost-recap-max-tag {
+    display: inline-block !important;
+    padding: 1px 5px !important;
+    border-radius: 4px !important;
+    background: var(--ticket-fg) !important;
+    color: var(--ticket-bg) !important;
+    font-size: 9.5px !important;
+    font-weight: 800 !important;
+    margin-left: 4px !important;
+    vertical-align: middle !important;
+}
+.gcost-recap-cal-wrap {
+    margin-bottom: 12px !important;
+}
+.gcost-recap-day-list.gcost-hidden,
+.gcost-recap-cal-wrap.gcost-hidden {
+    display: none !important;
+}
+.gcost-recap-empty {
+    margin: auto 0 !important;
+    text-align: center !important;
+    padding: 28px 10px !important;
+    color: var(--ticket-muted) !important;
+    font-size: 13px !important;
+}
+.gcost-recap-controls {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    width: 100% !important;
+    max-width: 410px !important;
+    margin: 0 auto !important;
+}
+.gcost-recap-arrow-btn {
+    height: 34px !important;
+    padding: 0 12px !important;
+    border-radius: 10px !important;
+    border: 1px solid var(--ticket-edge) !important;
+    background: var(--ticket-bg) !important;
+    color: var(--ticket-fg) !important;
+    font-size: 12.5px !important;
+    font-weight: 700 !important;
+    cursor: pointer !important;
+    flex-shrink: 0 !important;
+}
+.gcost-recap-arrow-btn:disabled {
+    opacity: 0.35 !important;
+    cursor: not-allowed !important;
+}
+.gcost-recap-page-ind {
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    color: var(--ticket-muted) !important;
+    text-align: center !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+}
+@container (max-width: 288px) {
+    .gcost-ticket .gcost-ticket-pair { margin-top: 20px !important; }
+    .gcost-ticket-base dd { font-size: 14.5px !important; }
+    .gcost-ticket-base strong { font-size: 24px !important; }
+}
+@media (max-width: 380px) {
+    .gcost-receipt-modal .gcost-recap-body { padding: 10px 10px 12px !important; }
+    .gcost-receipt-modal .gcost-ticket { padding: 16px 14px 16px !important; min-height: 410px !important; }
+    .gcost-ticket .gcost-ticket-head,
+    .gcost-ticket .gcost-ticket-note { font-size: 11px !important; }
+    .gcost-recap-arrow-btn { padding: 0 10px !important; font-size: 12px !important; }
 }

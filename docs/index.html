@@ -492,9 +492,11 @@
       min-width: 0;
       font-size: 12.5px;
       color: var(--ink-2);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      overflow-wrap: anywhere;
+      word-break: break-all;
+      white-space: normal;
+      user-select: all;
+      -webkit-user-select: all;
     }
 
     /* 섹션 헤더 */
@@ -1549,7 +1551,7 @@
           </svg>
         </span>
         <span>Gemini Cost Calculator</span>
-        <span class="brand-ver mono">v3.6.1</span>
+        <span class="brand-ver mono">v3.6.2</span>
       </a>
 
       <nav class="toc" id="tocNav" aria-label="섹션 이동">
@@ -1582,7 +1584,7 @@
           <div>
             <div class="hero-eyebrow mono">
               <span class="hero-eyebrow-dot"></span>
-              <span>SillyTavern Extension · v3.6.1 · 100% Local</span>
+              <span>SillyTavern Extension · v3.6.2 · 100% Local</span>
             </div>
             <h1>실리태번 API 비용을<br />가장 투명하게 계산하고 관리하세요.</h1>
             <p class="hero-desc">
@@ -1701,11 +1703,11 @@
               <div class="f-row2">
                 <div class="f-group">
                   <label for="simIn">현재 컨텍스트 (토큰)</label>
-                  <input id="simIn" type="number" min="500" max="500000" step="1000" value="50000" />
+                  <input id="simIn" type="number" min="0" max="1000000" step="1" value="50000" />
                 </div>
                 <div class="f-group">
                   <label for="simOut">평균 출력+생각 (토큰)</label>
-                  <input id="simOut" type="number" min="100" max="50000" step="100" value="2500" />
+                  <input id="simOut" type="number" min="0" max="50000" step="1" value="2500" />
                 </div>
               </div>
 
@@ -1759,11 +1761,11 @@
         </div>
       </section>
 
-      <!-- 03. GCC 화면 미리보기 체험 (실제 v3.6.1 모달 UI 재현) -->
+      <!-- 03. GCC 화면 미리보기 체험 (실제 v3.6.2 모달 UI 재현) -->
       <section id="preview" class="section-card">
         <span class="sec-eyebrow mono">03 · LIVE UI PREVIEW</span>
         <h2 class="sec-h2">GCC 화면 미리 체험해 보기</h2>
-        <p class="sec-lead">실제 GCC v3.6.1의 4개 탭(현재 채팅 · 전체 내역 · 캐싱 분석 · 비용 설정)과 개편된 확장 설정·접이식 계산 보정·월간 영수증을 아래에서 직접 눌러 둘러볼 수 있습니다.</p>
+        <p class="sec-lead">실제 GCC v3.6.2의 4개 탭(현재 채팅 · 전체 내역 · 캐싱 분석 · 비용 설정)과 개편된 확장 설정·접이식 계산 보정·월간 영수증을 아래에서 직접 눌러 둘러볼 수 있습니다.</p>
 
         <div class="gmock-shell">
           <div class="gmock-head">
@@ -1776,7 +1778,7 @@
                 <path d="M10 14v3.5c0 1.33 2.46 2.4 5.5 2.4s5.5-1.07 5.5-2.4V14" />
               </svg>
               <span>Gemini 비용 계산기</span>
-              <span class="tag mono" style="margin:0;">v3.6.1</span>
+              <span class="tag mono" style="margin:0;">v3.6.2</span>
             </div>
             <div class="gmock-head-r">
               <button type="button" id="pToggleExtBtn" class="p-chip-act">⚙ 확장 설정</button>
@@ -1788,7 +1790,7 @@
               <span class="gmock-conn-dot"></span>
               <span>Vertex AI (비글로벌 +10% · 보수적 +2%) · Carbon</span>
             </span>
-            <span class="mono" style="font-size:11px;">입력 $4.40 · 캐시 $0.22 · 출력 $22.00</span>
+            <span class="mono" style="font-size:11px;">입력 $4.488 · 캐시 $0.2244 · 출력 $22.44</span>
           </div>
 
           <div class="preview-tabs" role="tablist">
@@ -1803,7 +1805,7 @@
             <div class="p-panel active" data-ppanel="chat">
               <div class="gmock-intro-row">
                 <span class="gmock-intro-txt">현재 채팅방의 예상·실측 비용과 모델별 비교를 계산해 드려요.</span>
-                <button type="button" class="p-chip-act" style="background:var(--ink);color:var(--surface);border-color:var(--ink);">배지 일괄 적용</button>
+                <button type="button" class="p-chip-act" style="background:var(--ink);color:var(--surface);border-color:var(--ink);opacity:0.85;cursor:default;" title="실제 확장에서 동작하는 버튼입니다 (미리보기 전용)" disabled>배지 일괄 적용 (미리보기)</button>
               </div>
               <div class="p-badge-sample">
                 <span class="tag tag-dark" style="margin:0;">Carbon</span>
@@ -1930,7 +1932,7 @@
               <!-- 월간 영수증 (전체 내역 내 버튼으로 전환) -->
               <div id="pLiveReceiptView" class="p-rcpt-hidden">
                 <div class="p-live-head" style="margin-bottom:10px;">
-                  <strong style="font-size:12.5px;">월간 영수증 리포트 (체험 샘플)</strong>
+                  <strong style="font-size:12.5px;">월간 영수증 요약 미리보기 (실제 확장은 4장 인터랙티브 리캡 지원)</strong>
                   <button type="button" id="pBackLiveBtn" class="p-chip-act">← 전체 내역으로</button>
                 </div>
                 <div class="p-rcpt-paper">
@@ -2087,7 +2089,7 @@
               </div>
 
               <div class="gmock-save-row">
-                <button type="button" class="gmock-save-btn">설정 저장 및 다시 계산</button>
+                <button type="button" class="gmock-save-btn" style="opacity:0.85;cursor:default;" title="실제 확장에서 동작하는 버튼입니다 (미리보기 전용)" disabled>설정 저장 및 다시 계산 (미리보기 전용)</button>
               </div>
             </div>
 
@@ -2125,12 +2127,12 @@
                 </div>
               </div>
               <div class="gmock-set-box" style="margin-bottom:0;">
-                <div class="gmock-set-head"><span>데이터 관리</span><span class="mono" style="font-size:11px;color:var(--ink-3);">백업·복원 통합</span></div>
+                <div class="gmock-set-head"><span>데이터 관리</span><span class="mono" style="font-size:11px;color:var(--ink-3);">백업·복원 통합 (미리보기)</span></div>
                 <div class="gmock-ext-grid">
-                  <button type="button" class="p-chip-act">백업 내보내기</button>
-                  <button type="button" class="p-chip-act">백업 복원</button>
+                  <button type="button" class="p-chip-act" style="opacity:0.75;cursor:default;" title="미리보기 전용 버튼입니다" disabled>백업 내보내기</button>
+                  <button type="button" class="p-chip-act" style="opacity:0.75;cursor:default;" title="미리보기 전용 버튼입니다" disabled>백업 복원</button>
                 </div>
-                <button type="button" class="gmock-danger-btn">전체 통계 초기화</button>
+                <button type="button" class="gmock-danger-btn" style="opacity:0.75;cursor:default;" title="미리보기 전용 버튼입니다" disabled>전체 통계 초기화</button>
               </div>
             </div>
           </div>
@@ -2206,7 +2208,7 @@
               <tr><td><strong>Gemini 4 Hydrogen</strong></td><td>$1.50</td><td>$0.075</td><td>$7.50</td></tr>
               <tr><td><strong>Gemini Helium</strong></td><td>$1.50</td><td>$0.075</td><td>$7.50</td></tr>
               <tr><td><strong>Gemini 4 Neon</strong></td><td>$3.00</td><td>$0.15</td><td>$15.00</td></tr>
-              <tr><td><strong>Gemini 3.8 Flash</strong> (~12/31)</td><td>$0.75</td><td>$0.075</td><td>$3.75</td></tr>
+              <tr id="priceRowFlash38"><td><strong>Gemini 3.8 Flash</strong> (~12/31)</td><td>$0.75</td><td>$0.075</td><td>$3.75</td></tr>
               <tr><td><strong>Gemini 3.5 Flash-Lite</strong></td><td>$0.30</td><td>$0.03</td><td>$2.50</td></tr>
               <tr><td><strong>Gemini 3.1 Pro Preview</strong> (200k 초과 시 상승)</td><td>$2.00 / $4.00</td><td>$0.20 / $0.40</td><td>$12.00 / $18.00</td></tr>
               <tr><td><strong>Gemini 3.1 Flash-Lite</strong></td><td>$0.25</td><td>$0.025</td><td>$1.50</td></tr>
@@ -2270,7 +2272,7 @@
             </p>
             <ul style="margin:8px 0 0;padding-left:18px;font-size:12.5px;color:var(--ink-2);line-height:1.6;">
               <li><strong><code>150원</code> (API 실측):</strong> 서버가 내려준 실제 토큰·캐시 수치 그대로 계산</li>
-              <li><strong><code>약 150원</code> (추정치):</strong> 응답에 <code>usage</code>가 빠져 로컬 추정(기본 캐시 0%)으로 계산</li>
+              <li><strong><code>약 150원</code> (추정치) vs <code>측정 미스</code>:</strong> 금액 앞의 ‘약’은 사용량을 추정했다는 뜻이에요. ‘측정 미스’는 응답에서 캐시 사용량을 확인할 수 없었다는 뜻으로, 입력·출력 토큰이 실측이어도 표시될 수 있어요.</li>
             </ul>
           </div>
 
@@ -2451,10 +2453,10 @@
 
         <div class="log-card" style="border-color:var(--ink);border-left:4px solid var(--ink);background:var(--surface-2);margin-bottom:14px;">
           <div class="log-head">
-            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · 최근 업데이트(v3.6.0 ~ v3.6.1) 핵심 포인트</strong></div>
+            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · 최근 업데이트(v3.6.0 ~ v3.6.2) 핵심 포인트</strong></div>
           </div>
           <p style="font-size:13.5px;color:var(--ink-2);margin:6px 0 10px;">
-            <strong>v3.6.0</strong>에서 전체 4개 탭과 확장 설정 UI를 한 번 싹 정리하고 <strong>보수적 계산 모드</strong>를 도입한 데 이어, <strong>v3.6.1</strong>에서 스크롤·미저장 입력 보존, 320px 모바일 지갑 레이아웃, 접근성·메모리 안정성을 다듬었습니다.
+            <strong>v3.6.0</strong>에서 전체 4개 탭과 확장 설정 UI를 한 번 싹 정리하고 <strong>보수적 계산 모드</strong>를 도입한 데 이어, <strong>v3.6.1 ~ v3.6.2</strong>에서 <strong>월간 리포트 4장 인터랙티브 리캡</strong> 개편과 스크롤·미저장 입력 보존, 320px 모바일 대응, 지갑·백업·스트림 정밀 안정화를 마무리했습니다.
           </p>
           <ul>
             <li><strong>재렌더 상태·스크롤 완전 보존 (v3.6.1):</strong> <code>[비용 설정]</code>에서 토글·티어·지갑을 조작하거나 다른 탭을 다녀와도 스크롤 위치, 미저장 환율·프리셋·예산·지갑 추가/편집 입력값, <code>[전체 내역]</code> 활성 탭이 그대로 유지됩니다.</li>
@@ -2466,8 +2468,19 @@
         <div class="log-timeline">
           <div class="log-card latest">
             <div class="log-head">
-              <div><span class="tag tag-dark mono">v3.6.1</span><strong>스크롤·미저장 입력 보존 · 320px 모바일 지갑 · 접근성 &amp; 안정성 패치</strong></div>
+              <div><span class="tag tag-dark mono">v3.6.2</span><strong>월간 리포트 4장 인터랙티브 리캡 · 지갑/백업 정합성 · 정밀 QA 패치</strong></div>
               <span class="tag mono" style="margin:0;">최신</span>
+            </div>
+            <ul>
+              <li><strong>월간 리포트 4장 인터랙티브 리캡 개편:</strong> 기존 월간 영수증을 <strong>① 총 지출 티켓(전월 비교·바코드) → ② 최다 지출 분석(1위 모델·메인/확장 비율·추론) → ③ 소비 페이스 &amp; 다음 달 예상 → ④ 일자별(목록/달력 전환)</strong> 4장 카드로 개편했습니다. 상단 진행바 클릭, 좌우 버튼, 모바일 스와이프 및 키보드 <code>←/→</code> 이동을 지원합니다.</li>
+              <li><strong><code>?</code> 단가표 보수적 배수 일치 · 모델별 장문 구간(<code>272k · 100k · 200k</code>) &amp; 시뮬레이터 동기화:</strong> 보수적 계산 모드 시 <code>?</code> 단가표 타사 모델에도 동일한 배율을 반영하고, <code>GPT-6 Astra · Sol</code>(<code>272k+</code>) 장문 임계값과 <code>Gemini 3.8 Flash</code> <code>2027-01-01</code> 정가 전환을 시뮬레이터까지 일관화했습니다.</li>
+              <li><strong>지갑·백업·저장 공간 보호 &amp; 스트림 파싱·접근성 보강:</strong> 백업 복원 이중 환불·중복 ID 오삭제·부분 복원 통계 오염 차단, 호출 시점 지갑·엔화 환율 보존, <code>localStorage</code> 부족 시 롤백 및 채팅 JSON 내부 스냅샷 제외, EOF 부분 출력 보존·429 오과금 차단·파생 모델(<code>:free</code> 포함) 오매칭 차단·서브 모달 4종(<code>월간 리포트·오류 확인·캐싱 가이드·확장 설정</code>) 접근성 및 <code>ESC</code> 닫기 순서 통일을 완료했습니다.</li>
+            </ul>
+          </div>
+
+          <div class="log-card">
+            <div class="log-head">
+              <div><span class="tag tag-dark mono">v3.6.1</span><strong>스크롤·미저장 입력 보존 · 320px 모바일 지갑 · 접근성 &amp; 안정성 패치</strong></div>
             </div>
             <ul>
               <li><strong>재렌더 시 스크롤·미저장 입력·탭 상태 완전 보존:</strong> 보수적 모드·Vertex 할증·티어 변경·지갑 조작이나 다른 탭 경유 후에도 스크롤 위치, 미저장 환율·프리셋·통화별 예산·지갑 추가/편집 입력값, <code>[전체 내역]</code> 세그먼트와 필터가 초기화되지 않고 그대로 유지됩니다.</li>
@@ -2844,8 +2857,9 @@
       const root = document.documentElement;
       const themeBtn = document.getElementById("themeBtn");
 
-      // 1. 라이트 / 다크 슬레이트 테마 (기본값: 라이트)
-      const savedTheme = localStorage.getItem("gcc_docs_theme");
+      // 1. 라이트 / 다크 슬레이트 테마 (기본값: 라이트 · 저장소 차단 환경 안전 처리)
+      let savedTheme = null;
+      try { savedTheme = localStorage.getItem("gcc_docs_theme"); } catch { /* ignore */ }
       const initTheme = savedTheme === "dark" ? "dark" : "light";
       function applyTheme(t) {
         root.setAttribute("data-theme", t);
@@ -2854,7 +2868,7 @@
       applyTheme(initTheme);
       themeBtn.addEventListener("click", () => {
         const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
-        localStorage.setItem("gcc_docs_theme", next);
+        try { localStorage.setItem("gcc_docs_theme", next); } catch { /* ignore */ }
         applyTheme(next);
       });
 
@@ -2864,26 +2878,45 @@
         el.addEventListener("click", async () => {
           const orig = el.textContent;
           try { await navigator.clipboard.writeText(REPO_URL); el.textContent = "복사 완료!"; }
-          catch { el.textContent = "직접 복사"; }
+          catch {
+            const codeEl = el.parentElement && el.parentElement.querySelector("code");
+            if (codeEl && window.getSelection) {
+              const range = document.createRange();
+              range.selectNodeContents(codeEl);
+              const sel = window.getSelection();
+              sel.removeAllRanges();
+              sel.addRange(range);
+            }
+            el.textContent = "선택됨 · 직접 복사";
+          }
           setTimeout(() => { el.textContent = orig; }, 1600);
         });
       });
 
       // 3. 실시간 비용 시뮬레이터
+      const isFlash38StandardNow = Date.now() >= Date.parse("2027-01-01T00:00:00Z");
+      if (isFlash38StandardNow) {
+        const f38Opt = document.querySelector('#simModel option[value="flash38"]');
+        if (f38Opt) f38Opt.textContent = "Gemini 3.8 Flash";
+        const f38Row = document.getElementById("priceRowFlash38");
+        if (f38Row) f38Row.innerHTML = "<td><strong>Gemini 3.8 Flash</strong></td><td>$1.50</td><td>$0.15</td><td>$7.50</td>";
+      }
       const MODELS = {
         carbon:     { i: 4.00, c: 0.20,  o: 20.00, ih: 4.00, ch: 0.20,  oh: 20.00, isGemini: true },
         argon:      { i: 4.00, c: 0.20,  o: 20.00, ih: 4.00, ch: 0.20,  oh: 20.00, isGemini: true },
         hydrogen:   { i: 1.50, c: 0.075, o: 7.50,  ih: 1.50, ch: 0.075, oh: 7.50,  isGemini: true },
         helium:     { i: 1.50, c: 0.075, o: 7.50,  ih: 1.50, ch: 0.075, oh: 7.50,  isGemini: true },
         neon:       { i: 3.00, c: 0.15,  o: 15.00, ih: 3.00, ch: 0.15,  oh: 15.00, isGemini: true },
-        flash38:    { i: 0.75, c: 0.075, o: 3.75,  ih: 0.75, ch: 0.075, oh: 3.75,  isGemini: true },
+        flash38:    isFlash38StandardNow
+          ? { i: 1.50, c: 0.15,  o: 7.50,  ih: 1.50, ch: 0.15,  oh: 7.50,  isGemini: true }
+          : { i: 0.75, c: 0.075, o: 3.75,  ih: 0.75, ch: 0.075, oh: 3.75,  isGemini: true },
         flash35:    { i: 0.30, c: 0.03,  o: 2.50,  ih: 0.30, ch: 0.03,  oh: 2.50,  isGemini: true },
-        pro31:      { i: 2.00, c: 0.20,  o: 12.00, ih: 4.00, ch: 0.40,  oh: 18.00, isGemini: true },
+        pro31:      { i: 2.00, c: 0.20,  o: 12.00, ih: 4.00, ch: 0.40,  oh: 18.00, th: 200000, isGemini: true },
         flash31:    { i: 0.25, c: 0.025, o: 1.50,  ih: 0.25, ch: 0.025, oh: 1.50,  isGemini: true },
         opus55:     { i: 4.00, c: 0.20,  o: 20.00, ih: 4.00, ch: 0.20,  oh: 20.00, isGemini: false },
         sonnet55:   { i: 2.00, c: 0.10,  o: 10.00, ih: 2.00, ch: 0.10,  oh: 10.00, isGemini: false },
-        gpt62astra: { i: 8.00, c: 0.40,  o: 40.00, ih: 8.00, ch: 0.40,  oh: 40.00, isGemini: false },
-        gpt62sol:   { i: 2.00, c: 0.10,  o: 10.00, ih: 2.00, ch: 0.10,  oh: 10.00, isGemini: false },
+        gpt62astra: { i: 8.00, c: 0.40,  o: 40.00, ih: 16.00, ch: 0.80, oh: 60.00, th: 272000, isGemini: false },
+        gpt62sol:   { i: 2.00, c: 0.10,  o: 10.00, ih: 4.00,  ch: 0.20, oh: 15.00, th: 272000, isGemini: false },
         dsv4pro:    { i: 1.32, c: 0.044, o: 3.96,  ih: 1.32, ch: 0.044, oh: 3.96,  isGemini: false },
         dsv41flash: { i: 0.30, c: 0.006, o: 1.20,  ih: 0.30, ch: 0.006, oh: 1.20,  isGemini: false },
         glm54:      { i: 1.40, c: 0.26,  o: 4.40,  ih: 1.40, ch: 0.26,  oh: 4.40,  isGemini: false },
@@ -2932,7 +2965,7 @@
         const mult = isFlex ? 0.5 : (isReg ? 1.1 : 1);
 
         document.getElementById("simCacheVal").textContent = pct + "%";
-        const hi = tot > 200000;
+        const hi = tot > (p.th || 200000);
         const pi = (hi ? p.ih : p.i) * mult;
         const pc = (hi ? p.ch : p.c) * mult;
         const po = (hi ? p.oh : p.o) * mult;
@@ -2993,7 +3026,7 @@
         ],
         cat: [
           { left: '<span class="tag tag-dark">메인</span>94회 호출 (중 qrsample 6회)', right: '$13.9545 · 18,420원' },
-          { left: '<span class="tag">확장</span>ex-extension (28회)', right: '$1.3100 · 1,729원' },
+          { left: '<span class="tag">확장</span>ex-extension (26회)', right: '$1.3100 · 1,729원' },
           { left: '<span class="tag">요약</span>자동 요약 (5회)', right: '$0.3415 · 451원' }
         ],
         daily: [
@@ -3093,8 +3126,8 @@
 
       // 4-1. 미리보기 2026년 12월(한 달 풀 샘플) 영수증 · 달력 렌더링 및 전환
       const DEC_DEMO = [
-        [1, 18, 2840], [2, 14, 2190], [3, 9, 1420], [4, 22, 3680], [5, 34, 5890], [6, 29, 4920],
-        [7, 11, 1760], [8, 16, 2540], [10, 19, 3110], [11, 15, 2410], [12, 38, 6540], [13, 31, 5210],
+        [1, 18, 2840], [2, 14, 2190], [3, 9, 1420], [4, 22, 3680], [5, 29, 5120], [6, 34, 6810],
+        [7, 18, 3240], [8, 16, 2540], [10, 19, 3110], [11, 15, 2410], [12, 38, 6540], [13, 31, 5210],
         [14, 12, 1890], [15, 17, 2730], [16, 13, 2080], [18, 24, 3960], [19, 46, 8420], [20, 35, 6120],
         [21, 14, 2240], [22, 19, 3050], [24, 27, 4580], [25, 41, 7180], [26, 33, 5640], [27, 28, 4790],
         [28, 15, 2360], [29, 18, 2910], [30, 21, 3420], [31, 30, 5140]
