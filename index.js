@@ -3,27 +3,27 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.6.2";
+const EXT_VERSION = "3.6.3";
 // 버전 업데이트 시 기존 사용자에게 1회 표시할 새 기능 안내 설정
 // type: "minor" (마이너 업데이트) | "hotfix" (긴급 업데이트) | "major" (메이저 업데이트)
 const WHATS_NEW_RELEASE = {
     type: "minor",
     typeLabel: "마이너 업데이트",
-    headline: "월간 리포트가 4장 인터랙티브 리캡으로 개편되고 지갑·백업·스트림 안정성이 강화됐어요",
+    headline: "장기 채팅 계산기 열기·기록 저장·배지 갱신 속도를 한층 가볍게 최적화했어요",
     footerNote: `Gemini Cost Calculator v${EXT_VERSION}에서 확인해보세요!`,
 };
 const WHATS_NEW_ITEMS = [
     {
-        title: "월간 리포트 4장 인터랙티브 리캡 개편",
-        desc: "전체 내역의 월간 리포트가 ① 총 지출 티켓 → ② 최다 지출 분석 → ③ 소비 페이스·다음 달 예상 → ④ 일자별(목록/달력) 4장 카드로 바뀌었어요. 상단 진행바·화살표·모바일 스와이프·키보드 ←/→로 넘겨볼 수 있어요.",
+        title: "월간 리포트 리캡 · 기존 영수증 1클릭 전환",
+        desc: "월간 리포트 상단 버튼 하나로 4장 카드형 리캡 버전과 한눈에 보는 기존 영수증 버전을 즉시 전환할 수 있어요. 선택한 보기 방식은 다음에도 자동으로 기억됩니다.",
     },
     {
-        title: "단가표 보수적 배수 통일 & 모델별 장문 구간(272k·100k·200k) 표시",
-        desc: "보수적 계산 모드를 켰을 때 ? 단가표의 타사 모델에도 동일한 배율과 상단 배지가 표시되도록 통일했고, GPT-6 Astra·Sol(272k+) 등 모델별 실제 장문 구간 기준이 정확히 표기돼요.",
+        title: "장기 채팅 계산기 열기 · 기록 저장 성능 & 저장소 보호 강화",
+        desc: "실측 출력이 있는 말풍선은 토큰 재계산을 건너뛰고 토큰 캐시를 4,000건(LRU)으로 확대했으며, 저장소 읽기 오류 시 기존 데이터를 보호하고 읽기·쓰기 경고를 분리했습니다.",
     },
     {
-        title: "지갑·백업 정합성, EOF 부분 출력 보존 및 서브 모달 4종 접근성 보강",
-        desc: "백업 복원 중복 환불·부분 복원 통계 오염 차단, 호출 시점 지갑·엔화 환율 보존, 저장 공간 부족 시 롤백, EOF 부분 출력 보존 및 서브 모달 4종의 키보드 닫기·ESC 순서를 통일했습니다.",
+        title: "배지 재검사 경량화 · 툴팁 동기화 보강 & 다중 탭 배칭",
+        desc: "엔화 미사용 시 배지 서식 계산을 생략해 대량 말풍선 갱신을 가볍게 만들고, 토큰 변경 시 툴팁 자동 갱신과 다중 탭 동시 저장 시 화면 재렌더 배칭을 적용했습니다.",
     },
 ];
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
@@ -342,6 +342,7 @@ const DEFAULT_SETTINGS = {
     monthlyBudgetUsd: 0,
     dailyBudgetJpy: 0,
     monthlyBudgetJpy: 0,
+    monthlyReportStyle: "recap",
     seenVersion: "",
 };
 
@@ -401,6 +402,7 @@ let chatGenerationSeq = 0;
 let mainFetchSeq = 0;
 let stBackendFetchSeq = 0;
 let storageQuotaWarned = false;
+let storageReadWarned = false;
 let modalOpenSeq = 0;
 const notifiedBudgetFlags = new Set();
 const warnedUnknownModels = new Set();
@@ -429,13 +431,20 @@ import("../../../openai.js")
     })
     .catch(() => { /* 구버전 ST 호환: 미지원 시 폴백 사용 */ });
 
+const TOKEN_COUNT_CACHE_LIMIT = 4000;
+
 async function getCachedTokenCount(text) {
     const str = String(text || "");
     if (!str) return 0;
     const cacheKey = `${str.length}:${hashShortText(str)}:${str.slice(0, 32)}`;
-    if (tokenCountCache.has(cacheKey)) return tokenCountCache.get(cacheKey);
+    if (tokenCountCache.has(cacheKey)) {
+        const cached = tokenCountCache.get(cacheKey);
+        tokenCountCache.delete(cacheKey);
+        tokenCountCache.set(cacheKey, cached);
+        return cached;
+    }
     const count = await getTokenCountAsync(str);
-    if (tokenCountCache.size >= 1000) {
+    if (tokenCountCache.size >= TOKEN_COUNT_CACHE_LIMIT) {
         const firstKey = tokenCountCache.keys().next().value;
         if (firstKey !== undefined) tokenCountCache.delete(firstKey);
     }
@@ -483,6 +492,26 @@ function loadDailyStats() {
         return JSON.parse(localStorage.getItem(STATS_STORAGE_KEY)) || {};
     } catch {
         return {};
+    }
+}
+
+function readRawStorage(key) {
+    try {
+        return { ok: true, value: localStorage.getItem(key), err: null };
+    } catch (err) {
+        return { ok: false, value: null, err };
+    }
+}
+
+function handleStorageReadError(label, err) {
+    try {
+        recordErrorLog("GCOST-STORAGE", `${label} 읽기`, err);
+    } catch { /* ignore */ }
+    if (!storageReadWarned) {
+        storageReadWarned = true;
+        if (window.toastr) {
+            toastr.warning("브라우저 저장소(localStorage)에 일시적으로 접근하지 못해 기존 데이터 보호를 위해 이번 기록을 건너뛰었습니다.");
+        }
     }
 }
 
@@ -713,9 +742,9 @@ function onPromptReadyLast(eventData) {
     } catch { /* ignore */ }
 }
 
-function loadWallets() {
+function parseWalletsRaw(raw) {
     try {
-        const parsed = JSON.parse(localStorage.getItem(WALLETS_STORAGE_KEY));
+        const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.items)) {
             return {
                 activeId: typeof parsed.activeId === "string" ? parsed.activeId : "",
@@ -723,6 +752,13 @@ function loadWallets() {
                 items: parsed.items,
             };
         }
+    } catch { /* ignore */ }
+    return { activeId: "", paused: false, items: [] };
+}
+
+function loadWallets() {
+    try {
+        return parseWalletsRaw(localStorage.getItem(WALLETS_STORAGE_KEY));
     } catch { /* ignore */ }
     return { activeId: "", paused: false, items: [] };
 }
@@ -1278,8 +1314,8 @@ function resolveWalletProviderLabel(wallet) {
     return "";
 }
 
-function deductFromWallet(costUsd, costKrw, preferredSource = "", providerLabel = "", walletHint = null, jpyRate100 = null, deferAlert = false) {
-    const wallets = loadWallets();
+function deductFromWallet(costUsd, costKrw, preferredSource = "", providerLabel = "", walletHint = null, jpyRate100 = null, deferAlert = false, preloadedWallets = null) {
+    const wallets = preloadedWallets || loadWallets();
     let target = null;
     if (walletHint && walletHint.snapshotWallets) {
         // 요청 발송 시점에 선택·매칭된 지갑 ID(및 일시중지 상태)를 고정하여, 응답 대기 중 지갑 전환 시 오차감 방지
@@ -2158,7 +2194,22 @@ function safeStatKey(raw, fallback = "Unknown") {
 }
 
 function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, rawModel = "", chatId = "", cacheReported = true, costUsd, costKrw, thinkCostUsd = 0, thinkCostKrw = 0, savedUsd = 0, savedKrw = 0, normalInput, cacheTokens, cacheWriteTokens = 0, outTokens, thinkTokens, isEstimated, costSource = "", reqSource = "", providerLabel = "", walletHint = null, exchangeRate, jpyRate100 = null, isFlex = false, flexStatus = "", proxyMult = 1, conservativeMult = 1, prefixHash = "", configSig = "" }) {
-    const stats = loadDailyStats();
+    const prevStatsRead = readRawStorage(STATS_STORAGE_KEY);
+    const prevWalletsRead = readRawStorage(WALLETS_STORAGE_KEY);
+    const prevLogsRead = readRawStorage(RECENT_LOGS_KEY);
+    if (!prevStatsRead.ok || !prevWalletsRead.ok || !prevLogsRead.ok) {
+        const failedLabel = !prevStatsRead.ok ? "일별 통계" : (!prevWalletsRead.ok ? "크레딧 지갑" : "최근 로그");
+        const failedErr = prevStatsRead.err || prevWalletsRead.err || prevLogsRead.err;
+        handleStorageReadError(failedLabel, failedErr);
+        return false;
+    }
+    let stats = {};
+    if (prevStatsRead.value) {
+        try {
+            const parsed = JSON.parse(prevStatsRead.value);
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) stats = parsed;
+        } catch { stats = {}; }
+    }
     const today = getTodayKey();
     const hasOwn = Object.prototype.hasOwnProperty;
 
@@ -2202,18 +2253,30 @@ function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, r
     day.byCaller[cKey].krw += costKrw;
     day.byCaller[cKey].calls += 1;
 
-    const prevStatsSnapshot = loadDailyStats();
-    const prevWalletsSnapshot = loadWallets();
+    const restoreRawStorage = (key, readResult) => {
+        if (!readResult || !readResult.ok) return;
+        try {
+            if (readResult.value === null || readResult.value === undefined) localStorage.removeItem(key);
+            else localStorage.setItem(key, readResult.value);
+        } catch { /* ignore */ }
+    };
     if (!saveDailyStats(stats)) return false;
 
     // 크레딧 지갑 자동 차감 (요청 본문 역추적 → 확장명 지정 → 요청 시점 키 라벨/프로필 → 요청 시점 활성 지갑)
-    const { walletId, walletDeducted, saveOk: walletSaveOk, alertTarget } = deductFromWallet(costUsd, costKrw, reqSource, providerLabel, walletHint, jpyRate100, true);
+    const preloadedWallets = parseWalletsRaw(prevWalletsRead.value);
+    const { walletId, walletDeducted, saveOk: walletSaveOk, alertTarget } = deductFromWallet(costUsd, costKrw, reqSource, providerLabel, walletHint, jpyRate100, true, preloadedWallets);
     if (walletSaveOk === false) {
-        saveDailyStats(prevStatsSnapshot);
+        restoreRawStorage(STATS_STORAGE_KEY, prevStatsRead);
         return false;
     }
 
-    const logs = loadRecentLogs();
+    let logs = [];
+    if (prevLogsRead.value) {
+        try {
+            const parsedLogs = JSON.parse(prevLogsRead.value);
+            if (Array.isArray(parsedLogs)) logs = parsedLogs;
+        } catch { logs = []; }
+    }
     logs.unshift({
         id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         ts: Date.now(),
@@ -2252,10 +2315,13 @@ function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, r
         configSig: configSig || "",
     });
     if (!saveRecentLogs(logs)) {
-        if (walletId) saveWallets(prevWalletsSnapshot);
-        saveDailyStats(prevStatsSnapshot);
+        if (walletId) restoreRawStorage(WALLETS_STORAGE_KEY, prevWalletsRead);
+        restoreRawStorage(STATS_STORAGE_KEY, prevStatsRead);
         return false;
     }
+
+    storageReadWarned = false;
+    storageQuotaWarned = false;
 
     if (alertTarget) checkWalletAlert(alertTarget);
     checkBudgetAlerts(stats, today);
@@ -2353,8 +2419,13 @@ function getBudgetState(period, stats, today, settings = null) {
 function checkBudgetAlerts(stats, today, settingsOverride = null) {
     if (!window.toastr) return;
     const s = settingsOverride || getSettings();
-    const daily = getBudgetState("daily", stats, today, s);
-    const monthly = getBudgetState("monthly", stats, today, s);
+    const bCur = getBudgetCurrency(s);
+    const rawDailyLimit = bCur === "USD" ? s.dailyBudgetUsd : (bCur === "JPY" ? s.dailyBudgetJpy : s.dailyBudgetKrw);
+    const rawMonthlyLimit = bCur === "USD" ? s.monthlyBudgetUsd : (bCur === "JPY" ? s.monthlyBudgetJpy : s.monthlyBudgetKrw);
+    if ((Number(rawDailyLimit) || 0) <= 0 && (Number(rawMonthlyLimit) || 0) <= 0) return;
+
+    const daily = (Number(rawDailyLimit) || 0) > 0 ? getBudgetState("daily", stats, today, s) : { limit: 0 };
+    const monthly = (Number(rawMonthlyLimit) || 0) > 0 ? getBudgetState("monthly", stats, today, s) : { limit: 0 };
     if (daily.limit <= 0 && monthly.limit <= 0) return;
 
     if (daily.limit > 0) {
@@ -4998,17 +5069,25 @@ async function openCostModal(upToIndex = null, defaultTab = "chat", opts = {}) {
         const turnRecords = [];
 
         for (let i = 0; i <= maxIdx; i++) {
+            if (reqSeq !== modalOpenSeq) return;
             const msg = chat[i];
             if (!msg || msg.is_system) continue;
 
-            const msgTokens = msg.extra?.token_count || await getCachedTokenCount(msg.mes || "");
+            const prevCost = !msg.is_user ? msg.extra?.gemini_cost : null;
+            const hasMeasuredOut = Boolean(
+                prevCost
+                && prevCost.isEstimated === false
+                && Number(prevCost.totalInput) > 0
+                && typeof prevCost.outTokens === "number"
+                && prevCost.outTokens >= 0
+            );
+            const msgTokens = msg.extra?.token_count || (hasMeasuredOut ? prevCost.outTokens : await getCachedTokenCount(msg.mes || ""));
             if (msg.is_user) {
                 runningContext += msgTokens;
                 continue;
             }
 
             aiTurnCount += 1;
-            const prevCost = msg.extra?.gemini_cost;
             if (prevCost?.rerollCount > 0) {
                 sumRerollCount += prevCost.rerollCount;
                 sumRerollKrw += prevCost.rerollExtraKrw || 0;
@@ -5389,7 +5468,6 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs") {
         });
     });
 
-    const todayKrw = stats[today]?.krw || 0;
     const mainKrw = monthByCat.main?.krw || 0;
     const auxKrw = Math.max(0, monthTotalKrw - mainKrw);
 
@@ -6788,7 +6866,7 @@ function buildMonthlyCalendarHtml(r) {
     `;
 }
 
-function openMonthlyReportModal(targetMonth = null, initialView = "list", initialCard = 0) {
+function openMonthlyReportModal(targetMonth = null, initialView = "list", initialCard = 0, initialStyle = null, focusSelector = "#gcost_rcpt_close_btn") {
     const prevFocusEl = $(".gcost-receipt-overlay").data("gcostPrevFocus")
         || ((document.activeElement && typeof document.activeElement.focus === "function") ? document.activeElement : null);
     $(".gcost-receipt-overlay").remove();
@@ -6798,6 +6876,9 @@ function openMonthlyReportModal(targetMonth = null, initialView = "list", initia
     const nextMonthKey = (curIdx >= 0 && curIdx < r.months.length - 1) ? r.months[curIdx + 1] : "";
     let currentView = initialView === "calendar" ? "calendar" : "list";
     let currentCard = Math.max(0, Math.min(3, Number(initialCard) || 0));
+    const savedStyle = getSettings().monthlyReportStyle === "classic" ? "classic" : "recap";
+    const currentStyle = (initialStyle === "classic" || initialStyle === "recap") ? initialStyle : savedStyle;
+    const isClassic = currentStyle === "classic";
     const cardLabels = ["총 지출 요약", "최다 지출 분석", "소비 페이스 · 예상", "일자별 · 달력"];
 
     let momText = "";
@@ -6807,20 +6888,7 @@ function openMonthlyReportModal(targetMonth = null, initialView = "list", initia
         momText = `전월(${Math.round(r.prevTotalKrw).toLocaleString()}원) 대비 ${sign}${diffPct}%`;
     }
 
-    const dailyHtml = r.dailyRows.length > 0
-        ? r.dailyRows.map(d => {
-            const isMax = r.maxDayKrw > 0 && d.krw === r.maxDayKrw && r.dailyRows.length >= 2;
-            return `
-                <div class="gcost-recap-day-row ${isMax ? "is-max" : ""}">
-                    <span><strong>${escapeHtml(d.shortDate)}</strong>${isMax ? `<span class="gcost-recap-max-tag">MAX</span>` : ""} <small>(${d.turns}회)</small></span>
-                    <span class="gcost-recap-day-amt"><strong>${Math.round(d.krw).toLocaleString()}원</strong> <small>($${d.usd.toFixed(2)})</small></span>
-                </div>
-            `;
-        }).join("")
-        : `<div class="gcost-recap-empty">이 달에 기록된 일자별 지출 내역이 아직 없어요.</div>`;
-
     const calendarHtml = buildMonthlyCalendarHtml(r);
-
     const sampleHint = (r.isCurrentMonth && r.elapsedDays < 5)
         ? `초반 ${r.elapsedDays}일 표본 기준 참고치`
         : `${r.elapsedDays}일 경과 · 일평균 ${Math.round(r.dailyAvgKrw).toLocaleString()}원 기준`;
@@ -6836,156 +6904,321 @@ function openMonthlyReportModal(targetMonth = null, initialView = "list", initia
         ...r.dailyRows.map(d => `${d.shortDate} | ${d.turns}회 | ${Math.round(d.krw).toLocaleString()}원 ($${d.usd.toFixed(2)})`),
     ].filter(Boolean).join("\n");
 
-    // Card 1: 총 지출 티켓
-    const card1Html = `
-        <section class="gcost-ticket gcost-ticket-c1" aria-label="월간 지출 요약">
-            <div class="gcost-ticket-head">
-                <span class="gcost-ticket-head-left">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="9" cy="6.5" rx="6" ry="2.75"/><path d="M3 6.5v4c0 3.67 12 3.67 12 0v-4M3 10.5v4q0 3 6 3"/><ellipse cx="16" cy="14" rx="5" ry="2.4"/><path d="M11 14v3.5c0 3.2 10 3.2 10 0V14"/></svg>
-                    GCC / Monthly Recap
-                </span>
-                <span class="gcost-ticket-step">01 / 04</span>
-            </div>
-            <div class="gcost-ticket-pair${r.prevTotalKrw > 0 && Math.max(r.prevTotalKrw, r.totalKrw) >= 999999.5 ? " gcost-ticket-long" : ""}">
-                ${r.prevTotalKrw > 0 ? `
-                <div><small>${r.mon === 1 ? 12 : r.mon - 1}월 총 지출</small><b>${Math.round(r.prevTotalKrw).toLocaleString()}원</b></div>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg>` : ""}
-                <div><small>${r.mon}월 ${r.isCurrentMonth ? "누적" : "총"} 지출</small><b>${Math.round(r.totalKrw).toLocaleString()}원</b></div>
-            </div>
-            <div class="gcost-ticket-note">$${r.totalUsd.toFixed(3)}${momText ? " · " + escapeHtml(momText) : ""}</div>
-            <div class="gcost-ticket-base">
-                <strong>${r.year}년 ${r.mon}월</strong>
-                <dl>
-                    <div><dt>활동 일수</dt><dd>${r.activeDays}일</dd></div>
-                    <div><dt>총 호출</dt><dd>${r.totalTurns.toLocaleString()}회</dd></div>
-                    <div><dt>일평균 지출</dt><dd>${Math.round(r.dailyAvgKrw).toLocaleString()}원</dd></div>
-                    <div><dt>하루 최대 지출</dt><dd>${Math.round(r.maxDayKrw).toLocaleString()}원</dd></div>
-                </dl>
-                <div class="gcost-ticket-code" aria-hidden="true"></div>
-            </div>
-        </section>
-    `;
+    let modalBodyHtml = "";
+    if (isClassic) {
+        const topModelsHtml = r.topModels.length > 0
+            ? r.topModels.map(m => `
+                <div class="gcost-rcpt-row">
+                    <span class="gcost-rcpt-model-name">${escapeHtml(m.name)} (${m.calls}회)</span>
+                    <span class="gcost-rcpt-num">${Math.round(m.krw).toLocaleString()}원 <small>($${m.usd.toFixed(2)})</small></span>
+                </div>
+            `).join("")
+            : `<div class="gcost-rcpt-empty">기록된 모델 사용 내역이 없어요.</div>`;
 
-    // Card 2: 최다 지출 분석 (모델 · 용도 · 추론)
-    const top1 = r.topModels[0] || null;
-    const top1Pct = top1 && r.totalKrw > 0 ? Math.round((top1.krw / r.totalKrw) * 100) : 0;
-    const mainPct = r.totalKrw > 0 ? Math.round((r.mainKrw / r.totalKrw) * 100) : 0;
-    const auxPct = r.totalKrw > 0 ? Math.max(0, 100 - mainPct) : 0;
-    const card2BodyHtml = r.totalKrw > 0 ? `
-        <div class="gcost-recap-kicker">가장 많이 사용한 모델</div>
-        <div class="gcost-recap-hero-val">${top1 ? escapeHtml(top1.name) : "-"}</div>
-        <div class="gcost-recap-hero-sub">${top1 ? `${Math.round(top1.krw).toLocaleString()}원 · 전체의 ${top1Pct}% (${top1.calls.toLocaleString()}회)` : ""}</div>
-        <div class="gcost-recap-split">
-            <div class="gcost-recap-split-bar" aria-hidden="true">
-                <div class="gcost-recap-split-main" style="width:${mainPct}%"></div>
-                <div class="gcost-recap-split-aux" style="width:${auxPct}%"></div>
-            </div>
-            <div class="gcost-recap-split-legend">
-                <span><span class="gcost-recap-dot is-main"></span>메인 채팅 <strong>${mainPct}%</strong> (${Math.round(r.mainKrw).toLocaleString()}원 · ${r.mainCalls}회)</span>
-                <span><span class="gcost-recap-dot is-aux"></span>확장·부가 <strong>${auxPct}%</strong> (${Math.round(r.auxKrw).toLocaleString()}원 · ${r.auxCalls}회)</span>
-            </div>
-            ${r.thinkKrw >= 1 ? `<div class="gcost-recap-think-note">└ 중 추론(생각) 비용 <strong>약 ${Math.round(r.thinkKrw).toLocaleString()}원</strong> ($${r.thinkUsd.toFixed(2)})</div>` : ""}
-        </div>
-        <div class="gcost-recap-rank">
-            <div class="gcost-recap-rank-head">상위 사용 모델${r.topModels.length > 0 ? ` TOP ${r.topModels.length}` : ""}</div>
-            ${r.topModels.length > 0 ? r.topModels.map((m, idx) => `
-                <div class="gcost-recap-rank-row">
-                    <div class="gcost-recap-rank-left">
-                        <span class="gcost-recap-rank-num">0${idx + 1}</span>
-                        <span class="gcost-recap-rank-name">${escapeHtml(m.name)}</span>
+        const classicDailyHtml = r.dailyRows.length > 0
+            ? r.dailyRows.map(d => {
+                const isMax = r.maxDayKrw > 0 && d.krw === r.maxDayKrw && r.dailyRows.length >= 2;
+                return `
+                    <div class="gcost-rcpt-day-row ${isMax ? "is-max" : ""}">
+                        <span class="gcost-rcpt-day-date">${escapeHtml(d.shortDate)}${isMax ? ` <span class="gcost-rcpt-max-tag">MAX</span>` : ""}</span>
+                        <span class="gcost-rcpt-day-cnt">${d.turns}회</span>
+                        <span class="gcost-rcpt-num">${Math.round(d.krw).toLocaleString()}원 <small>($${d.usd.toFixed(2)})</small></span>
                     </div>
-                    <div class="gcost-recap-rank-right">${Math.round(m.krw).toLocaleString()}원 <small>($${m.usd.toFixed(2)} · ${m.calls}회)</small></div>
-                </div>
-            `).join("") : `<div class="gcost-recap-empty">기록된 모델 사용 내역이 없어요.</div>`}
-        </div>
-    ` : `<div class="gcost-recap-empty">이 달에는 아직 기록된 모델 지출이 없어요.</div>`;
+                `;
+            }).join("")
+            : `<div class="gcost-rcpt-empty">이 달에 기록된 일자별 지출 내역이 아직 없어요.</div>`;
 
-    const card2Html = `
-        <section class="gcost-ticket gcost-ticket-c2" aria-label="최다 지출 분석">
-            <div class="gcost-ticket-head">
-                <span class="gcost-ticket-head-left">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10m8 10V4m8 16v-7"/></svg>
-                    Where You Spent Most
-                </span>
-                <span class="gcost-ticket-step">02 / 04</span>
+        const thinkRowHtml = r.thinkKrw >= 1 ? `
+            <div class="gcost-rcpt-row sub">
+                <span>└ 중 추론(생각) 비용</span>
+                <span class="gcost-rcpt-num">약 ${Math.round(r.thinkKrw).toLocaleString()}원 <small>($${r.thinkUsd.toFixed(2)})</small></span>
             </div>
-            ${card2BodyHtml}
-        </section>
-    `;
+        ` : "";
 
-    // Card 3: 소비 페이스 & 다음 달 예상
-    const paceDays = [...r.dailyRows]
-        .sort((a, b) => String(a.dateKey).localeCompare(String(b.dateKey)))
-        .slice(-7);
-    const maxPaceKrw = Math.max(1, ...paceDays.map(d => d.krw));
-    const maxDayRec = r.dailyRows.find(d => r.maxDayKrw > 0 && d.krw === r.maxDayKrw) || null;
-    const maxDayLabel = maxDayRec ? maxDayRec.shortDate : "-";
-    const avgPerTurn = r.totalTurns > 0 ? Math.round(r.totalKrw / r.totalTurns) : 0;
-    const paceBarsHtml = paceDays.length > 0 ? `
-        <div class="gcost-recap-pace" aria-hidden="true" style="grid-template-columns:repeat(${paceDays.length},minmax(0,1fr));">
-            ${paceDays.map(d => {
-                const dayNum = parseInt(String(d.dateKey).slice(8, 10), 10);
-                const h = d.krw > 0 ? Math.max(10, Math.round((d.krw / maxPaceKrw) * 52)) : 4;
-                const isPeak = d.krw === maxPaceKrw && paceDays.length >= 2;
-                return `<div class="gcost-recap-pace-col"><div class="gcost-recap-pace-stick${isPeak ? " is-peak" : ""}" style="height:${h}px"></div><span class="gcost-recap-pace-lbl">${isNaN(dayNum) ? "" : `${dayNum}일`}</span></div>`;
-            }).join("")}
-        </div>
-    ` : "";
+        modalBodyHtml = `
+            <div class="gcost-modal-body">
+                <div class="gcost-receipt-paper">
+                    <div class="gcost-rcpt-brand">
+                        <div class="gcost-rcpt-brand-top">GEMINI COST RECEIPT</div>
+                        <div class="gcost-rcpt-brand-sub">${r.year}년 ${r.mon}월 이용 명세서 · 활동 ${r.activeDays}일 / ${r.totalTurns}회</div>
+                    </div>
 
-    const card3BodyHtml = r.totalKrw > 0 ? `
-        <div class="gcost-recap-kicker">다음 달 예상 (${r.nextYear}년 ${r.nextMon}월 · ${r.daysInNextMonth}일)</div>
-        <div class="gcost-recap-hero-val">약 ${Math.round(r.nextMonthEstKrw).toLocaleString()}원</div>
-        <div class="gcost-recap-hero-sub">$${r.nextMonthEstUsd.toFixed(2)}${r.isCurrentMonth ? ` · 이번 달 말 예상 약 ${Math.round(r.thisMonthProjectedKrw).toLocaleString()}원` : ""}</div>
-        <div class="gcost-recap-hint">${escapeHtml(sampleHint)}</div>
-        ${paceBarsHtml}
-        <div class="gcost-ticket-base gcost-ticket-base-compact">
-            <dl>
-                <div><dt>일평균 소비 페이스</dt><dd>${Math.round(r.dailyAvgKrw).toLocaleString()}원</dd></div>
-                <div><dt>가장 많이 쓴 날</dt><dd>${escapeHtml(maxDayLabel)}</dd></div>
-                <div><dt>평균 턴당 비용</dt><dd>${avgPerTurn.toLocaleString()}원/회</dd></div>
-                <div><dt>집계 경과</dt><dd>${r.elapsedDays}일 / ${r.daysInMonth}일</dd></div>
-            </dl>
-        </div>
-    ` : `<div class="gcost-recap-empty">지출 기록이 쌓이면 다음 달 예상 비용과 소비 페이스를 계산해 드려요.</div>`;
+                    <div class="gcost-rcpt-total-box">
+                        <span class="gcost-rcpt-total-label">${r.isCurrentMonth ? "이번 달 총 비용" : `${r.mon}월 총 비용`}</span>
+                        <strong class="gcost-rcpt-total-krw">${Math.round(r.totalKrw).toLocaleString()}원</strong>
+                        <span class="gcost-rcpt-total-usd">$${r.totalUsd.toFixed(3)}${momText ? ` · ${escapeHtml(momText)}` : ""}</span>
+                    </div>
 
-    const card3Html = `
-        <section class="gcost-ticket gcost-ticket-c3" aria-label="소비 페이스 및 다음 달 예상">
-            <div class="gcost-ticket-head">
-                <span class="gcost-ticket-head-left">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>
-                    Pace &amp; Next Month
-                </span>
-                <span class="gcost-ticket-step">03 / 04</span>
-            </div>
-            ${card3BodyHtml}
-        </section>
-    `;
+                    <div class="gcost-rcpt-section">
+                        <div class="gcost-rcpt-row">
+                            <span>메인 채팅 (${r.mainCalls}회)</span>
+                            <span class="gcost-rcpt-num">${Math.round(r.mainKrw).toLocaleString()}원 <small>($${r.mainUsd.toFixed(2)})</small></span>
+                        </div>
+                        <div class="gcost-rcpt-row">
+                            <span>확장 · 부가기능 (${r.auxCalls}회)</span>
+                            <span class="gcost-rcpt-num">${Math.round(r.auxKrw).toLocaleString()}원 <small>($${r.auxUsd.toFixed(2)})</small></span>
+                        </div>
+                        ${thinkRowHtml}
+                    </div>
 
-    // Card 4: 일자별 비용 정리 (목록 / 달력)
-    const card4Html = `
-        <section class="gcost-ticket gcost-ticket-c4" aria-label="일자별 비용 정리">
-            <div class="gcost-ticket-head">
-                <span class="gcost-ticket-head-left">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>
-                    Daily Breakdown
-                </span>
-                <span class="gcost-ticket-step">04 / 04</span>
-            </div>
-            <div class="gcost-recap-c4-bar">
-                <span class="gcost-recap-c4-title">일자별 지출 (${r.dailyRows.length}일)</span>
-                <div class="gcost-recap-mini-seg" role="group" aria-label="일자별 보기 전환">
-                    <button type="button" id="gcost_rcpt_view_list" class="${currentView === "list" ? "active" : ""}">목록</button>
-                    <button type="button" id="gcost_rcpt_view_cal" class="${currentView === "calendar" ? "active" : ""}">달력</button>
+                    ${r.totalKrw > 0 ? `
+                    <div class="gcost-rcpt-forecast">
+                        <div class="gcost-rcpt-forecast-head">
+                            <span>다음 달 예상 (${r.nextYear}년 ${r.nextMon}월 · ${r.daysInNextMonth}일)</span>
+                            <strong class="gcost-rcpt-num">약 ${Math.round(r.nextMonthEstKrw).toLocaleString()}원 <small>($${r.nextMonthEstUsd.toFixed(2)})</small></strong>
+                        </div>
+                        <div class="gcost-rcpt-forecast-sub">
+                            ${escapeHtml(sampleHint)}${r.isCurrentMonth ? ` · 이번 달 말 예상 약 ${Math.round(r.thisMonthProjectedKrw).toLocaleString()}원` : ""}
+                        </div>
+                    </div>` : ""}
+
+                    <div class="gcost-rcpt-section">
+                        <div class="gcost-rcpt-sec-title">상위 사용 모델</div>
+                        ${topModelsHtml}
+                    </div>
+
+                    <div class="gcost-rcpt-section">
+                        <div class="gcost-rcpt-sec-head">
+                            <span class="gcost-rcpt-sec-title" style="margin:0 !important;">일자별 비용 정리 (${r.dailyRows.length}일)</span>
+                            <button type="button" id="gcost_rcpt_view_toggle" class="gcost-inline-auto-btn ${currentView === "calendar" ? "active" : ""}">
+                                ${currentView === "calendar" ? "목록으로 보기" : "달력으로 보기"}
+                            </button>
+                        </div>
+                        <div id="gcost_rcpt_list_view" class="gcost-rcpt-day-list ${currentView === "calendar" ? "gcost-hidden" : ""}">${classicDailyHtml}</div>
+                        <div id="gcost_rcpt_cal_view" class="${currentView === "calendar" ? "" : "gcost-hidden"}">
+                            ${calendarHtml}
+                            <div id="gcost_cal_detail" class="gcost-cal-detail gcost-hidden"></div>
+                        </div>
+                    </div>
+
+                    <div class="gcost-rcpt-foot-note">GEMINI COST CALCULATOR v${EXT_VERSION}</div>
                 </div>
             </div>
-            <div id="gcost_rcpt_list_view" class="gcost-recap-day-list ${currentView === "calendar" ? "gcost-hidden" : ""}">${dailyHtml}</div>
-            <div id="gcost_rcpt_cal_view" class="gcost-recap-cal-wrap ${currentView === "calendar" ? "" : "gcost-hidden"}">
-                ${calendarHtml}
-                <div id="gcost_cal_detail" class="gcost-cal-detail gcost-hidden"></div>
+        `;
+    } else {
+        const dailyHtml = r.dailyRows.length > 0
+            ? r.dailyRows.map(d => {
+                const isMax = r.maxDayKrw > 0 && d.krw === r.maxDayKrw && r.dailyRows.length >= 2;
+                return `
+                    <div class="gcost-recap-day-row ${isMax ? "is-max" : ""}">
+                        <span><strong>${escapeHtml(d.shortDate)}</strong>${isMax ? `<span class="gcost-recap-max-tag">MAX</span>` : ""} <small>(${d.turns}회)</small></span>
+                        <span class="gcost-recap-day-amt"><strong>${Math.round(d.krw).toLocaleString()}원</strong> <small>($${d.usd.toFixed(2)})</small></span>
+                    </div>
+                `;
+            }).join("")
+            : `<div class="gcost-recap-empty">이 달에 기록된 일자별 지출 내역이 아직 없어요.</div>`;
+
+        // Card 1: 총 지출 티켓
+        const card1Html = `
+            <section class="gcost-ticket gcost-ticket-c1" aria-label="월간 지출 요약">
+                <div class="gcost-ticket-head">
+                    <span class="gcost-ticket-head-left">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="9" cy="6.5" rx="6" ry="2.75"/><path d="M3 6.5v4c0 3.67 12 3.67 12 0v-4M3 10.5v4q0 3 6 3"/><ellipse cx="16" cy="14" rx="5" ry="2.4"/><path d="M11 14v3.5c0 3.2 10 3.2 10 0V14"/></svg>
+                        GCC / Monthly Recap
+                    </span>
+                    <span class="gcost-ticket-step">01 / 04</span>
+                </div>
+                <div class="gcost-ticket-pair${r.prevTotalKrw > 0 && Math.max(r.prevTotalKrw, r.totalKrw) >= 999999.5 ? " gcost-ticket-long" : ""}">
+                    ${r.prevTotalKrw > 0 ? `
+                    <div><small>${r.mon === 1 ? 12 : r.mon - 1}월 총 지출</small><b>${Math.round(r.prevTotalKrw).toLocaleString()}원</b></div>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg>` : ""}
+                    <div><small>${r.mon}월 ${r.isCurrentMonth ? "누적" : "총"} 지출</small><b>${Math.round(r.totalKrw).toLocaleString()}원</b></div>
+                </div>
+                <div class="gcost-ticket-note">$${r.totalUsd.toFixed(3)}${momText ? " · " + escapeHtml(momText) : ""}</div>
+                <div class="gcost-ticket-base">
+                    <strong>${r.year}년 ${r.mon}월</strong>
+                    <dl>
+                        <div><dt>활동 일수</dt><dd>${r.activeDays}일</dd></div>
+                        <div><dt>총 호출</dt><dd>${r.totalTurns.toLocaleString()}회</dd></div>
+                        <div><dt>일평균 지출</dt><dd>${Math.round(r.dailyAvgKrw).toLocaleString()}원</dd></div>
+                        <div><dt>하루 최대 지출</dt><dd>${Math.round(r.maxDayKrw).toLocaleString()}원</dd></div>
+                    </dl>
+                    <div class="gcost-ticket-code" aria-hidden="true"></div>
+                </div>
+            </section>
+        `;
+
+        // Card 2: 최다 지출 분석 (모델 · 용도 · 추론)
+        const top1 = r.topModels[0] || null;
+        const top1Pct = top1 && r.totalKrw > 0 ? Math.round((top1.krw / r.totalKrw) * 100) : 0;
+        const mainKrwSafe = Math.max(0, Number(r.mainKrw) || 0);
+        const auxKrwSafe = Math.max(0, Number(r.auxKrw) || 0);
+        const catSumKrw = mainKrwSafe + auxKrwSafe;
+        const catEps = Math.max(1e-6, r.totalKrw * 1e-6);
+        const catExceedsTotal = catSumKrw > r.totalKrw + catEps;
+        const uncatKrw = Math.max(0, r.totalKrw - catSumKrw);
+        const mainPct = (r.totalKrw > 0 && mainKrwSafe > 0) ? Math.min(100, Math.round((mainKrwSafe / r.totalKrw) * 100)) : 0;
+        const auxPct = (r.totalKrw > 0 && auxKrwSafe > 0)
+            ? (uncatKrw <= catEps ? Math.max(0, 100 - mainPct) : Math.max(0, Math.min(100 - mainPct, Math.round((auxKrwSafe / r.totalKrw) * 100))))
+            : 0;
+        let splitHtml = "";
+        if (catSumKrw <= 0) {
+            splitHtml = `
+                <div class="gcost-recap-split">
+                    <div class="gcost-recap-hint">카테고리 분류 내역이 없는 기록이에요. (총 ${Math.round(r.totalKrw).toLocaleString()}원)</div>
+                    ${r.thinkKrw >= 1 ? `<div class="gcost-recap-think-note">└ 중 추론(생각) 비용 <strong>약 ${Math.round(r.thinkKrw).toLocaleString()}원</strong> ($${r.thinkUsd.toFixed(2)})</div>` : ""}
+                </div>
+            `;
+        } else if (catExceedsTotal) {
+            splitHtml = `
+                <div class="gcost-recap-split">
+                    <div class="gcost-recap-hint">카테고리 합계(${Math.round(catSumKrw).toLocaleString()}원)가 월 총액(${Math.round(r.totalKrw).toLocaleString()}원)과 일치하지 않아 비중 막대를 표시하지 않았어요.</div>
+                    <div class="gcost-recap-split-legend">
+                        <span><span class="gcost-recap-dot is-main"></span>메인 채팅 (${Math.round(mainKrwSafe).toLocaleString()}원 · ${r.mainCalls}회)</span>
+                        <span><span class="gcost-recap-dot is-aux"></span>확장·부가 (${Math.round(auxKrwSafe).toLocaleString()}원 · ${r.auxCalls}회)</span>
+                    </div>
+                    ${r.thinkKrw >= 1 ? `<div class="gcost-recap-think-note">└ 중 추론(생각) 비용 <strong>약 ${Math.round(r.thinkKrw).toLocaleString()}원</strong> ($${r.thinkUsd.toFixed(2)})</div>` : ""}
+                </div>
+            `;
+        } else {
+            splitHtml = `
+                <div class="gcost-recap-split">
+                    <div class="gcost-recap-split-bar" aria-hidden="true">
+                        <div class="gcost-recap-split-main" style="width:${mainPct}%"></div>
+                        <div class="gcost-recap-split-aux" style="width:${auxPct}%"></div>
+                    </div>
+                    <div class="gcost-recap-split-legend">
+                        <span><span class="gcost-recap-dot is-main"></span>메인 채팅 <strong>${mainPct}%</strong> (${Math.round(mainKrwSafe).toLocaleString()}원 · ${r.mainCalls}회)</span>
+                        <span><span class="gcost-recap-dot is-aux"></span>확장·부가 <strong>${auxPct}%</strong> (${Math.round(auxKrwSafe).toLocaleString()}원 · ${r.auxCalls}회)</span>
+                    </div>
+                    ${uncatKrw >= 1 ? `<div class="gcost-recap-think-note">└ 미분류 기록 약 ${Math.round(uncatKrw).toLocaleString()}원 포함</div>` : ""}
+                    ${r.thinkKrw >= 1 ? `<div class="gcost-recap-think-note">└ 중 추론(생각) 비용 <strong>약 ${Math.round(r.thinkKrw).toLocaleString()}원</strong> ($${r.thinkUsd.toFixed(2)})</div>` : ""}
+                </div>
+            `;
+        }
+        const card2BodyHtml = r.totalKrw > 0 ? `
+            <div class="gcost-recap-kicker">지출이 가장 큰 모델</div>
+            <div class="gcost-recap-hero-val">${top1 ? escapeHtml(top1.name) : "-"}</div>
+            <div class="gcost-recap-hero-sub">${top1 ? `${Math.round(top1.krw).toLocaleString()}원 · 전체의 ${top1Pct}% (${top1.calls.toLocaleString()}회)` : ""}</div>
+            ${splitHtml}
+            <div class="gcost-recap-rank">
+                <div class="gcost-recap-rank-head">상위 사용 모델${r.topModels.length > 0 ? ` TOP ${r.topModels.length}` : ""}</div>
+                ${r.topModels.length > 0 ? r.topModels.map((m, idx) => `
+                    <div class="gcost-recap-rank-row">
+                        <div class="gcost-recap-rank-left">
+                            <span class="gcost-recap-rank-num">0${idx + 1}</span>
+                            <span class="gcost-recap-rank-name">${escapeHtml(m.name)}</span>
+                        </div>
+                        <div class="gcost-recap-rank-right">${Math.round(m.krw).toLocaleString()}원 <small>($${m.usd.toFixed(2)} · ${m.calls}회)</small></div>
+                    </div>
+                `).join("") : `<div class="gcost-recap-empty">기록된 모델 사용 내역이 없어요.</div>`}
             </div>
-            <div class="gcost-ticket-code gcost-ticket-code-bottom" aria-hidden="true"></div>
-        </section>
-    `;
+        ` : `<div class="gcost-recap-empty">이 달에는 아직 기록된 모델 지출이 없어요.</div>`;
+
+        const card2Html = `
+            <section class="gcost-ticket gcost-ticket-c2" aria-label="최다 지출 분석">
+                <div class="gcost-ticket-head">
+                    <span class="gcost-ticket-head-left">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10m8 10V4m8 16v-7"/></svg>
+                        Where You Spent Most
+                    </span>
+                    <span class="gcost-ticket-step">02 / 04</span>
+                </div>
+                ${card2BodyHtml}
+            </section>
+        `;
+
+        // Card 3: 소비 페이스 & 다음 달 예상
+        const paceDays = [...r.dailyRows]
+            .sort((a, b) => String(a.dateKey).localeCompare(String(b.dateKey)))
+            .slice(-7);
+        const maxPaceKrw = Math.max(1, ...paceDays.map(d => d.krw));
+        const maxDayRec = r.dailyRows.find(d => r.maxDayKrw > 0 && d.krw === r.maxDayKrw) || null;
+        const maxDayLabel = maxDayRec ? maxDayRec.shortDate : "-";
+        const avgPerTurn = r.totalTurns > 0 ? Math.round(r.totalKrw / r.totalTurns) : 0;
+        const paceBarsHtml = paceDays.length > 0 ? `
+            <div class="gcost-recap-pace" aria-hidden="true" style="grid-template-columns:repeat(${paceDays.length},minmax(0,1fr));">
+                ${paceDays.map(d => {
+                    const dayNum = parseInt(String(d.dateKey).slice(8, 10), 10);
+                    const h = d.krw > 0 ? Math.max(10, Math.round((d.krw / maxPaceKrw) * 52)) : 4;
+                    const isPeak = d.krw === maxPaceKrw && paceDays.length >= 2;
+                    return `<div class="gcost-recap-pace-col"><div class="gcost-recap-pace-stick${isPeak ? " is-peak" : ""}" style="height:${h}px"></div><span class="gcost-recap-pace-lbl">${isNaN(dayNum) ? "" : `${dayNum}일`}</span></div>`;
+                }).join("")}
+            </div>
+        ` : "";
+
+        const card3BodyHtml = r.totalKrw > 0 ? `
+            <div class="gcost-recap-kicker">다음 달 예상 (${r.nextYear}년 ${r.nextMon}월 · ${r.daysInNextMonth}일)</div>
+            <div class="gcost-recap-hero-val">약 ${Math.round(r.nextMonthEstKrw).toLocaleString()}원</div>
+            <div class="gcost-recap-hero-sub">$${r.nextMonthEstUsd.toFixed(2)}${r.isCurrentMonth ? ` · 이번 달 말 예상 약 ${Math.round(r.thisMonthProjectedKrw).toLocaleString()}원` : ""}</div>
+            <div class="gcost-recap-hint">${escapeHtml(sampleHint)}</div>
+            ${paceBarsHtml}
+            <div class="gcost-ticket-base gcost-ticket-base-compact">
+                <dl>
+                    <div><dt>일평균 소비 페이스</dt><dd>${Math.round(r.dailyAvgKrw).toLocaleString()}원</dd></div>
+                    <div><dt>가장 많이 쓴 날</dt><dd>${escapeHtml(maxDayLabel)}</dd></div>
+                    <div><dt>평균 턴당 비용</dt><dd>${avgPerTurn.toLocaleString()}원/회</dd></div>
+                    <div><dt>집계 경과</dt><dd>${r.elapsedDays}일 / ${r.daysInMonth}일</dd></div>
+                </dl>
+            </div>
+        ` : `<div class="gcost-recap-empty">지출 기록이 쌓이면 다음 달 예상 비용과 소비 페이스를 계산해 드려요.</div>`;
+
+        const card3Html = `
+            <section class="gcost-ticket gcost-ticket-c3" aria-label="소비 페이스 및 다음 달 예상">
+                <div class="gcost-ticket-head">
+                    <span class="gcost-ticket-head-left">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>
+                        Pace &amp; Next Month
+                    </span>
+                    <span class="gcost-ticket-step">03 / 04</span>
+                </div>
+                ${card3BodyHtml}
+            </section>
+        `;
+
+        // Card 4: 일자별 비용 정리 (목록 / 달력)
+        const card4Html = `
+            <section class="gcost-ticket gcost-ticket-c4" aria-label="일자별 비용 정리">
+                <div class="gcost-ticket-head">
+                    <span class="gcost-ticket-head-left">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>
+                        Daily Breakdown
+                    </span>
+                    <span class="gcost-ticket-step">04 / 04</span>
+                </div>
+                <div class="gcost-recap-c4-bar">
+                    <span class="gcost-recap-c4-title">일자별 지출 (${r.dailyRows.length}일)</span>
+                    <div class="gcost-recap-mini-seg" role="group" aria-label="일자별 보기 전환">
+                        <button type="button" id="gcost_rcpt_view_list" class="${currentView === "list" ? "active" : ""}">목록</button>
+                        <button type="button" id="gcost_rcpt_view_cal" class="${currentView === "calendar" ? "active" : ""}">달력</button>
+                    </div>
+                </div>
+                <div id="gcost_rcpt_list_view" class="gcost-recap-day-list ${currentView === "calendar" ? "gcost-hidden" : ""}">${dailyHtml}</div>
+                <div id="gcost_rcpt_cal_view" class="gcost-recap-cal-wrap ${currentView === "calendar" ? "" : "gcost-hidden"}">
+                    ${calendarHtml}
+                    <div id="gcost_cal_detail" class="gcost-cal-detail gcost-hidden"></div>
+                </div>
+                <div class="gcost-ticket-code gcost-ticket-code-bottom" aria-hidden="true"></div>
+            </section>
+        `;
+
+        modalBodyHtml = `
+            <div class="gcost-modal-body gcost-recap-body">
+                <div class="gcost-recap-progress" role="tablist" aria-label="월간 리캡 단계">
+                    ${cardLabels.map((lbl, i) => `
+                        <button type="button" class="gcost-recap-prog-seg ${i < currentCard ? "is-done" : (i === currentCard ? "is-active" : "")}" data-recap-idx="${i}" title="${lbl}" aria-label="${i + 1}번 카드: ${lbl}" aria-selected="${i === currentCard ? "true" : "false"}">
+                            <span></span>
+                        </button>
+                    `).join("")}
+                </div>
+
+                <div class="gcost-recap-viewport">
+                    <div class="gcost-recap-track" style="transform:translateX(-${currentCard * 100}%);">
+                        <div class="gcost-recap-slide"${currentCard === 0 ? "" : " inert"}>${card1Html}</div>
+                        <div class="gcost-recap-slide"${currentCard === 1 ? "" : " inert"}>${card2Html}</div>
+                        <div class="gcost-recap-slide"${currentCard === 2 ? "" : " inert"}>${card3Html}</div>
+                        <div class="gcost-recap-slide"${currentCard === 3 ? "" : " inert"}>${card4Html}</div>
+                    </div>
+                </div>
+
+                <div class="gcost-recap-controls">
+                    <button type="button" id="gcost_recap_prev" class="gcost-recap-arrow-btn" ${currentCard === 0 ? "disabled" : ""}>‹ 이전</button>
+                    <span id="gcost_recap_ind" class="gcost-recap-page-ind">${currentCard + 1} / 4 · ${cardLabels[currentCard]}</span>
+                    <button type="button" id="gcost_recap_next" class="gcost-recap-arrow-btn" ${currentCard === 3 ? "disabled" : ""}>다음 ›</button>
+                </div>
+            </div>
+        `;
+    }
 
     const rcptModal = $(`
         <div class="gcost-modal-overlay gcost-receipt-overlay" role="dialog" aria-modal="true" aria-label="월간 리포트">
@@ -6999,33 +7232,15 @@ function openMonthlyReportModal(targetMonth = null, initialView = "list", initia
                             <button type="button" id="gcost_rcpt_next" class="gcost-rcpt-nav-btn" ${nextMonthKey ? "" : "disabled"} title="다음 달">›</button>
                         </div>
                     </div>
-                    <button type="button" class="gcost-modal-close gcost-rcpt-close" title="닫기" aria-label="닫기">✕</button>
-                </div>
-
-                <div class="gcost-modal-body gcost-recap-body">
-                    <div class="gcost-recap-progress" role="tablist" aria-label="월간 리캡 단계">
-                        ${cardLabels.map((lbl, i) => `
-                            <button type="button" class="gcost-recap-prog-seg ${i < currentCard ? "is-done" : (i === currentCard ? "is-active" : "")}" data-recap-idx="${i}" title="${lbl}" aria-label="${i + 1}번 카드: ${lbl}" aria-selected="${i === currentCard ? "true" : "false"}">
-                                <span></span>
-                            </button>
-                        `).join("")}
-                    </div>
-
-                    <div class="gcost-recap-viewport">
-                        <div class="gcost-recap-track" style="transform:translateX(-${currentCard * 100}%);">
-                            <div class="gcost-recap-slide"${currentCard === 0 ? "" : " inert"}>${card1Html}</div>
-                            <div class="gcost-recap-slide"${currentCard === 1 ? "" : " inert"}>${card2Html}</div>
-                            <div class="gcost-recap-slide"${currentCard === 2 ? "" : " inert"}>${card3Html}</div>
-                            <div class="gcost-recap-slide"${currentCard === 3 ? "" : " inert"}>${card4Html}</div>
-                        </div>
-                    </div>
-
-                    <div class="gcost-recap-controls">
-                        <button type="button" id="gcost_recap_prev" class="gcost-recap-arrow-btn" ${currentCard === 0 ? "disabled" : ""}>‹ 이전</button>
-                        <span id="gcost_recap_ind" class="gcost-recap-page-ind">${currentCard + 1} / 4 · ${cardLabels[currentCard]}</span>
-                        <button type="button" id="gcost_recap_next" class="gcost-recap-arrow-btn" ${currentCard === 3 ? "disabled" : ""}>다음 ›</button>
+                    <div class="gcost-rcpt-header-actions">
+                        <button type="button" id="gcost_rcpt_style_toggle" class="gcost-rcpt-mode-btn${isClassic ? " is-classic" : ""}" aria-pressed="${isClassic ? "true" : "false"}" title="${isClassic ? "카드형 리캡 버전으로 전환" : "기존 세로 영수증 버전으로 전환"}">
+                            ${isClassic ? "리캡 보기" : "기존 영수증"}
+                        </button>
+                        <button type="button" class="gcost-modal-close gcost-rcpt-close" title="닫기" aria-label="닫기">✕</button>
                     </div>
                 </div>
+
+                ${modalBodyHtml}
 
                 <div class="gcost-modal-footer">
                     <button type="button" id="gcost_rcpt_copy_btn" class="gcost-btn">영수증 텍스트 복사</button>
@@ -7036,35 +7251,7 @@ function openMonthlyReportModal(targetMonth = null, initialView = "list", initia
     `);
 
     $("body").append(rcptModal);
-    const restoreRcptFocus = setupModalFocusManagement(rcptModal, "#gcost_rcpt_close_btn", prevFocusEl, true);
-
-    const updateRecapCard = (nextIdx) => {
-        currentCard = Math.max(0, Math.min(3, Number(nextIdx) || 0));
-        const $slides = rcptModal.find(".gcost-recap-slide");
-        const activeEl = document.activeElement;
-        $slides.each(function (idx) {
-            const isInactive = idx !== currentCard;
-            if (isInactive && activeEl && typeof this.contains === "function" && this.contains(activeEl)) {
-                const targetBtn = rcptModal.find(`.gcost-recap-prog-seg[data-recap-idx="${currentCard}"]`)[0];
-                if (targetBtn && typeof targetBtn.focus === "function") targetBtn.focus();
-            }
-            this.inert = isInactive;
-            if (typeof this.toggleAttribute === "function") this.toggleAttribute("inert", isInactive);
-        });
-        const vp = rcptModal.find(".gcost-recap-viewport")[0];
-        if (vp) vp.scrollLeft = 0;
-        rcptModal.find(".gcost-recap-track").css("transform", `translateX(-${currentCard * 100}%)`);
-        rcptModal.find(".gcost-recap-prog-seg").each(function () {
-            const idx = Number($(this).data("recap-idx"));
-            $(this)
-                .toggleClass("is-done", idx < currentCard)
-                .toggleClass("is-active", idx === currentCard)
-                .attr("aria-selected", idx === currentCard ? "true" : "false");
-        });
-        rcptModal.find("#gcost_recap_prev").prop("disabled", currentCard === 0);
-        rcptModal.find("#gcost_recap_next").prop("disabled", currentCard === 3);
-        rcptModal.find("#gcost_recap_ind").text(`${currentCard + 1} / 4 · ${cardLabels[currentCard]}`);
-    };
+    const restoreRcptFocus = setupModalFocusManagement(rcptModal, focusSelector || "#gcost_rcpt_close_btn", prevFocusEl, true);
 
     const closeRcpt = () => {
         rcptModal.remove();
@@ -7080,54 +7267,145 @@ function openMonthlyReportModal(targetMonth = null, initialView = "list", initia
         overlayMouseDown = false;
     });
 
-    rcptModal.on("click", ".gcost-recap-prog-seg", function () {
-        updateRecapCard(Number($(this).data("recap-idx")));
-    });
-    rcptModal.find("#gcost_recap_prev").on("click", () => updateRecapCard(currentCard - 1));
-    rcptModal.find("#gcost_recap_next").on("click", () => updateRecapCard(currentCard + 1));
-
-    // 모달 내부 키보드 좌우 화살표 지원 (전역 리스너 누수 없음)
-    rcptModal.on("keydown", function (e) {
-        if (e.key === "ArrowLeft" && currentCard > 0) {
-            e.preventDefault();
-            updateRecapCard(currentCard - 1);
-        } else if (e.key === "ArrowRight" && currentCard < 3) {
-            e.preventDefault();
-            updateRecapCard(currentCard + 1);
-        }
+    rcptModal.find("#gcost_rcpt_style_toggle").on("click", () => {
+        const nextStyle = isClassic ? "recap" : "classic";
+        updateSettings({ monthlyReportStyle: nextStyle });
+        openMonthlyReportModal(r.month, currentView, currentCard, nextStyle, "#gcost_rcpt_style_toggle");
     });
 
-    // 모바일 터치 좌우 스와이프 지원
-    const viewportEl = rcptModal.find(".gcost-recap-viewport")[0];
-    if (viewportEl && typeof viewportEl.addEventListener === "function") {
-        let touchStartX = 0;
-        let touchStartY = 0;
-        viewportEl.addEventListener("touchstart", (e) => {
-            if (!e.touches || !e.touches[0]) return;
-            touchStartX = e.touches[0].clientX;
-            touchStartY = e.touches[0].clientY;
-        }, { passive: true });
-        viewportEl.addEventListener("touchend", (e) => {
-            if (!e.changedTouches || !e.changedTouches[0]) return;
-            const dx = e.changedTouches[0].clientX - touchStartX;
-            const dy = e.changedTouches[0].clientY - touchStartY;
-            if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-                if (dx < 0 && currentCard < 3) updateRecapCard(currentCard + 1);
-                else if (dx > 0 && currentCard > 0) updateRecapCard(currentCard - 1);
-            }
-        }, { passive: true });
-    }
-
-    const syncCard4View = (viewMode) => {
+    const syncDailyView = (viewMode) => {
         currentView = viewMode === "calendar" ? "calendar" : "list";
         const isCal = currentView === "calendar";
         rcptModal.find("#gcost_rcpt_list_view").toggleClass("gcost-hidden", isCal);
         rcptModal.find("#gcost_rcpt_cal_view").toggleClass("gcost-hidden", !isCal);
-        rcptModal.find("#gcost_rcpt_view_list").toggleClass("active", !isCal);
-        rcptModal.find("#gcost_rcpt_view_cal").toggleClass("active", isCal);
+        if (isClassic) {
+            rcptModal.find("#gcost_rcpt_view_toggle")
+                .toggleClass("active", isCal)
+                .text(isCal ? "목록으로 보기" : "달력으로 보기");
+        } else {
+            rcptModal.find("#gcost_rcpt_view_list").toggleClass("active", !isCal);
+            rcptModal.find("#gcost_rcpt_view_cal").toggleClass("active", isCal);
+        }
     };
-    rcptModal.find("#gcost_rcpt_view_list").on("click", () => syncCard4View("list"));
-    rcptModal.find("#gcost_rcpt_view_cal").on("click", () => syncCard4View("calendar"));
+
+    if (!window.__gcostReceiptArrowCaptureBound && typeof document !== "undefined" && typeof document.addEventListener === "function") {
+        window.__gcostReceiptArrowCaptureBound = true;
+        document.addEventListener("keydown", (e) => {
+            if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+            const overlays = document.querySelectorAll(".gcost-modal-overlay");
+            const topOverlay = overlays.length > 0 ? overlays[overlays.length - 1] : null;
+            if (!topOverlay || !topOverlay.classList.contains("gcost-receipt-overlay")) return;
+            const tgt = e.target;
+            if (tgt && tgt.nodeType === 1) {
+                const tag = String(tgt.tagName || "").toUpperCase();
+                if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tgt.isContentEditable) return;
+            }
+            const inModal = Boolean(tgt && typeof topOverlay.contains === "function" && topOverlay.contains(tgt));
+            const onRoot = !tgt || tgt === document || tgt === document.body || tgt === document.documentElement;
+            if (!inModal && !onRoot) return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (topOverlay.querySelector(".gcost-recap-body")) {
+                const btn = topOverlay.querySelector(e.key === "ArrowLeft" ? "#gcost_recap_prev" : "#gcost_recap_next");
+                if (btn && !btn.disabled && typeof btn.click === "function") btn.click();
+            }
+        }, true);
+    }
+
+    if (isClassic) {
+        rcptModal.find("#gcost_rcpt_view_toggle").on("click", () => {
+            syncDailyView(currentView === "calendar" ? "list" : "calendar");
+        });
+    } else {
+        const updateRecapCard = (nextIdx) => {
+            currentCard = Math.max(0, Math.min(3, Number(nextIdx) || 0));
+            const $slides = rcptModal.find(".gcost-recap-slide");
+            const activeEl = document.activeElement;
+            $slides.each(function (idx) {
+                const isInactive = idx !== currentCard;
+                if (isInactive && activeEl && typeof this.contains === "function" && this.contains(activeEl)) {
+                    const targetBtn = rcptModal.find(`.gcost-recap-prog-seg[data-recap-idx="${currentCard}"]`)[0];
+                    if (targetBtn && typeof targetBtn.focus === "function") targetBtn.focus();
+                }
+                this.inert = isInactive;
+                if (typeof this.toggleAttribute === "function") this.toggleAttribute("inert", isInactive);
+            });
+            const vp = rcptModal.find(".gcost-recap-viewport")[0];
+            if (vp) vp.scrollLeft = 0;
+            rcptModal.find(".gcost-recap-track").css("transform", `translateX(-${currentCard * 100}%)`);
+            rcptModal.find(".gcost-recap-prog-seg").each(function () {
+                const idx = Number($(this).data("recap-idx"));
+                $(this)
+                    .toggleClass("is-done", idx < currentCard)
+                    .toggleClass("is-active", idx === currentCard)
+                    .attr("aria-selected", idx === currentCard ? "true" : "false");
+            });
+            const $prevBtn = rcptModal.find("#gcost_recap_prev");
+            const $nextBtn = rcptModal.find("#gcost_recap_next");
+            const prevDisabled = currentCard === 0;
+            const nextDisabled = currentCard === 3;
+            if ((prevDisabled && activeEl && activeEl === $prevBtn[0]) || (nextDisabled && activeEl && activeEl === $nextBtn[0])) {
+                const fallbackBtn = (prevDisabled ? $nextBtn[0] : $prevBtn[0])
+                    || rcptModal.find(`.gcost-recap-prog-seg[data-recap-idx="${currentCard}"]`)[0];
+                if (fallbackBtn && typeof fallbackBtn.focus === "function") fallbackBtn.focus();
+            }
+            $prevBtn.prop("disabled", prevDisabled);
+            $nextBtn.prop("disabled", nextDisabled);
+            rcptModal.find("#gcost_recap_ind").text(`${currentCard + 1} / 4 · ${cardLabels[currentCard]}`);
+        };
+
+        rcptModal.on("click", ".gcost-recap-prog-seg", function () {
+            updateRecapCard(Number($(this).data("recap-idx")));
+        });
+        rcptModal.find("#gcost_recap_prev").on("click", () => updateRecapCard(currentCard - 1));
+        rcptModal.find("#gcost_recap_next").on("click", () => updateRecapCard(currentCard + 1));
+
+        // 모바일 터치 좌우 스와이프 + 데스크톱 Shift+휠(및 트랙패드 가로 스크롤) 지원
+        const viewportEl = rcptModal.find(".gcost-recap-viewport")[0];
+        if (viewportEl && typeof viewportEl.addEventListener === "function") {
+            let touchStartX = 0;
+            let touchStartY = 0;
+            viewportEl.addEventListener("touchstart", (e) => {
+                if (!e.touches || !e.touches[0]) return;
+                touchStartX = e.touches[0].clientX;
+                touchStartY = e.touches[0].clientY;
+            }, { passive: true });
+            viewportEl.addEventListener("touchend", (e) => {
+                if (!e.changedTouches || !e.changedTouches[0]) return;
+                const dx = e.changedTouches[0].clientX - touchStartX;
+                const dy = e.changedTouches[0].clientY - touchStartY;
+                if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+                    if (dx < 0 && currentCard < 3) updateRecapCard(currentCard + 1);
+                    else if (dx > 0 && currentCard > 0) updateRecapCard(currentCard - 1);
+                }
+            }, { passive: true });
+
+            let lastWheelSwipeAt = 0;
+            viewportEl.addEventListener("wheel", (e) => {
+                const isShiftWheel = Boolean(e.shiftKey);
+                const isHorizontalTrackpad = !isShiftWheel && Math.abs(e.deltaX) > 20 && Math.abs(e.deltaX) > Math.abs(e.deltaY) * 1.3;
+                if (!isShiftWheel && !isHorizontalTrackpad) return;
+                const delta = isShiftWheel
+                    ? (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY)
+                    : e.deltaX;
+                if (!delta) return;
+                e.preventDefault();
+                e.stopPropagation();
+                const now = Date.now();
+                if (now - lastWheelSwipeAt < 280) return;
+                if (delta > 0 && currentCard < 3) {
+                    lastWheelSwipeAt = now;
+                    updateRecapCard(currentCard + 1);
+                } else if (delta < 0 && currentCard > 0) {
+                    lastWheelSwipeAt = now;
+                    updateRecapCard(currentCard - 1);
+                }
+            }, { passive: false });
+        }
+
+        rcptModal.find("#gcost_rcpt_view_list").on("click", () => syncDailyView("list"));
+        rcptModal.find("#gcost_rcpt_view_cal").on("click", () => syncDailyView("calendar"));
+    }
 
     rcptModal.on("click", ".gcost-cal-cell.has-spend", function () {
         const tip = String($(this).data("cal-tip") || "");
@@ -7139,10 +7417,10 @@ function openMonthlyReportModal(targetMonth = null, initialView = "list", initia
     });
 
     if (prevMonthKey) {
-        rcptModal.find("#gcost_rcpt_prev").on("click", () => openMonthlyReportModal(prevMonthKey, currentView, currentCard));
+        rcptModal.find("#gcost_rcpt_prev").on("click", () => openMonthlyReportModal(prevMonthKey, currentView, currentCard, currentStyle));
     }
     if (nextMonthKey) {
-        rcptModal.find("#gcost_rcpt_next").on("click", () => openMonthlyReportModal(nextMonthKey, currentView, currentCard));
+        rcptModal.find("#gcost_rcpt_next").on("click", () => openMonthlyReportModal(nextMonthKey, currentView, currentCard, currentStyle));
     }
     rcptModal.find("#gcost_rcpt_copy_btn").on("click", async () => {
         const ok = await copyTextToClipboard(receiptPlainText);
@@ -9235,20 +9513,21 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
 function formatCost(usd, krw, mode, jpyRate100 = null) {
     const safeUsd = Number.isFinite(Number(usd)) ? Number(usd) : 0;
     const safeKrw = Number.isFinite(Number(krw)) ? Number(krw) : 0;
+    if (mode === "krw") return `${Math.round(safeKrw).toLocaleString()}원`;
+    if (mode === "usd") return `$${safeUsd.toFixed(4)}`;
+    if (mode !== "jpy" && mode !== "krw_jpy" && mode !== "usd_jpy" && mode !== "all") {
+        return `${Math.round(safeKrw).toLocaleString()}원 ($${safeUsd.toFixed(4)})`;
+    }
     const krwStr = `${Math.round(safeKrw).toLocaleString()}원`;
     const usdStr = `$${safeUsd.toFixed(4)}`;
     const rate100 = (Number.isFinite(Number(jpyRate100)) && Number(jpyRate100) > 0)
         ? Number(jpyRate100)
         : getJpyRate100();
-    const jpyVal = krwToJpy(safeKrw, rate100);
-    const jpyStr = fmtJpy(jpyVal);
-    if (mode === "krw") return krwStr;
-    if (mode === "usd") return usdStr;
+    const jpyStr = fmtJpy(krwToJpy(safeKrw, rate100));
     if (mode === "jpy") return jpyStr;
     if (mode === "krw_jpy") return `${krwStr} (${jpyStr})`;
     if (mode === "usd_jpy") return `${jpyStr} (${usdStr})`;
-    if (mode === "all") return `${krwStr} (${usdStr} · ${jpyStr})`;
-    return `${krwStr} (${usdStr})`;
+    return `${krwStr} (${usdStr} · ${jpyStr})`;
 }
 
 function ensureChatEventDelegation(chatEl) {
@@ -9355,7 +9634,7 @@ function renderAllBadges() {
         const turnText = formatCost(baseUsd, baseKrw, settings.displayMode, curJpy100);
         const totalText = formatCost(cumulativeUsd, cumulativeKrw, settings.displayMode, curJpy100);
         const tierThresholdVal = Number(info.tierThreshold) || Number(findPresetByKey(info.modelKey, settings)?.tierThreshold) || 200000;
-        const sig = `${settings.displayMode}|${curJpy100}|${info.modelLabel || ""}|${turnText}|${totalText}|${rerollCount}|${Math.round(turnTotalKrw)}|${info.isHighTier ? tierThresholdVal : 0}|${info.isEstimated ? 1 : 0}|${info.isFlex ? 1 : 0}|${info.regionalMult || 1}|${info.proxyMult || 1}|${info.conservativeMult || 1}`;
+        const sig = `${settings.displayMode}|${curJpy100}|${info.modelLabel || ""}|${turnText}|${totalText}|${rerollCount}|${Math.round(turnTotalKrw)}|${info.isHighTier ? tierThresholdVal : 0}|${info.isEstimated ? 1 : 0}|${info.isFlex ? 1 : 0}|${info.regionalMult || 1}|${info.proxyMult || 1}|${info.conservativeMult || 1}|${info.totalInput || 0}|${info.cacheTokens || 0}|${info.cacheWriteTokens || 0}|${info.outTokens || 0}|${info.thinkTokens || 0}|${info.exchangeRate || 0}|${info.costSource || ""}|${info.pricingMatched === false ? 0 : 1}`;
 
         // [최적화] 이미 동일한 내용의 배지가 붙어 있으면 DOM을 건드리지 않고 스킵 (리플로우 99% 감소)
         const existingBadge = blockEl.querySelector(":scope > .gcost-badge");
@@ -9936,22 +10215,31 @@ jQuery(async () => {
             }
         }
 
-        // [v3.3.0 QA-07] 다른 탭에서 통계·로그·지갑이 갱신되면 열려 있는 GCC 모달 자동 동기화
+        // [v3.3.0 QA-07] 다른 탭에서 통계·로그·지갑이 갱신되면 열려 있는 GCC 모달 자동 동기화 (프레임 단위 배칭)
         if (!window.__gcostStorageBound) {
             window.__gcostStorageBound = true;
+            let storageSyncRafId = 0;
+            const flushStorageSync = () => {
+                storageSyncRafId = 0;
+                if (!$(".gcost-modal-overlay").length) return;
+                const $live = $(".gcost-live-inner");
+                if ($live.length) {
+                    const curSeg = String($live.find(".gcost-live-seg-btn.active").data("seg") || "logs");
+                    const curFilter = String($live.find(".gcost-log-filters .gcost-filter-chip.active").data("filter") || "all");
+                    const curLimit = parseInt($live.find(".gcost-live-seg-wrap").attr("data-log-limit"), 10) || 8;
+                    $live.html(buildLiveStatsHtml(curFilter, curLimit, curSeg));
+                    syncDarkThemeInputs($live[0], resolveEffectiveDarkTheme(getSettings()));
+                }
+                const $cache = $(".gcost-cache-inner");
+                if ($cache.length) $cache.html(buildCacheAnalysisHtml());
+            };
             window.addEventListener("storage", (ev) => {
                 if (!ev || ![STATS_STORAGE_KEY, RECENT_LOGS_KEY, WALLETS_STORAGE_KEY].includes(ev.key)) return;
-                if ($(".gcost-modal-overlay").length) {
-                    const $live = $(".gcost-live-inner");
-                    if ($live.length) {
-                        const curSeg = String($live.find(".gcost-live-seg-btn.active").data("seg") || "logs");
-                        const curFilter = String($live.find(".gcost-log-filters .gcost-filter-chip.active").data("filter") || "all");
-                        const curLimit = parseInt($live.find(".gcost-live-seg-wrap").attr("data-log-limit"), 10) || 8;
-                        $live.html(buildLiveStatsHtml(curFilter, curLimit, curSeg));
-                        syncDarkThemeInputs($live[0], resolveEffectiveDarkTheme(getSettings()));
-                    }
-                    const $cache = $(".gcost-cache-inner");
-                    if ($cache.length) $cache.html(buildCacheAnalysisHtml());
+                if (storageSyncRafId) return;
+                if (typeof requestAnimationFrame === "function") {
+                    storageSyncRafId = requestAnimationFrame(flushStorageSync);
+                } else {
+                    storageSyncRafId = setTimeout(flushStorageSync, 16);
                 }
             });
         }

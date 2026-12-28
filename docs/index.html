@@ -1551,7 +1551,7 @@
           </svg>
         </span>
         <span>Gemini Cost Calculator</span>
-        <span class="brand-ver mono">v3.6.2</span>
+        <span class="brand-ver mono">v3.6.3</span>
       </a>
 
       <nav class="toc" id="tocNav" aria-label="섹션 이동">
@@ -1584,7 +1584,7 @@
           <div>
             <div class="hero-eyebrow mono">
               <span class="hero-eyebrow-dot"></span>
-              <span>SillyTavern Extension · v3.6.2 · 100% Local</span>
+              <span>SillyTavern Extension · v3.6.3 · 100% Local</span>
             </div>
             <h1>실리태번 API 비용을<br />가장 투명하게 계산하고 관리하세요.</h1>
             <p class="hero-desc">
@@ -1761,11 +1761,11 @@
         </div>
       </section>
 
-      <!-- 03. GCC 화면 미리보기 체험 (실제 v3.6.2 모달 UI 재현) -->
+      <!-- 03. GCC 화면 미리보기 체험 (실제 v3.6.3 모달 UI 재현) -->
       <section id="preview" class="section-card">
         <span class="sec-eyebrow mono">03 · LIVE UI PREVIEW</span>
         <h2 class="sec-h2">GCC 화면 미리 체험해 보기</h2>
-        <p class="sec-lead">실제 GCC v3.6.2의 4개 탭(현재 채팅 · 전체 내역 · 캐싱 분석 · 비용 설정)과 개편된 확장 설정·접이식 계산 보정·월간 영수증을 아래에서 직접 눌러 둘러볼 수 있습니다.</p>
+        <p class="sec-lead">실제 GCC v3.6.3의 4개 탭(현재 채팅 · 전체 내역 · 캐싱 분석 · 비용 설정)과 개편된 확장 설정·접이식 계산 보정·월간 리포트(리캡/기존 영수증 전환)를 아래에서 직접 눌러 둘러볼 수 있습니다.</p>
 
         <div class="gmock-shell">
           <div class="gmock-head">
@@ -1778,7 +1778,7 @@
                 <path d="M10 14v3.5c0 1.33 2.46 2.4 5.5 2.4s5.5-1.07 5.5-2.4V14" />
               </svg>
               <span>Gemini 비용 계산기</span>
-              <span class="tag mono" style="margin:0;">v3.6.2</span>
+              <span class="tag mono" style="margin:0;">v3.6.3</span>
             </div>
             <div class="gmock-head-r">
               <button type="button" id="pToggleExtBtn" class="p-chip-act">⚙ 확장 설정</button>
@@ -2453,23 +2453,33 @@
 
         <div class="log-card" style="border-color:var(--ink);border-left:4px solid var(--ink);background:var(--surface-2);margin-bottom:14px;">
           <div class="log-head">
-            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · 최근 업데이트(v3.6.0 ~ v3.6.2) 핵심 포인트</strong></div>
+            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · 최근 업데이트(v3.6.0 ~ v3.6.3) 핵심 포인트</strong></div>
           </div>
           <p style="font-size:13.5px;color:var(--ink-2);margin:6px 0 10px;">
-            <strong>v3.6.0</strong>에서 전체 4개 탭과 확장 설정 UI를 한 번 싹 정리하고 <strong>보수적 계산 모드</strong>를 도입한 데 이어, <strong>v3.6.1 ~ v3.6.2</strong>에서 <strong>월간 리포트 4장 인터랙티브 리캡</strong> 개편과 스크롤·미저장 입력 보존, 320px 모바일 대응, 지갑·백업·스트림 정밀 안정화를 마무리했습니다.
+            <strong>v3.6.0</strong>에서 전체 4개 탭과 확장 설정 UI를 한 번 싹 정리하고 <strong>보수적 계산 모드</strong>를 도입한 데 이어, <strong>v3.6.1 ~ v3.6.3</strong>에서 <strong>월간 리포트 리캡·기존 영수증 1클릭 전환</strong>, 장기 채팅 <code>4,000건 LRU</code> 성능 최적화, 저장소 읽기 오류 보호 및 키보드 방향키 충돌 차단까지 정밀 안정화를 마무리했습니다.
           </p>
           <ul>
+            <li><strong>월간 리포트 1클릭 전환 · 장기 채팅 최적화 (v3.6.3):</strong> 월간 리포트에서 4장 카드형 리캡과 기존 세로 영수증을 버튼 하나로 전환·기억하고 <code>Shift+휠</code> 스와이프를 지원하며, 실측 출력 재계산 생략·<code>4,000건 LRU</code> 캐시·저장소 읽기 오류 원본 보호를 적용했습니다.</li>
             <li><strong>재렌더 상태·스크롤 완전 보존 (v3.6.1):</strong> <code>[비용 설정]</code>에서 토글·티어·지갑을 조작하거나 다른 탭을 다녀와도 스크롤 위치, 미저장 환율·프리셋·예산·지갑 추가/편집 입력값, <code>[전체 내역]</code> 활성 탭이 그대로 유지됩니다.</li>
-            <li><strong>전체 4개 탭 · 확장 설정 UI 대개편 (v3.6.0):</strong> <code>[비용 설정]</code>을 지갑·환율·모델·요금·접이식 <code>계산 보정</code>·예산 카드로 정리하고, On/Off는 토글·단일 선택은 세그먼트·중계 배수는 드롭다운으로 통일했습니다.</li>
-            <li><strong>보수적 계산 모드 (여유분 <code>1~50%</code> 자유 설정):</strong> <code>[비용 설정 → 계산 보정]</code>에서 안전 여유분(기본 <code>5%</code>)을 설정하면 말풍선 배지·최근 로그·통계·크레딧 지갑 차감·예산 알림 전체에 일관되게 반영됩니다.</li>
+            <li><strong>전체 4개 탭 · 확장 설정 UI 대개편 &amp; 보수적 계산 모드 (v3.6.0):</strong> <code>[비용 설정]</code>을 지갑·환율·모델·요금·접이식 <code>계산 보정</code>(여유분 <code>1~50%</code>, 기본 <code>5%</code>)·예산 카드로 정리했습니다.</li>
           </ul>
         </div>
 
         <div class="log-timeline">
           <div class="log-card latest">
             <div class="log-head">
-              <div><span class="tag tag-dark mono">v3.6.2</span><strong>월간 리포트 4장 인터랙티브 리캡 · 지갑/백업 정합성 · 정밀 QA 패치</strong></div>
+              <div><span class="tag tag-dark mono">v3.6.3</span><strong>월간 리포트 리캡·기존 영수증 전환 · 장기 채팅 최적화 · 저장소 보호</strong></div>
               <span class="tag mono" style="margin:0;">최신</span>
+            </div>
+            <ul>
+              <li><strong>월간 리포트 1클릭 전환 &amp; <code>Shift+휠</code> 스와이프 · 방향키 격리:</strong> 상단 버튼 하나로 4장 카드형 리캡과 기존 세로 영수증을 즉시 전환(선택 기억)할 수 있으며, <code>Shift+휠</code>·트랙패드 가로 스크롤 이동, 모달 내 <code>←/→</code> 방향키의 SillyTavern 스와이프 전파 차단, 짧은 화면 하단 스크롤·3번 카드 배경 원 정렬·긴 모델명 줄바꿈·미분류/불일치 백업 비율 보정을 반영했습니다.</li>
+              <li><strong>장기 채팅 계산기 열기 &amp; 기록 저장 최적화 · 저장소 안전성 보강:</strong> 실측 출력이 기록된 AI 말풍선은 본문 토큰 재계산을 건너뛰고 토큰 캐시를 <code>4,000건(LRU)</code>으로 확대했으며, 통계·지갑·로그 1회 읽기 재사용, 저장소 읽기 오류 시 기존 데이터 보호 및 읽기·쓰기 경고 분리, 배지 재검사 경량화·툴팁 동기화·다중 탭 프레임 배칭을 적용했습니다.</li>
+            </ul>
+          </div>
+
+          <div class="log-card">
+            <div class="log-head">
+              <div><span class="tag tag-dark mono">v3.6.2</span><strong>월간 리포트 4장 인터랙티브 리캡 · 지갑/백업 정합성 · 정밀 QA 패치</strong></div>
             </div>
             <ul>
               <li><strong>월간 리포트 4장 인터랙티브 리캡 개편:</strong> 기존 월간 영수증을 <strong>① 총 지출 티켓(전월 비교·바코드) → ② 최다 지출 분석(1위 모델·메인/확장 비율·추론) → ③ 소비 페이스 &amp; 다음 달 예상 → ④ 일자별(목록/달력 전환)</strong> 4장 카드로 개편했습니다. 상단 진행바 클릭, 좌우 버튼, 모바일 스와이프 및 키보드 <code>←/→</code> 이동을 지원합니다.</li>

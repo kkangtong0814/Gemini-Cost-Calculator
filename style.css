@@ -1,5 +1,5 @@
 /* =========================================================
-   Gemini Cost Calculator v3.6.2 - Clean Slate UI + Dark Slate
+   Gemini Cost Calculator v3.6.3 - Clean Slate UI + Dark Slate
    ========================================================= */
 
 .gcost-row {
@@ -2894,10 +2894,16 @@ body.gcost-theme-dark .gcost-flex-tag.rejected {
     padding-left: 4px !important;
 }
 
+.gcost-rcpt-model-name {
+    min-width: 0 !important;
+    overflow-wrap: anywhere !important;
+}
+
 .gcost-rcpt-num {
     font-weight: 700 !important;
     font-variant-numeric: tabular-nums !important;
     white-space: nowrap !important;
+    flex-shrink: 0 !important;
 }
 
 .gcost-rcpt-num small {
@@ -5733,6 +5739,7 @@ body.gcost-theme-dark .gcost-receipt-modal {
     overflow: hidden !important;
     border-radius: 22px !important;
     touch-action: pan-y !important;
+    flex-shrink: 0 !important;
 }
 .gcost-recap-track {
     display: flex !important;
@@ -5790,11 +5797,12 @@ body.gcost-theme-dark .gcost-receipt-modal {
     opacity: 0.85;
 }
 .gcost-receipt-modal .gcost-ticket-c3::before {
-    bottom: -140px;
-    left: -95px;
-    width: 290px;
-    height: 290px;
-    opacity: 0.85;
+    bottom: -215px;
+    left: 50%;
+    width: 112%;
+    aspect-ratio: 1;
+    transform: translateX(-50%);
+    opacity: 0.55;
 }
 .gcost-receipt-modal .gcost-ticket-c4::before {
     bottom: -175px;
@@ -6217,4 +6225,61 @@ body.gcost-theme-dark .gcost-receipt-modal {
     .gcost-ticket .gcost-ticket-head,
     .gcost-ticket .gcost-ticket-note { font-size: 11px !important; }
     .gcost-recap-arrow-btn { padding: 0 10px !important; font-size: 12px !important; }
+}
+.gcost-rcpt-header-actions {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    flex-shrink: 0 !important;
+}
+.gcost-rcpt-mode-btn {
+    height: 28px !important;
+    padding: 0 10px !important;
+    border-radius: 999px !important;
+    border: 1px solid #cbd5e1 !important;
+    background: #f8fafc !important;
+    color: #334155 !important;
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+    line-height: 1 !important;
+    white-space: nowrap !important;
+    cursor: pointer !important;
+    box-shadow: none !important;
+    touch-action: manipulation !important;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
+}
+.gcost-rcpt-mode-btn:hover {
+    background: #eef2f6 !important;
+    border-color: #94a3b8 !important;
+    color: #0f172a !important;
+}
+.gcost-rcpt-mode-btn.is-classic {
+    background: #0f172a !important;
+    border-color: #0f172a !important;
+    color: #ffffff !important;
+}
+.gcost-rcpt-mode-btn:focus-visible {
+    outline: 2px solid #2563eb !important;
+    outline-offset: 2px !important;
+}
+body.gcost-theme-dark .gcost-rcpt-mode-btn {
+    background: #1e293b !important;
+    border-color: #334155 !important;
+    color: #e2e8f0 !important;
+}
+body.gcost-theme-dark .gcost-rcpt-mode-btn:hover {
+    background: #334155 !important;
+    border-color: #475569 !important;
+    color: #f8fafc !important;
+}
+body.gcost-theme-dark .gcost-rcpt-mode-btn.is-classic {
+    background: #e2e8f0 !important;
+    border-color: #e2e8f0 !important;
+    color: #0f172a !important;
+}
+@media (max-width: 380px) {
+    .gcost-rcpt-mode-btn { padding: 0 8px !important; font-size: 11px !important; height: 26px !important; }
+}
+@media (pointer: coarse) {
+    .gcost-rcpt-mode-btn { min-height: 32px !important; }
 }
