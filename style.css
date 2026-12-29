@@ -1,5 +1,5 @@
 /* =========================================================
-   Gemini Cost Calculator v3.6.4 - Clean Slate UI + Dark Slate
+   Gemini Cost Calculator v3.6.5 - Clean Slate UI + Dark Slate
    ========================================================= */
 
 .gcost-row {
@@ -5649,24 +5649,43 @@ button.gcost-modal-close {
     margin-left: auto !important;
 }
 
-@media (pointer: coarse) {
+@media (max-width: 600px), (pointer: coarse) {
     .gcost-price-help,
     .gcost-cache-guide-btn {
-        min-width: 24px !important;
-        min-height: 24px !important;
-        width: 24px !important;
-        height: 24px !important;
+        min-width: 28px !important;
+        min-height: 28px !important;
+        width: 28px !important;
+        height: 28px !important;
     }
     .gcost-inline-auto-btn,
     .gcost-rate-tab-btn,
     .gcost-receipt-open-btn,
     .gcost-wallet-pick-btn {
-        min-height: 28px !important;
+        min-height: 32px !important;
+    }
+    .gcost-wallet-top {
+        flex-wrap: wrap !important;
+        gap: 6px !important;
+    }
+    .gcost-wallet-btns,
+    .gcost-wallet-row-actions {
+        gap: 6px !important;
+    }
+    .gcost-wallet-topup-btn,
+    .gcost-wallet-sync-btn,
+    .gcost-wallet-edit-btn {
+        min-height: 36px !important;
+        min-width: 48px !important;
+        padding: 6px 10px !important;
+        font-size: 12px !important;
     }
     .gcost-log-del-btn,
     .gcost-wallet-del-btn {
-        min-width: 26px !important;
-        min-height: 26px !important;
+        min-width: 36px !important;
+        min-height: 36px !important;
+        width: 36px !important;
+        height: 36px !important;
+        font-size: 16px !important;
     }
 }
 
