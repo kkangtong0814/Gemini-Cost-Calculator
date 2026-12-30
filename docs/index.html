@@ -1551,7 +1551,7 @@
           </svg>
         </span>
         <span>Gemini Cost Calculator</span>
-        <span class="brand-ver mono">v3.6.5</span>
+        <span class="brand-ver mono">v3.7.0</span>
       </a>
 
       <nav class="toc" id="tocNav" aria-label="섹션 이동">
@@ -1584,7 +1584,7 @@
           <div>
             <div class="hero-eyebrow mono">
               <span class="hero-eyebrow-dot"></span>
-              <span>SillyTavern Extension · v3.6.5 · 100% Local</span>
+              <span>SillyTavern Extension · v3.7.0 · 100% Local</span>
             </div>
             <h1>실리태번 API 비용을<br />가장 투명하게 계산하고 관리하세요.</h1>
             <p class="hero-desc">
@@ -1761,11 +1761,11 @@
         </div>
       </section>
 
-      <!-- 03. GCC 화면 미리보기 체험 (실제 v3.6.5 모달 UI 재현) -->
+      <!-- 03. GCC 화면 미리보기 체험 (실제 v3.7.0 모달 UI 재현) -->
       <section id="preview" class="section-card">
         <span class="sec-eyebrow mono">03 · LIVE UI PREVIEW</span>
         <h2 class="sec-h2">GCC 화면 미리 체험해 보기</h2>
-        <p class="sec-lead">실제 GCC v3.6.5의 4개 탭(현재 채팅 · 전체 내역 · 캐싱 분석 · 비용 설정)과 개편된 확장 설정(데이터 상태·선택형 백업)·접이식 계산 보정·월간 리포트(리캡/기존 영수증 전환)를 아래에서 직접 눌러 둘러볼 수 있습니다.</p>
+        <p class="sec-lead">실제 GCC v3.7.0의 4개 탭(현재 채팅 · 전체 내역 · 캐싱 분석 · 비용 설정)과 개편된 확장 설정(데이터 상태·선택형 백업)·접이식 계산 보정·월간 리포트(리캡/기존 영수증 전환)를 아래에서 직접 눌러 둘러볼 수 있습니다.</p>
 
         <div class="gmock-shell">
           <div class="gmock-head">
@@ -1778,7 +1778,7 @@
                 <path d="M10 14v3.5c0 1.33 2.46 2.4 5.5 2.4s5.5-1.07 5.5-2.4V14" />
               </svg>
               <span>Gemini 비용 계산기</span>
-              <span class="tag mono" style="margin:0;">v3.6.5</span>
+              <span class="tag mono" style="margin:0;">v3.7.0</span>
             </div>
             <div class="gmock-head-r">
               <button type="button" id="pToggleExtBtn" class="p-chip-act">⚙ 확장 설정</button>
@@ -2453,24 +2453,52 @@
 
         <div class="log-card" style="border-color:var(--ink);border-left:4px solid var(--ink);background:var(--surface-2);margin-bottom:14px;">
           <div class="log-head">
-            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · 최근 업데이트(v3.6.0 ~ v3.6.5) 핵심 포인트</strong></div>
+            <div><span class="tag tag-dark mono">한눈에 보기</span><strong>처음이셔도 OK · 최근 업데이트(v3.6.0 ~ v3.7.0) 핵심 포인트</strong></div>
           </div>
           <p style="font-size:13.5px;color:var(--ink-2);margin:6px 0 10px;">
-            <strong>v3.6.0</strong>에서 전체 4개 탭과 확장 설정 UI를 정리하고 <strong>보수적 계산 모드</strong>를 도입한 데 이어, <strong>v3.6.1 ~ v3.6.5</strong>에서 <strong>월간 리포트 1클릭 전환</strong>, <strong>데이터 보호·선택형 백업·다중 탭 무손실 동기화</strong>, 그리고 <strong>타사 확장 경유 이중 집계 차단·캐시 미제공 집계 통일·삭제 확인창/모바일 터치 보강</strong>까지 완성했습니다.
+            <strong>v3.6.0 ~ v3.6.5</strong>에서 전체 UI 대개편·보수적 계산 모드·월간 리포트 1클릭 전환·데이터 보호/선택형 백업·타사 확장 이중 집계 차단까지 1단계 정비를 마친 데 이어, <strong>v3.7.0</strong>부터는 <strong>크레딧 잔액 보정 미리보기·이력 추적과 보정 이전 과거 로그 보호</strong>로 2단계(비용 투명성·지갑 예측) 업데이트를 시작했습니다.
           </p>
           <ul>
+            <li><strong>잔액 보정 미리보기·이력 &amp; 보정 이전 과거 로그 보호 (v3.7.0):</strong> 지갑 <code>보정</code> 시 GCC 예상 잔액과 실제 콘솔 잔액의 차이를 실시간으로 확인하고 사유·당시 보수적 배율과 함께 최근 30건 이력을 기록하며, 이미 보정한 시점 이전(또는 구버전) 로그를 삭제·소급 재계산할 때 맞춰둔 잔액이 다시 틀어지지 않도록 보호합니다.</li>
             <li><strong>타사 확장 이중 집계 차단 · 캐시 미제공 통일 · 삭제/모바일 보강 (v3.6.5 핫픽스):</strong> 특정 프롬프트·래퍼 확장 사용 시 메인 호출이 <code>부가확장 + 메인</code>으로 2번 찍히던 문제를 프롬프트 대조 귀속으로 차단하고, 캐시 정보 미제공과 실제 0% 분리·CSV 열 확장·로그 삭제 확인창 지갑 환급 안내·모바일 터치 영역(36px+)을 반영했습니다.</li>
             <li><strong>데이터 보호 · 선택형 백업 · 탭 지연 렌더링 (v3.6.4):</strong> <code>⚙ 확장 설정 → 데이터 관리</code>에서 저장 상태·용량·마지막 백업일을 확인하고 설정까지 선택 백업·복원할 수 있으며, 미선택 탭 지연 렌더링·손상 원본 격리·Web Locks+IndexedDB 다중 탭 무손실 동기화·429 스와이프 배지 보존을 적용했습니다.</li>
-            <li><strong>월간 리포트 1클릭 전환 · 장기 채팅 최적화 (v3.6.3):</strong> 월간 리포트에서 4장 카드형 리캡과 기존 세로 영수증을 버튼 하나로 전환·기억하고 <code>Shift+휠</code> 스와이프를 지원하며, 실측 출력 재계산 생략·<code>4,000건 LRU</code> 캐시를 적용했습니다.</li>
-            <li><strong>전체 4개 탭 · 확장 설정 UI 대개편 &amp; 보수적 계산 모드 (v3.6.0 ~ v3.6.1):</strong> <code>[비용 설정]</code>을 지갑·환율·모델·요금·접이식 <code>계산 보정</code>(여유분 <code>1~50%</code>, 기본 <code>5%</code>)·예산 카드로 정리하고 재렌더 상태 보존을 완성했습니다.</li>
+            <li><strong>전체 4개 탭 · 확장 설정 UI 대개편 &amp; 보수적 계산 모드 (v3.6.0 ~ v3.6.3):</strong> <code>[비용 설정]</code> 카드 위계 개편·보수적 계산 모드(<code>1~50%</code>)·월간 리포트 1클릭 전환·장기 채팅 <code>4,000건 LRU</code> 캐시를 완성했습니다.</li>
           </ul>
         </div>
 
         <div class="log-timeline">
           <div class="log-card latest">
             <div class="log-head">
-              <div><span class="tag tag-dark mono">v3.6.5</span><strong>긴급 핫픽스 포함 · 타사 확장 이중 집계 차단 · 캐시 미제공 집계 통일 · 삭제/모바일 보강</strong></div>
+              <div><span class="tag tag-dark mono">v3.7.0</span><strong>기능 업데이트 · 크레딧 잔액 보정 미리보기·이력 &amp; 보정 이전 과거 로그 보호</strong></div>
               <span class="tag mono" style="margin:0;">최신</span>
+            </div>
+            <ul>
+              <li><strong>크레딧 잔액 보정 미니 모달 &amp; 실시간 차이 미리보기:</strong> 지갑 <code>보정</code> 버튼 클릭 시 <code>GCC 예상 잔액</code>과 <code>실제 콘솔 잔액</code>의 차이(입력 − GCC)를 실시간으로 확인하고, 사유(<code>청구 반영 대기</code> · <code>다른 환경 사용</code> · <code>모름</code>)를 선택해 충전과 분리된 보정 이력으로 남길 수 있습니다.</li>
+              <li><strong>지갑별 최근 보정 이력(최대 30건) &amp; 백업 완전 보존:</strong> 보정 시점의 보수적 계산 배율과 차이 내역을 지갑별로 최대 30건까지 저장하며, JSON 백업·복원 시 보정 기준 번호(<code>calibrationEpoch</code>)와 이력까지 그대로 유지됩니다.</li>
+              <li><strong>보정 기준 번호 기반 과거 로그 삭제·소급 재계산 보호 &amp; 다중 탭 안전성 강화:</strong> 이미 실제 잔액으로 보정한 시점 이전(또는 기준 미상 구버전)의 로그를 삭제할 때 기본 <code>통계만 정리(권장)</code>와 <code>지갑에도 환급</code>을 선택할 수 있고, 커스텀 단가 소급 재계산 시에도 보정 전·구버전·0원 과거 기록이 보정된 잔액을 건드리지 않도록 보호합니다. 충전·삭제 확인창 대기 중 다른 탭에서 보정이 일어나도 최신 잔액과 이력을 보존하고 새 기준으로 다시 확인합니다.</li>
+              <li><strong>모바일 최근 로그 2줄 레이아웃 · 보정 모달 컴팩트화 · 비채팅 탭 지연 계산:</strong> 좁은 화면(320~390px) 최근 로그에서 모델명과 <code>+단가</code> 버튼이 가려지지 않도록 2줄 레이아웃을 적용하고, 보정·삭제 모달의 불필요한 여백을 줄여 컴팩트하게 다듬었으며, <code>[전체 내역]</code>·<code>[캐싱 분석]</code>·<code>[비용 설정]</code> 탭 진입 시 채팅 전체 토큰 계산을 최초 채팅 탭 진입 시점으로 지연해 열기 속도를 높였습니다.</li>
+            </ul>
+          </div>
+
+          <details class="log-card" style="background:var(--surface-2);cursor:pointer;">
+            <summary class="log-head" style="list-style:none;margin:0;cursor:pointer;">
+              <div><span class="tag mono">ROADMAP</span><strong>집중 검수 및 순차 업데이트 전체 로드맵 (1~5단계 · 정가/정책)</strong></div>
+              <span class="tag tag-dark mono" style="margin:0;">2단계 진행 중 · v3.7.0 반영 ▾</span>
+            </summary>
+            <div style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--line);cursor:default;">
+              <ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.7;color:var(--ink-2);">
+                <li><strong>1단계 · 데이터 보호 · 성능 · 호환성 (완료):</strong> 월간 리포트 1클릭 전환·<code>4,000건 LRU</code>(<code>v3.6.3</code>), 탭 지연 렌더링·선택형 백업·손상 격리·다중 탭 동기화·429 배지 보존(<code>v3.6.4</code>), 타사 확장 이중 집계 차단·캐시 미제공 통일·삭제/모바일 보강(<code>v3.6.5</code>) 완료.</li>
+                <li><strong>2단계 · 비용 투명성 &amp; 지갑 예측 (v3.7.x 진행 중):</strong> 잔액 보정 미리보기·이력 및 보정 이전 로그 보호(<code>v3.7.0 완료</code>) → 보수적 계산 여유분 분리 표시·신규 통계 기반 → 지갑별 예상 턴/소진일 분리·크레딧 만료 계획 → 장문 단가 구간 진입 사전 안내.</li>
+                <li><strong>3단계 · 지출 분석 &amp; 리포트 (v3.8.x 예정):</strong> 이번 응답 비용 상승 원인 로컬 분석 · 캐시 순절약 효과 요약 · 사용 패턴 월간 리포트 강화 · 모델 변경 예상 비용 비교 고도화.</li>
+                <li><strong>4단계 · 실사용 추적 &amp; 안심 진단 (v3.9.x 예정):</strong> 호출별 지갑 차감 경로 확인 · ‘여기부터 얼마 썼지?’ 임시 구간 집계 · 백업 범위 구분/복원 미리보기 · 최초 1줄 설정 진단 및 제보용 요약 복사.</li>
+                <li><strong>5단계 · 중장기 구조 정비 (v4.0.0+ 장기) &amp; 정가·정책:</strong> 장기 누적 통계 월별 분리 저장 · 내부 코드/CSS 점진 정비 · <code>2027-01-01</code> 3.8 Flash 정가 전환 · <code>2027-01-12</code> Hydrogen 캐시 쓰기(1.25x)·모델별 배율/1시간 TTL 검토.</li>
+              </ul>
+            </div>
+          </details>
+
+          <div class="log-card">
+            <div class="log-head">
+              <div><span class="tag mono">v3.6.5</span><strong>긴급 핫픽스 포함 · 타사 확장 이중 집계 차단 · 캐시 미제공 집계 통일 · 삭제/모바일 보강</strong></div>
             </div>
             <ul>
               <li><strong>[핫픽스] 타사 확장 경유 메인 호출 이중 집계(부가확장+메인) 차단:</strong> 특정 프롬프트·래퍼 확장 사용 시 실제 API는 1회만 호출되는데 GCC에 <code>부가확장 + 메인</code>으로 2건 기록되던 문제를 해결했습니다. 대기 중인 메인 프롬프트와 요청 본문을 역할·순서 기준으로 엄격 대조해 메인 1건으로 귀속하고, 독립 부가 호출과 지연 요청까지 안전하게 분리합니다.</li>

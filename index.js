@@ -3,27 +3,27 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.6.5";
+const EXT_VERSION = "3.7.0";
 // 버전 업데이트 시 기존 사용자에게 1회 표시할 새 기능 안내 설정
 // type: "minor" (마이너 업데이트) | "hotfix" (긴급 업데이트) | "major" (메이저 업데이트)
 const WHATS_NEW_RELEASE = {
-    type: "hotfix",
-    typeLabel: "긴급 핫픽스",
-    headline: "타사 확장 경유 이중 집계를 차단하고, 캐시 미제공 집계·삭제 확인창·모바일 터치를 개선했어요",
+    type: "major",
+    typeLabel: "기능 업데이트",
+    headline: "잔액 보정 미리보기·이력 추적과 보정 이전 과거 로그 보호 기능을 추가했어요",
     footerNote: `Gemini Cost Calculator v${EXT_VERSION}에서 확인해보세요!`,
 };
 const WHATS_NEW_ITEMS = [
     {
-        title: "캐시 정보 미제공 vs 실제 0% 집계 통일 & CSV 열 확장",
-        desc: "프록시·API 응답에 캐시 필드가 없는 기록이 전체 내역 요약과 캐싱 분석에서 0% 풀미스로 잡히던 문제를 수정했습니다. 모두 미제공일 때는 '측정 대기'로 표시되며, CSV 내보내기에 캐시보고상태·가격근거 열이 추가됐어요.",
+        title: "크레딧 잔액 보정 미니 모달 & 실시간 차이 미리보기",
+        desc: "지갑 '보정' 버튼 클릭 시 GCC 예상 잔액과 실제 콘솔 잔액의 차이(입력 − GCC)와 방향을 실시간으로 확인하고, 사유(청구 반영 대기·다른 환경 사용·모름)를 선택해 기록할 수 있어요.",
     },
     {
-        title: "타사 확장 경유 메인 호출 이중 집계(부가확장+메인) 차단",
-        desc: "특정 프롬프트·래퍼 확장 사용 시 실제 크레딧은 1회만 차감되는데 GCC에 부가확장+메인으로 2번 찍히던 문제를 해결했습니다. 대기 중인 메인 프롬프트와 요청 본문을 대조해 1회 실측으로 정확히 귀속해요.",
+        title: "지갑별 최근 잔액 보정 이력 (최대 30건 · 백업 포함)",
+        desc: "보정 시점의 보수적 계산 배율(+5% · 기본 계산 등)과 차이 내역을 충전과 분리해 기록합니다. 내 환경에서 GCC가 얼마나 보수적으로 계산되는지 한눈에 추적할 수 있어요.",
     },
     {
-        title: "로그 삭제 확인창 지갑 환급 사전 안내 · 보정 소수 유지 · 모바일 터치 보강",
-        desc: "로그 삭제 전 통계 차감과 지갑 환급액·변경 후 잔액(소액 정밀 표기 포함)을 확인창에 미리 안내하고, 보정 입력창 소수 유지 및 모바일 충전·보정·삭제 버튼 터치 영역(36px+)과 포커스 복귀를 개선했습니다.",
+        title: "보정 기준 번호 기반 과거 로그 삭제·소급 재계산 보호",
+        desc: "이미 실제 잔액으로 보정한 시점 이전의 과거 로그를 삭제할 때 기본 '통계만 정리(권장)'와 '지갑에도 환급'을 선택할 수 있어, 맞춰둔 잔액이 다시 틀어지는 문제를 방지합니다.",
     },
 ];
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
@@ -495,7 +495,7 @@ function getTodayKey() {
     return `${yyyy}-${mm}-${dd}`;
 }
 
-function deleteRecentLogById(id, fallbackIdx = -1) {
+function deleteRecentLogById(id, fallbackIdx = -1, opts = {}) {
     const prevLogsRead = readRawStorage(RECENT_LOGS_KEY);
     if (!prevLogsRead.ok) {
         handleStorageReadError("최근 로그", prevLogsRead.err);
@@ -513,7 +513,7 @@ function deleteRecentLogById(id, fallbackIdx = -1) {
         idx = fallbackIdx;
     }
     if (idx < 0 || idx >= logs.length) return false;
-    return deleteRecentLogByIndex(idx, logs);
+    return deleteRecentLogByIndex(idx, logs, opts);
 }
 
 function getTimeStr() {
@@ -1727,9 +1727,9 @@ function deductFromWallet(costUsd, costKrw, preferredSource = "", providerLabel 
         target.lastProvider = providerLabel;
     }
     target.updatedAt = Date.now();
-    if (!saveWallets(wallets)) return { walletId: "", walletDeducted: 0, saveOk: false, alertTarget: null };
+    if (!saveWallets(wallets)) return { walletId: "", walletDeducted: 0, walletCalibrationEpoch: 0, saveOk: false, alertTarget: null };
     if (!deferAlert) checkWalletAlert(target);
-    return { walletId: target.id, walletDeducted: deduct, saveOk: true, alertTarget: target };
+    return { walletId: target.id, walletDeducted: deduct, walletCalibrationEpoch: Math.max(0, Math.floor(Number(target.calibrationEpoch) || 0)), saveOk: true, alertTarget: target };
 }
 
 function refundToWallet(walletId, amount) {
@@ -2686,6 +2686,7 @@ function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, r
             savedKrw: savedKrw || 0,
             walletId,
             walletDeducted,
+            ...(walletId ? { walletCalibrationEpoch: Math.max(0, Math.floor(Number(wRes.walletCalibrationEpoch) || 0)) } : {}),
             exchangeRate: exchangeRate || getSettings().exchangeRate,
             jpyRate100: (Number(jpyRate100) > 0) ? Number(jpyRate100) : getJpyRate100(),
             totalInput: normalInput + cacheTokens + (cacheWriteTokens || 0),
@@ -2859,12 +2860,8 @@ function checkBudgetAlerts(stats, today, settingsOverride = null) {
 /**
  * [v3.6.5] 지갑 보정 입력창 기본값 포맷 (소수 자릿수 손실 방지)
  */
-function formatWalletCalibrationDefault(balance, currency = "USD") {
-    const clean = Math.round((Number(balance) || 0) * 1e6) / 1e6;
-    if (currency === "KRW" || currency === "JPY") {
-        return Number.isInteger(clean) ? String(clean) : String(clean);
-    }
-    return String(clean);
+function formatWalletCalibrationDefault(balance) {
+    return String(Math.round((Number(balance) || 0) * 1e6) / 1e6);
 }
 
 /**
@@ -2928,10 +2925,104 @@ function buildDeleteLogConfirmMessage(log, wallets = []) {
     return lines.join("\n");
 }
 
+const CALIBRATION_REASONS = ["", "청구 반영 대기", "다른 환경 사용", "모름"];
+const MAX_CALIBRATION_HISTORY = 30;
+
 /**
- * 최근 로그 개별 삭제 + 해당 날짜 일별 통계에서 정확히 차감
+ * [v3.7.0] 호출 로그와 연결 지갑의 보정 기준 번호(calibrationEpoch) 관계 판별 (차감액 0 여부와 무관)
+ * - "none": 지갑 미연결 / 지갑 삭제됨
+ * - "current": 최근 절대 보정 이후 기록 (또는 보정 이력 없는 지갑)
+ * - "before_calibration": 최근 절대 보정 이전에 기록된 로그
+ * - "legacy_unknown": 보정 기준 번호가 없는 구버전 로그 + 이미 보정된 지갑
  */
-function deleteRecentLogByIndex(idx, preloadedLogs = null) {
+function classifyLogWalletCalibrationEpoch(log, wallet) {
+    if (!log || typeof log !== "object" || !wallet || typeof wallet !== "object") return "none";
+    if (!log.walletId || log.walletId !== wallet.id) return "none";
+    const walletEpoch = Math.max(0, Math.floor(Number(wallet.calibrationEpoch) || 0));
+    if (typeof log.walletCalibrationEpoch === "number" && Number.isFinite(log.walletCalibrationEpoch)) {
+        const logEpoch = Math.max(0, Math.floor(log.walletCalibrationEpoch));
+        return logEpoch < walletEpoch ? "before_calibration" : "current";
+    }
+    return walletEpoch > 0 ? "legacy_unknown" : "current";
+}
+
+/**
+ * [v3.7.0] 삭제 환급용: 호출 로그와 연결 지갑의 보정 관계 판별 (차감액 0이면 환급 대상 없음 → "none")
+ */
+function classifyLogWalletCalibrationRelation(log, wallet) {
+    const epochRel = classifyLogWalletCalibrationEpoch(log, wallet);
+    if (epochRel === "none") return "none";
+    const delta = Number(log.walletDeducted) || 0;
+    if (delta === 0) return "none";
+    return epochRel;
+}
+
+/**
+ * [v3.7.0] 지갑 절대 잔액 보정 실행 + 보정 기준 번호(calibrationEpoch) 증가 + 보정 이력(최대 30건) 저장
+ * - 충전(+topup)과 엄격 분리, 오차율 단정·자동 배율 변경 없음
+ */
+function applyWalletCalibration(walletId, nextBalance, reason = "", opts = {}) {
+    if (!walletId || !Number.isFinite(Number(nextBalance))) return { ok: false, error: "invalid_input" };
+    const prevWRead = readRawStorage(WALLETS_STORAGE_KEY);
+    if (!prevWRead.ok) {
+        return { ok: false, error: "read_failed", err: prevWRead.err };
+    }
+    const parsedW = parseJsonStorageStrict(prevWRead.value, "wallets");
+    if (!parsedW.ok) {
+        preserveCorruptStorageRaw(WALLETS_STORAGE_KEY, prevWRead.value);
+        return { ok: false, error: "corrupt", err: parsedW.err };
+    }
+    const wData = parsedW.value;
+    const target = wData.items.find(w => w && w.id === walletId);
+    if (!target) return { ok: false, error: "not_found" };
+
+    const prevBalMicro = Math.round((Number(target.balance) || 0) * 1e6);
+    const prevBal = prevBalMicro / 1e6;
+    if (opts.expectedBeforeBalance !== undefined) {
+        const expectedMicro = Math.round(Number(opts.expectedBeforeBalance) * 1e6);
+        if (prevBalMicro !== expectedMicro) {
+            return { ok: false, conflict: true, currentBalance: prevBal, wallet: target };
+        }
+    }
+
+    const cleanNext = Math.round(Number(nextBalance) * 1e6) / 1e6;
+    const diff = Math.round((cleanNext - prevBal) * 1e6) / 1e6;
+    const nextEpoch = Math.max(0, Math.floor(Number(target.calibrationEpoch) || 0)) + 1;
+    const curSettings = getSettings();
+    const consMult = getConservativeMultiplier(curSettings);
+    const cleanReason = CALIBRATION_REASONS.includes(reason) ? reason : "";
+    const entry = {
+        id: `cal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        ts: Date.now(),
+        date: getTodayKey(),
+        time: getTimeStr(),
+        currency: target.currency || "USD",
+        beforeBalance: prevBal,
+        afterBalance: cleanNext,
+        diff,
+        conservativeMult: consMult,
+        reason: cleanReason,
+        epoch: nextEpoch,
+    };
+
+    const prevHistory = Array.isArray(target.calibrationHistory) ? target.calibrationHistory.slice() : [];
+    target.balance = cleanNext;
+    if (cleanNext > (Number(target.initialAmount) || 0)) target.initialAmount = cleanNext;
+    target.calibrationEpoch = nextEpoch;
+    target.calibrationHistory = [entry, ...prevHistory].slice(0, MAX_CALIBRATION_HISTORY);
+    target.updatedAt = Date.now();
+
+    if (!saveWallets(wData)) {
+        return { ok: false, error: "save_failed" };
+    }
+    try { rearmWalletAlert(target); } catch { /* ignore */ }
+    return { ok: true, wallet: target, entry };
+}
+
+/**
+ * 최근 로그 개별 삭제 + 해당 날짜 일별 통계에서 정확히 차감 (opts.refundWallet=false 시 통계만 정리)
+ */
+function deleteRecentLogByIndex(idx, preloadedLogs = null, opts = {}) {
     const prevLogsRead = readRawStorage(RECENT_LOGS_KEY);
     if (!prevLogsRead.ok) {
         handleStorageReadError("최근 로그", prevLogsRead.err);
@@ -2949,23 +3040,44 @@ function deleteRecentLogByIndex(idx, preloadedLogs = null) {
     if (idx < 0 || idx >= logs.length) return false;
     const targetLog = logs[idx];
 
-    const needWalletRefund = Boolean(targetLog?.walletId && Number(targetLog?.walletDeducted));
+    const allowWalletRefund = opts?.refundWallet !== false;
+    const expectedWalletState = opts?.expectedWalletState || null;
+    const needWalletRefund = allowWalletRefund && Boolean(targetLog?.walletId && Number(targetLog?.walletDeducted));
+    const needWalletCheck = needWalletRefund || Boolean(allowWalletRefund && expectedWalletState && targetLog?.walletId);
     const needStatsAdjust = Boolean(targetLog && targetLog.date && !targetLog.statsDetached);
 
-    const prevWalletsRead = needWalletRefund ? readRawStorage(WALLETS_STORAGE_KEY) : { ok: true, value: null };
+    const prevWalletsRead = needWalletCheck ? readRawStorage(WALLETS_STORAGE_KEY) : { ok: true, value: null };
     const prevStatsRead = needStatsAdjust ? readRawStorage(STATS_STORAGE_KEY) : { ok: true, value: null };
     if (!prevWalletsRead.ok || !prevStatsRead.ok) {
         const failedLabel = !prevWalletsRead.ok ? "크레딧 지갑" : "일별 통계";
         handleStorageReadError(failedLabel, !prevWalletsRead.ok ? prevWalletsRead.err : prevStatsRead.err);
         return false;
     }
-    const parsedWallets = needWalletRefund ? parseJsonStorageStrict(prevWalletsRead.value, "wallets") : { ok: true, value: null };
+    const parsedWallets = needWalletCheck ? parseJsonStorageStrict(prevWalletsRead.value, "wallets") : { ok: true, value: null };
     const parsedStats = needStatsAdjust ? parseJsonStorageStrict(prevStatsRead.value, "object") : { ok: true, value: null };
     if (!parsedWallets.ok || !parsedStats.ok) {
         if (!parsedWallets.ok) preserveCorruptStorageRaw(WALLETS_STORAGE_KEY, prevWalletsRead.value);
         if (!parsedStats.ok) preserveCorruptStorageRaw(STATS_STORAGE_KEY, prevStatsRead.value);
         handleStorageCorruptError(!parsedWallets.ok ? "크레딧 지갑" : "일별 통계", !parsedWallets.ok ? parsedWallets.err : parsedStats.err);
         return false;
+    }
+
+    if (allowWalletRefund && expectedWalletState) {
+        const freshWallet = (parsedWallets.value && Array.isArray(parsedWallets.value.items) && targetLog?.walletId)
+            ? parsedWallets.value.items.find(w => w && w.id === targetLog.walletId) || null
+            : null;
+        const freshRelation = classifyLogWalletCalibrationRelation(targetLog, freshWallet);
+        const freshEpoch = freshWallet ? Math.max(0, Math.floor(Number(freshWallet.calibrationEpoch) || 0)) : 0;
+        const freshDeductedMicro = Math.round((Number(targetLog?.walletDeducted) || 0) * 1e6);
+        const expDeductedMicro = Math.round((Number(expectedWalletState.walletDeducted) || 0) * 1e6);
+        const walletChanged = String(targetLog?.walletId || "") !== String(expectedWalletState.walletId || "")
+            || freshDeductedMicro !== expDeductedMicro
+            || freshEpoch !== Math.max(0, Math.floor(Number(expectedWalletState.walletEpoch) || 0))
+            || freshRelation !== expectedWalletState.relation;
+        if (walletChanged) {
+            opts.conflictInfo = { log: targetLog, wallet: freshWallet, relation: freshRelation };
+            return false;
+        }
     }
 
     const [removed] = logs.splice(idx, 1);
@@ -3067,7 +3179,7 @@ function findMatchingFallbackLogs(customPreset, logs = null) {
     });
 }
 
-function recalcFallbackLogsForCustomPreset(customPreset) {
+function recalcFallbackLogsForCustomPreset(customPreset, opts = {}) {
     if (!customPreset) return { updatedLogs: 0, updatedMsgs: 0 };
     const kws = String(customPreset.keywords || "")
         .split(",")
@@ -3129,24 +3241,28 @@ function recalcFallbackLogsForCustomPreset(customPreset) {
         );
         const newLabelKey = safeStatKey(customPreset.label, "Custom");
 
-        // 지갑 잔액 차액 보정 ($0 임시 프리셋 → 유료 커스텀 단가 소급 포함 · 로그 저장 성공 후 일괄 커밋)
+        // 지갑 잔액 차액 보정 ($0 임시 프리셋 → 유료 커스텀 단가 소급 포함 · 보정 이전/구버전 미상 로그는 기본 지갑 미반영 보호)
         if (l.walletId) {
             const wObj = walletsData.items.find(w => w.id === l.walletId);
             if (wObj) {
-                const logJpyRate = (Number(l.jpyRate100) > 0)
-                    ? Number(l.jpyRate100)
-                    : ((oldKrw > 0 && Number(l.walletDeducted) > 0) ? ((oldKrw / Number(l.walletDeducted)) * 100) : getJpyRate100(settings));
-                const newDeduct = wObj.currency === "KRW"
-                    ? newKrw
-                    : (wObj.currency === "JPY" ? krwToJpy(newKrw, logJpyRate) : newUsd);
-                const diff = (Number(l.walletDeducted) || 0) - newDeduct;
-                if (Math.abs(diff) > 1e-8) {
-                    wObj.balance = Math.round(((Number(wObj.balance) || 0) + diff) * 1e6) / 1e6;
-                    wObj.updatedAt = Date.now();
-                    walletDeltas.set(wObj.id, (walletDeltas.get(wObj.id) || 0) + diff);
-                    walletsDirty = true;
+                const calRel = classifyLogWalletCalibrationEpoch(l, wObj);
+                const skipPreCalWallet = ((calRel === "before_calibration" || calRel === "legacy_unknown") && !opts?.applyToPreCalibrationWallet);
+                if (!skipPreCalWallet) {
+                    const logJpyRate = (Number(l.jpyRate100) > 0)
+                        ? Number(l.jpyRate100)
+                        : ((oldKrw > 0 && Number(l.walletDeducted) > 0) ? ((oldKrw / Number(l.walletDeducted)) * 100) : getJpyRate100(settings));
+                    const newDeduct = wObj.currency === "KRW"
+                        ? newKrw
+                        : (wObj.currency === "JPY" ? krwToJpy(newKrw, logJpyRate) : newUsd);
+                    const diff = (Number(l.walletDeducted) || 0) - newDeduct;
+                    if (Math.abs(diff) > 1e-8) {
+                        wObj.balance = Math.round(((Number(wObj.balance) || 0) + diff) * 1e6) / 1e6;
+                        wObj.updatedAt = Date.now();
+                        walletDeltas.set(wObj.id, (walletDeltas.get(wObj.id) || 0) + diff);
+                        walletsDirty = true;
+                    }
+                    l.walletDeducted = newDeduct;
                 }
-                l.walletDeducted = newDeduct;
             }
         }
 
@@ -3638,6 +3754,9 @@ function normalizeImportedBackup(parsed) {
                 savedKrw: Math.max(0, numOr(l.savedKrw, 0)),
                 walletId: cleanStr(l.walletId, 60),
                 walletDeducted: Math.max(0, numOr(l.walletDeducted, 0)),
+                ...(typeof l.walletCalibrationEpoch === "number" && Number.isFinite(l.walletCalibrationEpoch) && l.walletCalibrationEpoch >= 0
+                    ? { walletCalibrationEpoch: Math.floor(l.walletCalibrationEpoch) }
+                    : {}),
                 exchangeRate: Math.max(1, numOr(l.exchangeRate, 1400)),
                 ...(numOr(l.jpyRate100, 0) > 0 ? { jpyRate100: numOr(l.jpyRate100, 0) } : {}),
                 totalInput: Math.max(0, Math.round(numOr(l.totalInput, 0))),
@@ -3694,6 +3813,34 @@ function normalizeImportedBackup(parsed) {
             const id = cleanStr(w.id, 60);
             const name = cleanStr(w.name, 30);
             if (!id || !name) continue;
+            const cleanCalHist = [];
+            if (Array.isArray(w.calibrationHistory)) {
+                for (const h of w.calibrationHistory.slice(0, MAX_CALIBRATION_HISTORY)) {
+                    if (!h || typeof h !== "object" || Array.isArray(h)) continue;
+                    const beforeBalance = numOr(h.beforeBalance, NaN);
+                    const afterBalance = numOr(h.afterBalance, NaN);
+                    if (!Number.isFinite(beforeBalance) || !Number.isFinite(afterBalance)) continue;
+                    const hReason = cleanStr(h.reason, 24);
+                    cleanCalHist.push({
+                        id: cleanStr(h.id, 48) || `cal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                        ts: numOr(h.ts, 0),
+                        date: typeof h.date === "string" ? h.date.slice(0, 10) : "",
+                        time: typeof h.time === "string" ? h.time.slice(0, 8) : "",
+                        currency: (h.currency === "KRW" || h.currency === "JPY") ? h.currency : ((w.currency === "KRW" || w.currency === "JPY") ? w.currency : "USD"),
+                        beforeBalance: Math.round(beforeBalance * 1e6) / 1e6,
+                        afterBalance: Math.round(afterBalance * 1e6) / 1e6,
+                        diff: Math.round(numOr(h.diff, afterBalance - beforeBalance) * 1e6) / 1e6,
+                        conservativeMult: numOr(h.conservativeMult, 1) > 0 ? numOr(h.conservativeMult, 1) : 1,
+                        reason: CALIBRATION_REASONS.includes(hReason) ? hReason : "",
+                        epoch: Math.max(0, Math.floor(numOr(h.epoch, 0))),
+                    });
+                }
+            }
+            const cleanCalEpoch = Math.max(
+                0,
+                Math.floor(numOr(w.calibrationEpoch, 0)),
+                cleanCalHist.reduce((mx, h) => Math.max(mx, h.epoch || 0), 0)
+            );
             cleanItems.push({
                 id,
                 name,
@@ -3706,6 +3853,8 @@ function normalizeImportedBackup(parsed) {
                 lastProvider: cleanStr(w.lastProvider, 30),
                 proxyMultiplier: w.proxyMultiplier != null ? normalizeProxyMultiplier(w.proxyMultiplier) : null,
                 platformType: (w.platformType === "ais" || w.platformType === "vertex") ? w.platformType : "",
+                calibrationEpoch: cleanCalEpoch,
+                calibrationHistory: cleanCalHist,
                 updatedAt: numOr(w.updatedAt, Date.now()),
             });
         }
@@ -3865,7 +4014,6 @@ function triggerImportCostData(onImported) {
                 const failedLabel = !prevStatsRead.ok ? "일별 통계" : (!prevLogsRead.ok ? "최근 로그" : "크레딧 지갑");
                 throw new Error(`기존 ${failedLabel} 데이터를 읽지 못해 안전을 위해 복원을 중단했습니다.`);
             }
-            const parsedPrevStats = needStats ? parseJsonStorageStrict(prevStatsRead.value, "object") : { ok: true, value: {} };
             const parsedPrevLogs = needLogs ? parseJsonStorageStrict(prevLogsRead.value, "array") : { ok: true, value: [] };
             const parsedPrevWallets = needWallets ? parseJsonStorageStrict(prevWalletsRead.value, "wallets") : { ok: true, value: { activeId: "", paused: false, items: [] } };
             const prevLogsBeforeImport = parsedPrevLogs.ok ? parsedPrevLogs.value : [];
@@ -6191,57 +6339,23 @@ function getEffectiveFallbackCacheRate(settings) {
 /**
  * 로컬 채팅 즉시 계산 (AI 호출 없음) + 실시간 모델/부가기능 내역 모달 열기
  */
-async function openCostModal(upToIndex = null, defaultTab = "chat", opts = {}) {
-    const reqSeq = ++modalOpenSeq;
-    const silentToast = Boolean(opts?.silent);
-    let settings = getSettings();
-    let chatResult = null;
-    let basePromptInfo = {
-        tokens: Math.max(0, Number(settings.basePromptTokens) || 0),
-        source: "manual",
-        detail: "수동 설정값",
-    };
-    let cacheRateInfo = {
-        rate: Math.min(99, Math.max(0, Number(settings.cacheRate) || 0)),
-        source: "manual",
-        detail: "수동 설정값",
-    };
+async function computeChatCostResult(settings, upToIndex, basePromptInfo, silentToast, reqSeq) {
+    if (!chat || chat.length === 0) return null;
+    const maxIdx = (upToIndex !== null && upToIndex >= 0 && upToIndex < chat.length)
+        ? upToIndex
+        : chat.length - 1;
 
-    if (settings.autoCacheRate) {
-        cacheRateInfo = estimateMeasuredCacheRate(0, settings.preset || "");
-        if (cacheRateInfo.rate !== settings.cacheRate) {
-            updateSettings({ cacheRate: cacheRateInfo.rate });
-            settings = getSettings();
-        }
+    const toastThreshold = Math.max(0, Number(settings.longChatToastThreshold ?? 80) || 0);
+    let longChatToastTimer = null;
+    if (!silentToast && toastThreshold > 0 && (maxIdx + 1) >= toastThreshold && window.toastr) {
+        longChatToastTimer = setTimeout(() => {
+            if (reqSeq === modalOpenSeq && window.toastr) {
+                toastr.info(`장기 채팅(${maxIdx + 1}개 메시지) 토큰을 계산하고 있어요…`, "", { timeOut: 1800 });
+            }
+        }, 350);
     }
 
-    if (settings.autoBasePrompt) {
-        const maxIdxForEst = (chat && chat.length > 0 && upToIndex !== null && upToIndex >= 0 && upToIndex < chat.length)
-            ? upToIndex
-            : null;
-        basePromptInfo = await estimateBasePromptTokens(maxIdxForEst);
-        if (basePromptInfo.source !== "manual" && basePromptInfo.tokens !== settings.basePromptTokens) {
-            updateSettings({ basePromptTokens: basePromptInfo.tokens });
-            settings = getSettings();
-        }
-    }
-
-    if (chat && chat.length > 0) {
-        const maxIdx = (upToIndex !== null && upToIndex >= 0 && upToIndex < chat.length)
-            ? upToIndex
-            : chat.length - 1;
-
-        const toastThreshold = Math.max(0, Number(settings.longChatToastThreshold ?? 80) || 0);
-        let longChatToastTimer = null;
-        if (!silentToast && toastThreshold > 0 && (maxIdx + 1) >= toastThreshold && window.toastr) {
-            longChatToastTimer = setTimeout(() => {
-                if (reqSeq === modalOpenSeq && window.toastr) {
-                    toastr.info(`장기 채팅(${maxIdx + 1}개 메시지) 토큰을 계산하고 있어요…`, "", { timeOut: 1800 });
-                }
-            }, 350);
-        }
-
-        try {
+    try {
         const maxContextLimit = getEffectiveMaxContext();
         const minCacheTokens = getMinCacheTokens(settings.preset);
         const isCurrentCustom = settings.preset === "custom" || Boolean(findPresetByKey(settings.preset, settings)?.isCustom);
@@ -6257,7 +6371,7 @@ async function openCostModal(upToIndex = null, defaultTab = "chat", opts = {}) {
         const turnRecords = [];
 
         for (let i = 0; i <= maxIdx; i++) {
-            if (reqSeq !== modalOpenSeq) return;
+            if (reqSeq !== modalOpenSeq) return null;
             const msg = chat[i];
             if (!msg || msg.is_system) continue;
 
@@ -6352,7 +6466,7 @@ async function openCostModal(upToIndex = null, defaultTab = "chat", opts = {}) {
             effectiveNextContext, 0, nextAvgOut, 0, effectiveNextContext, settings, activeRegionalMult
         );
 
-        chatResult = {
+        return {
             maxIdx, aiTurnCount, measuredTurnCount,
             runningContext: effectiveNextContext,
             maxContextLimit, contextCapped,
@@ -6364,13 +6478,59 @@ async function openCostModal(upToIndex = null, defaultTab = "chat", opts = {}) {
             nextAvgOut, turnRecords,
             sumRerollCount, sumRerollKrw,
         };
-        } finally {
-            if (longChatToastTimer) clearTimeout(longChatToastTimer);
+    } finally {
+        if (longChatToastTimer) clearTimeout(longChatToastTimer);
+    }
+}
+
+async function openCostModal(upToIndex = null, defaultTab = "chat", opts = {}) {
+    const reqSeq = ++modalOpenSeq;
+    const silentToast = Boolean(opts?.silent);
+    let settings = getSettings();
+    let chatResult = null;
+    let basePromptInfo = {
+        tokens: Math.max(0, Number(settings.basePromptTokens) || 0),
+        source: "manual",
+        detail: "수동 설정값",
+    };
+    let cacheRateInfo = {
+        rate: Math.min(99, Math.max(0, Number(settings.cacheRate) || 0)),
+        source: "manual",
+        detail: "수동 설정값",
+    };
+
+    if (settings.autoCacheRate) {
+        cacheRateInfo = estimateMeasuredCacheRate(0, settings.preset || "");
+        if (cacheRateInfo.rate !== settings.cacheRate) {
+            updateSettings({ cacheRate: cacheRateInfo.rate });
+            settings = getSettings();
         }
     }
 
+    if (settings.autoBasePrompt) {
+        const maxIdxForEst = (chat && chat.length > 0 && upToIndex !== null && upToIndex >= 0 && upToIndex < chat.length)
+            ? upToIndex
+            : null;
+        basePromptInfo = await estimateBasePromptTokens(maxIdxForEst);
+        if (basePromptInfo.source !== "manual" && basePromptInfo.tokens !== settings.basePromptTokens) {
+            updateSettings({ basePromptTokens: basePromptInfo.tokens });
+            settings = getSettings();
+        }
+    }
+
+    const isChatInitial = defaultTab === "chat";
+    if (isChatInitial && chat && chat.length > 0) {
+        chatResult = await computeChatCostResult(settings, upToIndex, basePromptInfo, silentToast, reqSeq);
+    }
+
     if (reqSeq !== modalOpenSeq) return;
-    renderCombinedModal(settings, chatResult, defaultTab, upToIndex, basePromptInfo, cacheRateInfo, opts);
+    const renderOpts = isChatInitial
+        ? opts
+        : {
+            ...opts,
+            lazyChatLoader: () => computeChatCostResult(getSettings(), upToIndex, basePromptInfo, true, reqSeq),
+        };
+    renderCombinedModal(settings, chatResult, defaultTab, upToIndex, basePromptInfo, cacheRateInfo, renderOpts);
     if (!silentToast) announceUpdateIfNeeded("modal");
 }
 
@@ -9426,20 +9586,47 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
     const isCacheTab = defaultTab === "cache";
     const isSetTab = defaultTab === "settings";
 
+    let currentChatResult = result;
+    let chatLoadPromise = null;
+    const ensureChatResultLoaded = async () => {
+        if (currentChatResult) return currentChatResult;
+        if (typeof opts?.lazyChatLoader !== "function") return null;
+        if (!chatLoadPromise) {
+            chatLoadPromise = Promise.resolve(opts.lazyChatLoader()).then((loaded) => {
+                if (loaded) currentChatResult = loaded;
+                return currentChatResult;
+            }).finally(() => {
+                chatLoadPromise = null;
+            });
+        }
+        return chatLoadPromise;
+    };
+
     const customLabel = (settings.customName || "").trim() || "직접 입력";
     const activePresetObj = findPresetByKey(settings.preset, settings);
     const activeShort = settings.preset === "custom"
         ? customLabel
         : (activePresetObj?.shortLabel || "직접 입력");
     let rangePill = "실시간 추적";
-    if (result) {
-        rangePill = result.maxIdx === chat.length - 1
-            ? `전체 · AI ${result.aiTurnCount}턴`
-            : `#${result.maxIdx}까지 · AI ${result.aiTurnCount}턴`;
+    if (currentChatResult) {
+        rangePill = currentChatResult.maxIdx === chat.length - 1
+            ? `전체 · AI ${currentChatResult.aiTurnCount}턴`
+            : `#${currentChatResult.maxIdx}까지 · AI ${currentChatResult.aiTurnCount}턴`;
+    } else if (chat && chat.length > 0) {
+        const fastMaxIdx = (upToIndex !== null && upToIndex >= 0 && upToIndex < chat.length) ? upToIndex : chat.length - 1;
+        let fastAiCount = 0;
+        for (let i = 0; i <= fastMaxIdx; i++) {
+            const m = chat[i];
+            if (m && !m.is_system && !m.is_user) fastAiCount += 1;
+        }
+        rangePill = fastMaxIdx === chat.length - 1
+            ? `전체 · AI ${fastAiCount}턴`
+            : `#${fastMaxIdx}까지 · AI ${fastAiCount}턴`;
     }
 
     let lazyOtherCompareRenderer = null;
     const buildChatTabHtml = () => {
+        const result = currentChatResult;
         if (!result) return `<div class="gcost-empty-msg">현재 열려 있는 채팅 메시지가 없습니다.</div>`;
 
         // 타사 모델은 기본 접힘, 사용자가 선택했거나 직전 호출에서 감지된 타사 모델 1개만 맨 위에 자동 노출
@@ -9675,7 +9862,6 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         chat: isChatTab,
         live: isLiveTab,
         cache: isCacheTab,
-        settings: true,
     };
     const chatTabHtml = isChatTab ? buildChatTabHtml() : "";
     const liveTabHtml = isLiveTab ? buildLiveStatsHtml(modalLogFilter, modalLogLimit, modalLiveSeg) : "";
@@ -9724,7 +9910,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
                     <div class="gcost-tab-panel ${isChatTab ? "active" : ""}" data-panel="chat">
                         <div class="gcost-tab-intro-row">
                             <div class="gcost-tab-desc">지금 열려 있는 이 채팅방의 예상·실측 비용과 모델별 비교를 계산해 드려요.</div>
-                            ${result ? `<button type="button" id="gcost_apply_badges_btn" class="gcost-btn gcost-btn-primary gcost-btn-xs">배지 일괄 적용</button>` : ""}
+                            ${(currentChatResult || (chat && chat.length > 0)) ? `<button type="button" id="gcost_apply_badges_btn" class="gcost-btn gcost-btn-primary gcost-btn-xs">배지 일괄 적용</button>` : ""}
                         </div>
                         <div class="gcost-chat-inner">${chatTabHtml}</div>
                     </div>
@@ -9778,6 +9964,24 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
 
     const ensureTabRendered = (tabName) => {
         if (tabName === "chat" && !renderedTabs.chat) {
+            if (!currentChatResult && typeof opts?.lazyChatLoader === "function" && chat && chat.length > 0) {
+                modalHtml.find(".gcost-chat-inner").html(`<div class="gcost-empty-msg">현재 채팅 비용을 계산하고 있어요…</div>`);
+                void ensureChatResultLoaded().then((loaded) => {
+                    if (!document.body.contains(modalHtml[0]) || renderedTabs.chat) return;
+                    renderedTabs.chat = true;
+                    if (loaded) {
+                        const updatedPill = loaded.maxIdx === chat.length - 1
+                            ? `전체 · AI ${loaded.aiTurnCount}턴`
+                            : `#${loaded.maxIdx}까지 · AI ${loaded.aiTurnCount}턴`;
+                        modalHtml.find(".gcost-pill-tag").text(updatedPill);
+                    }
+                    modalHtml.find(".gcost-chat-inner").html(buildChatTabHtml());
+                    bindLazyOtherCompare();
+                    syncDarkThemeInputs(modalHtml[0], resolveEffectiveDarkTheme(getSettings()));
+                    requestAnimationFrame(updateBottomFade);
+                });
+                return;
+            }
             renderedTabs.chat = true;
             modalHtml.find(".gcost-chat-inner").html(buildChatTabHtml());
             bindLazyOtherCompare();
@@ -9883,7 +10087,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         openCostModal(upToIndex, "settings", { silent: true });
     });
 
-    modalHtml.on("click", ".gcost-wallet-topup-btn", function () {
+    modalHtml.on("click", ".gcost-wallet-topup-btn", async function () {
         const wId = String($(this).data("wallet-id") || "");
         const prevWRead = readRawStorage(WALLETS_STORAGE_KEY);
         if (!prevWRead.ok) {
@@ -9896,11 +10100,11 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
             if (window.toastr) toastr.error("기존 크레딧 지갑 데이터가 손상되어 변경을 중단했습니다. 확장 설정에서 백업 복원을 확인해 주세요.");
             return;
         }
-        const wData = parsedW.value;
-        const target = wData.items.find(w => w.id === wId);
-        if (!target) return;
-        const unit = target.currency === "KRW" ? "원" : (target.currency === "JPY" ? "엔(¥)" : "USD($)");
-        const raw = prompt(`[${target.name}] 추가로 충전할 금액(${unit})을 입력해 주세요.`, "");
+        const previewTarget = parsedW.value.items.find(w => w && w.id === wId);
+        if (!previewTarget) return;
+        const openedCurrency = previewTarget.currency || "USD";
+        const unit = openedCurrency === "KRW" ? "원" : (openedCurrency === "JPY" ? "엔(¥)" : "USD($)");
+        const raw = prompt(`[${previewTarget.name}] 추가로 충전할 금액(${unit})을 입력해 주세요.`, "");
         if (raw === null) {
             $(this).trigger("focus");
             return;
@@ -9910,53 +10114,317 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
             if (window.toastr) toastr.warning("0보다 큰 숫자를 입력해 주세요.");
             return;
         }
-        target.balance = (Number(target.balance) || 0) + add;
-        target.initialAmount = Math.max(Number(target.initialAmount) || 0, target.balance);
-        target.updatedAt = Date.now();
-        if (!saveWallets(wData)) return;
-        rearmWalletAlert(target);
+        const topupRes = await withStorageWriteLock(() => {
+            const freshRead = readRawStorage(WALLETS_STORAGE_KEY);
+            if (!freshRead.ok) return { ok: false, reason: "read_failed" };
+            const freshParsed = parseJsonStorageStrict(freshRead.value, "wallets");
+            if (!freshParsed.ok) {
+                preserveCorruptStorageRaw(WALLETS_STORAGE_KEY, freshRead.value);
+                return { ok: false, reason: "corrupt" };
+            }
+            const freshWData = freshParsed.value;
+            const freshTarget = freshWData.items.find(w => w && w.id === wId);
+            if (!freshTarget) return { ok: false, reason: "not_found" };
+            if ((freshTarget.currency || "USD") !== openedCurrency) {
+                return { ok: false, reason: "currency_changed" };
+            }
+            freshTarget.balance = Math.round(((Number(freshTarget.balance) || 0) + add) * 1e6) / 1e6;
+            freshTarget.initialAmount = Math.max(Number(freshTarget.initialAmount) || 0, freshTarget.balance);
+            freshTarget.updatedAt = Date.now();
+            if (!saveWallets(freshWData)) return { ok: false, reason: "save_failed" };
+            try { rearmWalletAlert(freshTarget); } catch { /* ignore */ }
+            return { ok: true, wallet: freshTarget };
+        });
+        if (!topupRes || !topupRes.ok) {
+            if (window.toastr) {
+                if (topupRes?.reason === "not_found") toastr.warning("충전하는 사이 지갑이 삭제되어 충전을 중단했습니다.");
+                else if (topupRes?.reason === "currency_changed") toastr.warning("충전하는 사이 지갑 통화가 변경되어 충전을 중단했습니다. 다시 시도해 주세요.");
+                else if (topupRes?.reason === "corrupt") toastr.error("기존 크레딧 지갑 데이터가 손상되어 변경을 중단했습니다. 확장 설정에서 백업 복원을 확인해 주세요.");
+                else if (topupRes?.reason === "read_failed") toastr.error("기존 크레딧 지갑 데이터를 읽지 못해 안전을 위해 변경을 중단했습니다.");
+            }
+            return;
+        }
         const activeTab = modalHtml.find(".gcost-tab-btn.active").data("tab") || "live";
-        if (window.toastr) toastr.success(`[${toastText(target.name)}] ${formatWalletAmount(add, target.currency)} 충전 완료`);
+        if (window.toastr) toastr.success(`[${toastText(topupRes.wallet.name)}] ${formatWalletAmount(add, topupRes.wallet.currency)} 충전 완료`);
         openCostModal(upToIndex, activeTab, { silent: true, restoreFocusSelector: `.gcost-wallet-topup-btn[data-wallet-id="${wId}"]` });
     });
 
-    modalHtml.on("click", ".gcost-wallet-sync-btn", function () {
-        const wId = String($(this).data("wallet-id") || "");
-        const prevWRead = readRawStorage(WALLETS_STORAGE_KEY);
-        if (!prevWRead.ok) {
-            if (window.toastr) toastr.error("기존 크레딧 지갑 데이터를 읽지 못해 안전을 위해 변경을 중단했습니다.");
+/**
+ * [v3.7.0] 크레딧 잔액 보정 미니 모달 (실시간 차이 미리보기 · 선택 사유 · 최근 보정 이력)
+ */
+function openWalletCalibrateModal(walletId, onSaved, triggerEl = null) {
+    $(".gcost-calib-overlay").remove();
+    const prevWRead = readRawStorage(WALLETS_STORAGE_KEY);
+    if (!prevWRead.ok) {
+        if (window.toastr) toastr.error("기존 크레딧 지갑 데이터를 읽지 못해 안전을 위해 변경을 중단했습니다.");
+        return;
+    }
+    const parsedW = parseJsonStorageStrict(prevWRead.value, "wallets");
+    if (!parsedW.ok) {
+        preserveCorruptStorageRaw(WALLETS_STORAGE_KEY, prevWRead.value);
+        if (window.toastr) toastr.error("기존 크레딧 지갑 데이터가 손상되어 변경을 중단했습니다. 확장 설정에서 백업 복원을 확인해 주세요.");
+        return;
+    }
+    const target = parsedW.value.items.find(w => w && w.id === walletId);
+    if (!target) return;
+
+    const currency = target.currency || "USD";
+    const unitLabel = currency === "KRW" ? "원" : (currency === "JPY" ? "¥" : "$");
+    const openedBalance = Math.round((Number(target.balance) || 0) * 1e6) / 1e6;
+    const defaultStr = formatWalletCalibrationDefault(openedBalance, currency);
+    const curSettings = getSettings();
+    const consMult = getConservativeMultiplier(curSettings);
+    const consLabel = consMult > 1 ? `보수적 +${Math.round((consMult - 1) * 1000) / 10}%` : "기본 계산";
+    const historyList = Array.isArray(target.calibrationHistory) ? target.calibrationHistory : [];
+
+    const fmtSignedDiff = (diffVal, cur) => {
+        const clean = Math.round((Number(diffVal) || 0) * 1e6) / 1e6;
+        const absText = formatPreciseWalletAmount(Math.abs(clean), cur);
+        if (clean > 0) return `+${absText}`;
+        if (clean < 0) return `-${absText}`;
+        return formatPreciseWalletAmount(0, cur);
+    };
+
+    const histRowsHtml = historyList.length > 0
+        ? historyList.map(h => {
+            const dVal = Number(h.diff) || 0;
+            const dCls = dVal > 0 ? "is-pos" : (dVal < 0 ? "is-neg" : "is-zero");
+            const dateShort = (typeof h.date === "string" && h.date.length >= 10) ? h.date.slice(5).replace("-", "/") : (h.date || "-");
+            const hMult = Number(h.conservativeMult) || 1;
+            const hMode = hMult > 1 ? `보수적 +${Math.round((hMult - 1) * 1000) / 10}%` : "기본 계산";
+            const hCur = h.currency || currency;
+            const reasonHtml = h.reason ? `<span class="gcost-cal-hist-reason">· ${escapeHtml(h.reason)}</span>` : "";
+            const tip = `${h.date || ""} ${h.time || ""} · ${formatPreciseWalletAmount(h.beforeBalance, hCur)} → ${formatPreciseWalletAmount(h.afterBalance, hCur)} (${hMode})`;
+            return `
+                <div class="gcost-cal-hist-row" title="${escapeHtml(tip)}">
+                    <div class="gcost-cal-hist-l">
+                        <span class="gcost-cal-hist-date">${escapeHtml(dateShort)}</span>
+                        <span class="gcost-cal-hist-diff ${dCls}">${escapeHtml(fmtSignedDiff(dVal, hCur))}</span>
+                        ${reasonHtml}
+                    </div>
+                    <span class="gcost-cal-hist-mode">${escapeHtml(hMode)}</span>
+                </div>
+            `;
+        }).join("")
+        : `<div class="gcost-cal-hist-empty">아직 보정 이력이 없어요. 실제 콘솔 잔액으로 맞추면 이곳에 기록됩니다.</div>`;
+
+    const reasonChipsHtml = CALIBRATION_REASONS.map((r, idx) => {
+        const label = r || "선택 안 함";
+        return `<button type="button" class="gcost-cal-reason-chip${idx === 0 ? " active" : ""}" data-reason="${escapeHtml(r)}">${escapeHtml(label)}</button>`;
+    }).join("");
+
+    const $overlay = $(`
+        <div class="gcost-modal-overlay gcost-calib-overlay" role="dialog" aria-modal="true" aria-label="크레딧 잔액 보정">
+            <div class="gcost-modal gcost-calib-modal">
+                <div class="gcost-modal-header">
+                    <div class="gcost-calib-head-l">
+                        <h3>크레딧 잔액 보정</h3>
+                        <span class="gcost-wallet-pill">${escapeHtml(target.name)} · ${escapeHtml(currency)}</span>
+                    </div>
+                    <div class="gcost-modal-header-right">
+                        <span class="gcost-calib-mode-tag">${escapeHtml(consLabel)}</span>
+                        <button type="button" class="gcost-modal-close gcost-calib-close" aria-label="닫기">×</button>
+                    </div>
+                </div>
+                <div class="gcost-modal-body gcost-calib-body">
+                    <div class="gcost-calib-compare">
+                        <div class="gcost-calib-box">
+                            <span class="gcost-calib-k">GCC 예상 잔액</span>
+                            <strong class="gcost-calib-v">${escapeHtml(formatPreciseWalletAmount(openedBalance, currency))}</strong>
+                        </div>
+                        <label class="gcost-calib-box is-input">
+                            <span class="gcost-calib-k">실제 콘솔 잔액 (${escapeHtml(unitLabel)})</span>
+                            <input id="gcost_cal_input" type="text" inputmode="decimal" class="gcost-calib-input" value="${escapeHtml(defaultStr)}" autocomplete="off" />
+                        </label>
+                    </div>
+
+                    <div id="gcost_cal_diff_box" class="gcost-calib-diff-box">
+                        <div class="gcost-calib-diff-text">
+                            <strong id="gcost_cal_diff_desc">GCC 예상 잔액과 실제 잔액이 같아요.</strong>
+                            <span>청구 지연·타 환경 사용 등이 섞일 수 있어 계산 오차율이 아닌 참고 기록으로 남깁니다.</span>
+                        </div>
+                        <strong id="gcost_cal_diff_val" class="gcost-calib-diff-val is-zero">${escapeHtml(formatPreciseWalletAmount(0, currency))}</strong>
+                    </div>
+
+                    <div class="gcost-calib-reason-wrap">
+                        <span class="gcost-calib-k">차이 사유 (선택)</span>
+                        <div class="gcost-calib-reasons">${reasonChipsHtml}</div>
+                    </div>
+
+                    <div class="gcost-calib-actions">
+                        <button type="button" class="gcost-btn gcost-calib-cancel">취소</button>
+                        <button type="button" id="gcost_cal_save_btn" class="gcost-btn gcost-btn-primary">보정 및 기록</button>
+                    </div>
+
+                    <div class="gcost-calib-hist-wrap">
+                        <div class="gcost-calib-hist-head">
+                            <span>최근 잔액 보정 이력</span>
+                            <span>${historyList.length} / ${MAX_CALIBRATION_HISTORY}건</span>
+                        </div>
+                        <div class="gcost-calib-hist-list">${histRowsHtml}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `);
+
+    $("body").append($overlay);
+    const restoreFocus = setupModalFocusManagement($overlay, "#gcost_cal_input", triggerEl, true);
+    const closeCalibModal = (skipFocusRestore = false) => {
+        $overlay.remove();
+        if (!skipFocusRestore) restoreFocus();
+    };
+
+    let selectedReason = "";
+    const updateDiffUi = () => {
+        const raw = String($overlay.find("#gcost_cal_input").val() || "");
+        const parsed = parseMoneyInput(raw);
+        const $val = $overlay.find("#gcost_cal_diff_val");
+        const $desc = $overlay.find("#gcost_cal_diff_desc");
+        if (isNaN(parsed)) {
+            $val.removeClass("is-pos is-neg").addClass("is-zero").text("-");
+            $desc.text("올바른 숫자를 입력해 주세요.");
             return;
         }
-        const parsedW = parseJsonStorageStrict(prevWRead.value, "wallets");
-        if (!parsedW.ok) {
-            preserveCorruptStorageRaw(WALLETS_STORAGE_KEY, prevWRead.value);
-            if (window.toastr) toastr.error("기존 크레딧 지갑 데이터가 손상되어 변경을 중단했습니다. 확장 설정에서 백업 복원을 확인해 주세요.");
-            return;
+        const cleanNext = Math.round(parsed * 1e6) / 1e6;
+        const diff = Math.round((cleanNext - openedBalance) * 1e6) / 1e6;
+        $val.text(fmtSignedDiff(diff, currency));
+        if (diff > 0) {
+            $val.removeClass("is-neg is-zero").addClass("is-pos");
+            $desc.text(`입력 잔액이 GCC 예상 잔액보다 ${formatPreciseWalletAmount(diff, currency)} 높아요.`);
+        } else if (diff < 0) {
+            $val.removeClass("is-pos is-zero").addClass("is-neg");
+            $desc.text(`입력 잔액이 GCC 예상 잔액보다 ${formatPreciseWalletAmount(Math.abs(diff), currency)} 낮아요.`);
+        } else {
+            $val.removeClass("is-pos is-neg").addClass("is-zero");
+            $desc.text("입력 잔액과 GCC 예상 잔액이 같아요.");
         }
-        const wData = parsedW.value;
-        const target = wData.items.find(w => w.id === wId);
-        if (!target) return;
-        const unit = target.currency === "KRW" ? "원" : (target.currency === "JPY" ? "엔(¥)" : "USD($)");
-        const defaultStr = formatWalletCalibrationDefault(target.balance, target.currency);
-        const raw = prompt(`[${target.name}] 현재 실제 잔액(${unit})으로 보정할 금액을 입력해 주세요.`, defaultStr);
-        if (raw === null) {
-            $(this).trigger("focus");
-            return;
+    };
+
+    $overlay.find("#gcost_cal_input").on("input", updateDiffUi).on("keydown", (e) => {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            $overlay.find("#gcost_cal_save_btn").trigger("click");
         }
+    });
+    $overlay.find(".gcost-cal-reason-chip").on("click", function () {
+        selectedReason = String($(this).attr("data-reason") || "");
+        $overlay.find(".gcost-cal-reason-chip").removeClass("active");
+        $(this).addClass("active");
+    });
+
+    $overlay.find(".gcost-calib-close, .gcost-calib-cancel").on("click", () => closeCalibModal(false));
+    let overlayMouseDown = false;
+    $overlay.on("mousedown", (e) => { overlayMouseDown = (e.target === $overlay[0]); });
+    $overlay.on("click", (e) => {
+        if (overlayMouseDown && e.target === $overlay[0]) closeCalibModal(false);
+        overlayMouseDown = false;
+    });
+
+    $overlay.find("#gcost_cal_save_btn").on("click", async () => {
+        const raw = String($overlay.find("#gcost_cal_input").val() || "");
         const nextBal = parseMoneyInput(raw);
         if (isNaN(nextBal)) {
             if (window.toastr) toastr.warning("올바른 숫자를 입력해 주세요.");
-            $(this).trigger("focus");
+            $overlay.find("#gcost_cal_input").trigger("focus").trigger("select");
             return;
         }
-        target.balance = Math.round(nextBal * 1e6) / 1e6;
-        if (target.balance > (Number(target.initialAmount) || 0)) target.initialAmount = target.balance;
-        target.updatedAt = Date.now();
-        if (!saveWallets(wData)) return;
-        rearmWalletAlert(target);
+        let res = await withStorageWriteLock(() => applyWalletCalibration(walletId, nextBal, selectedReason, { expectedBeforeBalance: openedBalance }));
+        if (res && res.conflict) {
+            const curBalText = formatPreciseWalletAmount(res.currentBalance, currency);
+            const nextText = formatPreciseWalletAmount(nextBal, currency);
+            if (!confirm(`보정 창을 열어둔 사이 다른 탭이나 응답으로 잔액이 ${curBalText}(으)로 바뀌었어요.\n그래도 ${nextText}(으)로 보정할까요?`)) {
+                closeCalibModal(false);
+                return;
+            }
+            res = await withStorageWriteLock(() => applyWalletCalibration(walletId, nextBal, selectedReason));
+        }
+        if (!res || !res.ok) {
+            if (window.toastr) toastr.error("잔액 보정을 저장하지 못했습니다. 저장소 상태를 확인해 주세요.");
+            return;
+        }
+        closeCalibModal(true);
+        if (window.toastr) {
+            toastr.success(`[${toastText(res.wallet.name)}] 잔액을 ${formatWalletAmount(res.wallet.balance, res.wallet.currency)}으로 보정하고 이력을 기록했습니다.`);
+        }
+        if (typeof onSaved === "function") onSaved(res);
+    });
+
+    updateDiffUi();
+    setTimeout(() => { $overlay.find("#gcost_cal_input").trigger("select"); }, 0);
+}
+
+/**
+ * [v3.7.0] 보정 이전/구버전 로그 삭제 시 지갑 반영 여부 선택 미니 모달
+ */
+function openDeleteLogScopeModal(targetLog, wallet, relation, onChoice, triggerEl = null) {
+    $(".gcost-delscope-overlay").remove();
+    const hasStats = Boolean(targetLog && targetLog.date && !targetLog.statsDetached);
+    const rawKrw = Number(targetLog?.costKrw) || 0;
+    const krwLabel = (rawKrw > 0 && Math.round(rawKrw) === 0) ? "1원 미만" : `${Math.round(rawKrw).toLocaleString()}원`;
+    const delta = Number(targetLog?.walletDeducted) || 0;
+    const prevBal = Number(wallet?.balance) || 0;
+    const nextBal = Math.round((prevBal + delta) * 1e6) / 1e6;
+    const cur = wallet?.currency || "USD";
+    const walletActionWord = delta >= 0 ? "환급" : "차감";
+    const walletEffectText = `[${wallet.name}] ${formatPreciseWalletAmount(Math.abs(delta), cur)} ${walletActionWord} (${formatPreciseWalletAmount(prevBal, cur)} → ${formatPreciseWalletAmount(nextBal, cur)})`;
+    const descText = relation === "before_calibration"
+        ? "이 호출은 최근 잔액 보정 이전에 기록된 로그예요. 이미 실제 잔액으로 보정하셨다면 지갑은 유지하고 통계만 정리하는 것을 권장합니다."
+        : "보정 기준 정보가 없는 구버전 로그예요. 이미 보정한 지갑 잔액이 틀어지지 않도록 반영 범위를 선택해 주세요.";
+
+    const $overlay = $(`
+        <div class="gcost-modal-overlay gcost-delscope-overlay" role="dialog" aria-modal="true" aria-label="과거 로그 삭제 범위 선택">
+            <div class="gcost-modal gcost-delscope-modal">
+                <div class="gcost-modal-header">
+                    <h3>과거 호출 로그 삭제</h3>
+                    <button type="button" class="gcost-modal-close gcost-delscope-close" aria-label="닫기">×</button>
+                </div>
+                <div class="gcost-modal-body gcost-delscope-body">
+                    <p class="gcost-delscope-desc">${escapeHtml(descText)}</p>
+                    <div class="gcost-delscope-summary">
+                        <div><strong>통계:</strong> ${hasStats ? `${escapeHtml(targetLog.date)} 일별 통계에서 ${escapeHtml(krwLabel)} 차감` : "이미 통계에서 분리되어 변경 없음"}</div>
+                        <div><strong>지갑 환급 선택 시:</strong> ${escapeHtml(walletEffectText)}</div>
+                    </div>
+                    <div class="gcost-delscope-actions">
+                        <button type="button" id="gcost_ds_stats_only" class="gcost-btn gcost-btn-primary">통계만 정리 (권장)</button>
+                        <button type="button" id="gcost_ds_with_wallet" class="gcost-btn">지갑에도 ${walletActionWord}</button>
+                        <button type="button" class="gcost-btn gcost-delscope-cancel">취소</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `);
+
+    $("body").append($overlay);
+    const restoreFocus = setupModalFocusManagement($overlay, "#gcost_ds_stats_only", triggerEl, true);
+    const closeScopeModal = (skipFocusRestore = false) => {
+        $overlay.remove();
+        if (!skipFocusRestore) restoreFocus();
+    };
+
+    $overlay.find(".gcost-delscope-close, .gcost-delscope-cancel").on("click", () => closeScopeModal(false));
+    let overlayMouseDown = false;
+    $overlay.on("mousedown", (e) => { overlayMouseDown = (e.target === $overlay[0]); });
+    $overlay.on("click", (e) => {
+        if (overlayMouseDown && e.target === $overlay[0]) closeScopeModal(false);
+        overlayMouseDown = false;
+    });
+    $overlay.find("#gcost_ds_stats_only").on("click", () => {
+        closeScopeModal(true);
+        if (typeof onChoice === "function") onChoice({ refundWallet: false });
+    });
+    $overlay.find("#gcost_ds_with_wallet").on("click", () => {
+        closeScopeModal(true);
+        if (typeof onChoice === "function") onChoice({ refundWallet: true });
+    });
+}
+
+    modalHtml.on("click", ".gcost-wallet-sync-btn", function () {
+        const wId = String($(this).data("wallet-id") || "");
         const activeTab = modalHtml.find(".gcost-tab-btn.active").data("tab") || "live";
-        if (window.toastr) toastr.success(`[${toastText(target.name)}] 잔액을 ${formatWalletAmount(target.balance, target.currency)}으로 보정했습니다.`);
-        openCostModal(upToIndex, activeTab, { silent: true, restoreFocusSelector: `.gcost-wallet-sync-btn[data-wallet-id="${wId}"]` });
+        openWalletCalibrateModal(wId, () => {
+            openCostModal(upToIndex, activeTab, { silent: true, restoreFocusSelector: `.gcost-wallet-sync-btn[data-wallet-id="${wId}"]` });
+        }, this);
     });
 
     modalHtml.on("click", "#gcost_w_toggle_form_btn", function () {
@@ -10445,23 +10913,62 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         }
     });
 
-    // 탭 2 최근 로그 개별 삭제 이벤트 (위임 바인딩 · 통계 차감 + 지갑 환급 사전 안내)
+    // 탭 2 최근 로그 개별 삭제 이벤트 (위임 바인딩 · 보정 이전/구버전 로그는 통계만 정리 vs 지갑 환급 선택)
     modalHtml.on("click", ".gcost-log-del-btn", function () {
+        const triggerBtn = this;
         const logId = String($(this).attr("data-log-id") || "");
         const idx = parseInt($(this).attr("data-log-idx"), 10);
         if (!logId && isNaN(idx)) return;
-        const logs = loadRecentLogs();
-        const targetLog = (logId ? logs.find(l => l && l.id === logId) : null) || (!isNaN(idx) ? logs[idx] : null);
-        const wallets = loadWallets().items;
-        const confirmMsg = buildDeleteLogConfirmMessage(targetLog, wallets);
-        if (!confirm(confirmMsg)) {
-            $(this).trigger("focus");
-            return;
-        }
-        if (deleteRecentLogById(logId, isNaN(idx) ? -1 : idx)) {
-            refreshLiveAndCachePanels();
-            if (window.toastr) toastr.info("로그를 삭제하고 기록을 갱신했습니다.");
-        }
+
+        const promptAndDelete = (retryTargetLog = null, retryWallets = null, retryNotice = "") => {
+            const logs = loadRecentLogs();
+            const targetLog = retryTargetLog || (logId ? logs.find(l => l && l.id === logId) : null) || (!isNaN(idx) ? logs[idx] : null);
+            if (!targetLog) return;
+            const wallets = Array.isArray(retryWallets) ? retryWallets : loadWallets().items;
+            const targetWallet = targetLog.walletId ? wallets.find(w => w && w.id === targetLog.walletId) : null;
+            const calRelation = classifyLogWalletCalibrationRelation(targetLog, targetWallet);
+            const expectedWalletState = {
+                walletId: targetLog.walletId || "",
+                walletEpoch: targetWallet ? Math.max(0, Math.floor(Number(targetWallet.calibrationEpoch) || 0)) : 0,
+                walletDeducted: Number(targetLog.walletDeducted) || 0,
+                relation: calRelation,
+            };
+
+            const executeDelete = async (refundWallet) => {
+                const delOpts = { refundWallet, expectedWalletState };
+                const ok = await withStorageWriteLock(() => deleteRecentLogById(logId, isNaN(idx) ? -1 : idx, delOpts));
+                if (ok) {
+                    refreshLiveAndCachePanels();
+                    if (window.toastr) {
+                        toastr.info(refundWallet ? "로그를 삭제하고 기록을 갱신했습니다." : "지갑 잔액은 유지한 채 로그와 통계만 정리했습니다.");
+                    }
+                    return;
+                }
+                if (delOpts.conflictInfo) {
+                    if (window.toastr) {
+                        toastr.warning("삭제를 확인하는 사이 지갑 보정 상태가 바뀌어 최신 기준으로 다시 확인합니다.");
+                    }
+                    const freshWallets = loadWallets().items;
+                    promptAndDelete(delOpts.conflictInfo.log, freshWallets, "삭제를 확인하는 사이 지갑 보정 상태가 변경되었습니다.\n");
+                }
+            };
+
+            if (targetWallet && (calRelation === "before_calibration" || calRelation === "legacy_unknown")) {
+                openDeleteLogScopeModal(targetLog, targetWallet, calRelation, ({ refundWallet }) => {
+                    void executeDelete(refundWallet);
+                }, triggerBtn);
+                return;
+            }
+
+            const confirmMsg = retryNotice + buildDeleteLogConfirmMessage(targetLog, wallets);
+            if (!confirm(confirmMsg)) {
+                $(triggerBtn).trigger("focus");
+                return;
+            }
+            void executeDelete(true);
+        };
+
+        promptAndDelete();
     });
 
     // 직접 입력(Custom) 프리셋 선택 시 커스텀 단가 입력 박스 토글
@@ -10650,16 +11157,35 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         });
 
         const matchedFallback = findMatchingFallbackLogs(newPresetObj);
-        if (matchedFallback.length > 0 && confirm(`임시 단가로 계산된 "${cName}" 기존 기록 ${matchedFallback.length}건도 새 단가로 다시 계산할까요?\n(최근 로그 · 일별 통계 · 지갑 차액 · 현재 채팅 배지가 함께 교정됩니다)`)) {
-            const res = recalcFallbackLogsForCustomPreset(newPresetObj);
-            if (res.updatedMsgs > 0) {
-                saveChatConditional();
-                renderAllBadges();
+        let didRecalc = false;
+        if (matchedFallback.length > 0) {
+            const curWallets = loadWallets().items;
+            let walletApplyCount = 0;
+            let statsOnlyCount = 0;
+            for (const fl of matchedFallback) {
+                const wObj = fl.walletId ? curWallets.find(w => w && w.id === fl.walletId) : null;
+                const rel = classifyLogWalletCalibrationEpoch(fl, wObj);
+                if (wObj && rel === "current") walletApplyCount += 1;
+                else statsOnlyCount += 1;
             }
-            if (window.toastr) {
-                toastr.success(`"${toastText(cName)}" 단가를 추가하고 기존 임시 기록 ${res.updatedLogs}건을 새 단가로 교정했습니다.`);
+            const scopeNote = walletApplyCount > 0 && statsOnlyCount > 0
+                ? `(최근 로그·일별 통계 ${matchedFallback.length}건 교정 · 보정 후 기록 ${walletApplyCount}건만 지갑 차액 반영, 보정 전/미연결 ${statsOnlyCount}건은 지갑 유지)`
+                : walletApplyCount > 0
+                    ? `(최근 로그 · 일별 통계 · 지갑 차액 ${walletApplyCount}건 · 현재 채팅 배지가 함께 교정됩니다)`
+                    : `(최근 로그 · 일별 통계 · 현재 채팅 배지만 교정되며, 보정된 지갑 잔액은 유지됩니다)`;
+            if (confirm(`임시 단가로 계산된 "${cName}" 기존 기록 ${matchedFallback.length}건도 새 단가로 다시 계산할까요?\n${scopeNote}`)) {
+                const res = recalcFallbackLogsForCustomPreset(newPresetObj);
+                didRecalc = true;
+                if (res.updatedMsgs > 0) {
+                    saveChatConditional();
+                    renderAllBadges();
+                }
+                if (window.toastr) {
+                    toastr.success(`"${toastText(cName)}" 단가를 추가하고 기존 임시 기록 ${res.updatedLogs}건을 새 단가로 교정했습니다.`);
+                }
             }
-        } else if (window.toastr) {
+        }
+        if (!didRecalc && window.toastr) {
             toastr.success(`"${toastText(cName)}" 커스텀 프리셋을 추가했습니다. 다음 턴부터 새 단가로 자동 계산돼요.`);
         }
         openCostModal(upToIndex, "settings", { silent: true, resetPresetDraft: true });
@@ -10941,8 +11467,10 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         modalOverlayMouseDown = false;
     });
 
-    if (result) {
+    if (currentChatResult || (chat && chat.length > 0)) {
         modalHtml.find("#gcost_apply_badges_btn").on("click", async () => {
+            const activeResult = await ensureChatResultLoaded();
+            if (!activeResult) return;
             let appliedCount = 0;
             let preservedCount = 0;
             const badgeTierState = getEstimateTierState(
@@ -10950,7 +11478,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
                 settings.preset === "custom" || Boolean(activePresetObj?.isCustom),
                 isGeminiPresetKey(settings.preset)
             );
-            result.turnRecords.forEach(t => {
+            activeResult.turnRecords.forEach(t => {
                 const msg = chat[t.index];
                 if (!msg) return;
                 if (!msg.extra) msg.extra = {};
@@ -11210,8 +11738,8 @@ function renderAllBadges() {
     if (domChanged && wasNearBottom) {
         chatEl.scrollTop = chatEl.scrollHeight;
     }
-    // [v3.6.5] 테마·가상 목록이 .extraMesButtons를 교체했을 때도 누락 버튼 자동 복구
-    injectMessageMoreButtons();
+    // [v3.6.5] 테마·가상 목록이 .extraMesButtons를 교체했을 때도 누락 버튼 자동 복구 (이미 조회한 mesNodes 재사용)
+    injectMessageMoreButtons(mesNodes);
 }
 
 function closeExtraMesButtons($mes, $extraBtns, $btn) {
@@ -11559,8 +12087,22 @@ jQuery(async () => {
         // ESC 키로 최상단 모달 닫기 (P1-01/P2-03: GCC 내부 Esc는 ST 생성 중지 전파 차단, 외부 dialog·IME·defaultPrevented 존중)
         if (!window.__gcostEscBound) {
             window.__gcostEscBound = true;
-            const GCC_OVERLAY_SEL = ".gcost-modal-overlay, .gcost-whatsnew-overlay, .gcost-diag-overlay, .gcost-extset-overlay, .gcost-cguide-overlay, .gcost-receipt-overlay";
+            const GCC_OVERLAY_SEL = ".gcost-modal-overlay, .gcost-whatsnew-overlay, .gcost-diag-overlay, .gcost-extset-overlay, .gcost-cguide-overlay, .gcost-receipt-overlay, .gcost-calib-overlay, .gcost-delscope-overlay";
             const closeTopGccModalOnEsc = () => {
+                const $delScope = $(".gcost-delscope-overlay");
+                if ($delScope.length) {
+                    const $close = $delScope.find(".gcost-delscope-close");
+                    if ($close.length) $close.trigger("click");
+                    else $delScope.remove();
+                    return true;
+                }
+                const $calib = $(".gcost-calib-overlay");
+                if ($calib.length) {
+                    const $close = $calib.find(".gcost-calib-close");
+                    if ($close.length) $close.trigger("click");
+                    else $calib.remove();
+                    return true;
+                }
                 const $whatsnew = $(".gcost-whatsnew-overlay");
                 if ($whatsnew.length) {
                     const $x = $whatsnew.find(".gcost-whatsnew-x");

@@ -1,5 +1,5 @@
 /* =========================================================
-   Gemini Cost Calculator v3.6.5 - Clean Slate UI + Dark Slate
+   Gemini Cost Calculator v3.7.0 - Clean Slate UI + Dark Slate
    ========================================================= */
 
 .gcost-row {
@@ -175,8 +175,8 @@
     box-sizing: border-box !important;
 }
 
-/* 메인 4탭 모달은 모든 탭에서 동일한 세로 높이 유지 (확장 설정 · 오류 확인 서브 모달은 내용 크기, 영수증 모달은 별도 고정 높이) */
-.gcost-modal:not(.gcost-diag-modal):not(.gcost-receipt-modal):not(.gcost-cguide-modal) {
+/* 메인 4탭 모달은 모든 탭에서 동일한 세로 높이 유지 (확장 설정 · 오류 확인 · 보정 · 삭제범위 서브 모달은 내용 크기, 영수증 모달은 별도 고정 높이) */
+.gcost-modal:not(.gcost-diag-modal):not(.gcost-receipt-modal):not(.gcost-cguide-modal):not(.gcost-calib-modal):not(.gcost-delscope-modal) {
     height: min(720px, 84vh) !important;
     height: min(720px, 84dvh) !important;
 }
@@ -5434,7 +5434,7 @@ body.gcost-theme-dark .gcost-calib-pill.is-active {
     transform: rotate(180deg) !important;
 }
 
-.gcost-calib-body {
+.gcost-calib-details .gcost-calib-body {
     padding: 10px 14px 12px !important;
     border-top: 1px solid #e2e8f0 !important;
     display: flex !important;
@@ -5442,7 +5442,7 @@ body.gcost-theme-dark .gcost-calib-pill.is-active {
     gap: 10px !important;
 }
 
-body.gcost-theme-dark .gcost-calib-body {
+body.gcost-theme-dark .gcost-calib-details .gcost-calib-body {
     border-top-color: var(--gcost-d-border) !important;
 }
 
@@ -5670,6 +5670,14 @@ button.gcost-modal-close {
     .gcost-wallet-btns,
     .gcost-wallet-row-actions {
         gap: 6px !important;
+        flex-wrap: wrap !important;
+    }
+    .gcost-cal-reason-chip {
+        min-height: 34px !important;
+    }
+    .gcost-log-row .gcost-log-reg-btn {
+        min-height: 30px !important;
+        padding: 2px 8px !important;
     }
     .gcost-wallet-topup-btn,
     .gcost-wallet-sync-btn,
@@ -6399,5 +6407,385 @@ body.gcost-theme-dark .gcost-backup-opts {
     .gcost-data-health-card,
     .gcost-backup-opt-grid {
         grid-template-columns: 1fr !important;
+    }
+}
+
+
+/* === [v3.7.0] 최근 로그 2줄 레이아웃 (모델명·+단가 버튼 잘림 방지, 일반 비교표 말줄임·ⓘ 버튼은 기존 유지) === */
+.gcost-log-row {
+    grid-template-columns: minmax(0, 1fr) auto auto !important;
+    row-gap: 3px !important;
+}
+
+.gcost-log-row .gcost-model-name {
+    grid-column: 1 / 3;
+    grid-row: 1;
+    flex-wrap: wrap;
+    row-gap: 3px;
+}
+
+.gcost-log-row .gcost-model-label {
+    min-width: min(75px, 100%);
+    flex: 1 1 75px;
+}
+
+.gcost-log-row .gcost-model-usd {
+    grid-column: 1;
+    grid-row: 2;
+    min-width: 0;
+    text-align: left;
+}
+
+.gcost-log-row .gcost-model-krw {
+    grid-column: 2;
+    grid-row: 2;
+}
+
+.gcost-log-row .gcost-log-del-btn {
+    grid-column: 3;
+    grid-row: 1 / 3;
+}
+
+/* === [v3.7.0] 크레딧 잔액 보정 미니 모달 & 과거 로그 삭제 범위 모달 === */
+.gcost-calib-overlay,
+.gcost-delscope-overlay {
+    z-index: 2147483646 !important;
+}
+
+.gcost-calib-modal,
+.gcost-delscope-modal {
+    width: min(390px, calc(100vw - 24px)) !important;
+    max-width: 390px !important;
+    height: auto !important;
+    max-height: min(86vh, 520px) !important;
+}
+
+.gcost-calib-head-l {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1;
+    flex-wrap: wrap;
+}
+
+.gcost-calib-head-l .gcost-wallet-pill {
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.gcost-calib-mode-tag {
+    font-size: 11px;
+    font-weight: 700;
+    color: #475569;
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    padding: 2px 8px;
+    white-space: nowrap;
+}
+
+.gcost-calib-modal .gcost-calib-body,
+.gcost-delscope-modal .gcost-delscope-body {
+    padding: 12px 14px 14px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 9px !important;
+}
+
+.gcost-calib-compare {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.gcost-calib-box {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 8px 10px;
+    border: 1px solid #e2e8f0;
+    border-radius: 9px;
+    background: #f8fafc;
+    min-width: 0;
+}
+
+.gcost-calib-box.is-input {
+    border-color: #334155;
+    background: #ffffff;
+}
+
+.gcost-calib-k {
+    font-size: 11px;
+    font-weight: 600;
+    color: #64748b;
+}
+
+.gcost-calib-v {
+    font-size: 14.5px;
+    font-weight: 800;
+    color: #0f172a;
+    font-variant-numeric: tabular-nums;
+    word-break: break-all;
+}
+
+.gcost-calib-input {
+    width: 100% !important;
+    border: none !important;
+    outline: none !important;
+    background: transparent !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    font-size: 14.5px !important;
+    font-weight: 800 !important;
+    color: #0f172a !important;
+    font-variant-numeric: tabular-nums !important;
+    box-shadow: none !important;
+}
+
+.gcost-calib-diff-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border: 1px solid #e2e8f0;
+    border-radius: 9px;
+    background: #f8fafc;
+}
+
+.gcost-calib-diff-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.gcost-calib-diff-text strong {
+    font-size: 12.5px;
+    color: #0f172a;
+}
+
+.gcost-calib-diff-text span {
+    font-size: 11px;
+    color: #64748b;
+    line-height: 1.45;
+}
+
+.gcost-calib-diff-val {
+    font-size: 14.5px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+}
+
+.gcost-calib-diff-val.is-pos,
+.gcost-cal-hist-diff.is-pos {
+    color: #15803d;
+}
+
+.gcost-calib-diff-val.is-neg,
+.gcost-cal-hist-diff.is-neg {
+    color: #b45309;
+}
+
+.gcost-calib-diff-val.is-zero,
+.gcost-cal-hist-diff.is-zero {
+    color: #64748b;
+}
+
+.gcost-calib-reason-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.gcost-calib-reasons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.gcost-cal-reason-chip {
+    padding: 5px 10px;
+    font-size: 11.5px;
+    font-weight: 600;
+    border-radius: 999px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #475569;
+    cursor: pointer;
+}
+
+.gcost-cal-reason-chip.active {
+    background: #1e293b;
+    border-color: #1e293b;
+    color: #ffffff;
+}
+
+.gcost-calib-actions,
+.gcost-delscope-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.gcost-calib-hist-wrap {
+    border-top: 1px solid #e2e8f0;
+    padding-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.gcost-calib-hist-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #64748b;
+}
+
+.gcost-calib-hist-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 120px;
+    overflow-y: auto;
+}
+
+.gcost-cal-hist-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 7px;
+    background: #f8fafc;
+    font-size: 11.5px;
+}
+
+.gcost-cal-hist-l {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex-wrap: wrap;
+}
+
+.gcost-cal-hist-date {
+    color: #64748b;
+    font-variant-numeric: tabular-nums;
+}
+
+.gcost-cal-hist-diff {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.gcost-cal-hist-reason,
+.gcost-cal-hist-mode {
+    color: #64748b;
+    font-size: 11px;
+}
+
+.gcost-cal-hist-empty {
+    font-size: 11.5px;
+    color: #94a3b8;
+    text-align: center;
+    padding: 6px 4px;
+}
+
+.gcost-delscope-desc {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: #334155;
+}
+
+.gcost-delscope-summary {
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    font-size: 12px;
+    line-height: 1.65;
+    color: #1e293b;
+}
+
+body.gcost-theme-dark .gcost-calib-mode-tag {
+    background: var(--gcost-d-elev2) !important;
+    border-color: var(--gcost-d-border-strong) !important;
+    color: var(--gcost-d-text-2) !important;
+}
+
+body.gcost-theme-dark .gcost-calib-box,
+body.gcost-theme-dark .gcost-calib-diff-box,
+body.gcost-theme-dark .gcost-cal-hist-row,
+body.gcost-theme-dark .gcost-delscope-summary {
+    background: var(--gcost-d-elev1) !important;
+    border-color: var(--gcost-d-border) !important;
+    color: var(--gcost-d-text-1) !important;
+}
+
+body.gcost-theme-dark .gcost-calib-box.is-input {
+    background: var(--gcost-d-base) !important;
+    border-color: var(--gcost-d-accent-border) !important;
+}
+
+body.gcost-theme-dark .gcost-calib-v,
+body.gcost-theme-dark .gcost-calib-input,
+body.gcost-theme-dark .gcost-calib-diff-text strong {
+    color: var(--gcost-d-text-1) !important;
+}
+
+body.gcost-theme-dark .gcost-calib-k,
+body.gcost-theme-dark .gcost-calib-diff-text span,
+body.gcost-theme-dark .gcost-calib-hist-head,
+body.gcost-theme-dark .gcost-cal-hist-date,
+body.gcost-theme-dark .gcost-cal-hist-reason,
+body.gcost-theme-dark .gcost-cal-hist-mode,
+body.gcost-theme-dark .gcost-delscope-desc {
+    color: var(--gcost-d-text-2) !important;
+}
+
+body.gcost-theme-dark .gcost-calib-hist-wrap {
+    border-top-color: var(--gcost-d-border) !important;
+}
+
+body.gcost-theme-dark .gcost-calib-diff-val.is-pos,
+body.gcost-theme-dark .gcost-cal-hist-diff.is-pos {
+    color: #4ade80 !important;
+}
+
+body.gcost-theme-dark .gcost-calib-diff-val.is-neg,
+body.gcost-theme-dark .gcost-cal-hist-diff.is-neg {
+    color: #fbbf24 !important;
+}
+
+body.gcost-theme-dark .gcost-cal-reason-chip {
+    background: var(--gcost-d-base) !important;
+    border-color: var(--gcost-d-border-strong) !important;
+    color: var(--gcost-d-text-2) !important;
+}
+
+body.gcost-theme-dark .gcost-cal-reason-chip.active {
+    background: var(--gcost-d-accent) !important;
+    border-color: var(--gcost-d-accent-border) !important;
+    color: #f8fafc !important;
+}
+
+@media (max-width: 420px) {
+    .gcost-calib-compare {
+        grid-template-columns: 1fr;
+    }
+    .gcost-cal-reason-chip {
+        min-height: 32px;
     }
 }
