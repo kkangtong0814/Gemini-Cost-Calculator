@@ -1551,7 +1551,7 @@
           </svg>
         </span>
         <span>Gemini Cost Calculator</span>
-        <span class="brand-ver mono">v3.7.1</span>
+        <span class="brand-ver mono">v3.7.2</span>
       </a>
 
       <nav class="toc" id="tocNav" aria-label="섹션 이동">
@@ -1584,7 +1584,7 @@
           <div>
             <div class="hero-eyebrow mono">
               <span class="hero-eyebrow-dot"></span>
-              <span>SillyTavern Extension · v3.7.1 · 100% Local</span>
+              <span>SillyTavern Extension · v3.7.2 · 100% Local</span>
             </div>
             <h1>실리태번 API 비용을<br />가장 투명하게 계산하고 관리하세요.</h1>
             <p class="hero-desc">
@@ -1761,11 +1761,11 @@
         </div>
       </section>
 
-      <!-- 03. GCC 화면 미리보기 체험 (실제 v3.7.1 모달 UI 재현) -->
+      <!-- 03. GCC 화면 미리보기 체험 (실제 v3.7.2 모달 UI 재현) -->
       <section id="preview" class="section-card">
         <span class="sec-eyebrow mono">03 · LIVE UI PREVIEW</span>
         <h2 class="sec-h2">GCC 화면 미리 체험해 보기</h2>
-        <p class="sec-lead">실제 GCC v3.7.1의 4개 탭(현재 채팅 · 전체 내역 · 캐싱 분석 · 비용 설정)과 개편된 확장 설정(데이터 상태·선택형 백업)·접이식 계산 보정·월간 리포트(리캡/기존 영수증 전환)를 아래에서 직접 눌러 둘러볼 수 있습니다.</p>
+        <p class="sec-lead">실제 GCC v3.7.2의 4개 탭(현재 채팅 · 전체 내역 · 캐싱 분석 · 비용 설정)과 개편된 확장 설정(데이터 상태·선택형 백업)·접이식 계산 보정·월간 리포트(리캡/기존 영수증 전환)를 아래에서 직접 눌러 둘러볼 수 있습니다.</p>
 
         <div class="gmock-shell">
           <div class="gmock-head">
@@ -1778,7 +1778,7 @@
                 <path d="M10 14v3.5c0 1.33 2.46 2.4 5.5 2.4s5.5-1.07 5.5-2.4V14" />
               </svg>
               <span>Gemini 비용 계산기</span>
-              <span class="tag mono" style="margin:0;">v3.7.1</span>
+              <span class="tag mono" style="margin:0;">v3.7.2</span>
             </div>
             <div class="gmock-head-r">
               <button type="button" id="pToggleExtBtn" class="p-chip-act">⚙ 확장 설정</button>
@@ -2469,8 +2469,19 @@
         <div class="log-timeline">
           <div class="log-card latest">
             <div class="log-head">
-              <div><span class="tag tag-dark mono">v3.7.1</span><strong>마이너 업데이트 · 보수적 여유분 분리 표시 · 보정 00.XX/이력 × 삭제 · 신규 통계 기반</strong></div>
+              <div><span class="tag tag-dark mono">v3.7.2</span><strong>마이너 · 긴급 핫픽스 · 지갑별 소진 예상 · 크레딧 만료 계획 · 중계 주소 매칭 · QR 수정 &amp; 최적화</strong></div>
               <span class="tag mono" style="margin:0;">최신</span>
+            </div>
+            <ul>
+              <li><strong>지갑별 예상 턴 · 잔여일 완전 분리:</strong> 선택한 지갑에 실제 차감된 유료 메인 호출만으로 남은 턴(<code>메인만</code>)을 계산하고, 해당 지갑의 일별 차감(<code>byWallet</code>)만으로 잔여일을 예측해 타 지갑 사용량의 간섭을 제거했습니다. 표본이 2일 미만일 때는 섣부른 일수 외삽 대신 <code>지갑별 속도 집계 중</code>을 표시합니다.</li>
+              <li><strong>크레딧 만료일 사용 계획 확장 &amp; 선택형 만료 임박 알림:</strong> 만료일이 설정된 지갑의 <code>D-Day</code> 배지를 눌러 오늘 포함 일일 권장 목표, 달력일/활동일 평균, 만료 시 예상 잔여액·조기 소진일을 바로 확인할 수 있습니다. <code>⚙ 확장 설정</code>에서 만료 임박 알림(<code>끄기</code>·<code>7일 전</code>·<code>3일 전</code>)도 선택할 수 있습니다.</li>
+              <li><strong>중계 주소(도메인)·프로필 지갑 매칭 · QR 배지 수정 &amp; 확장 최적화:</strong> API 키를 통일한 다중 Vercel·Custom OpenAI 중계 환경에서도 주소(호스트명)별로 지갑을 우선 구분하고, 지갑 추가·편집에 <code>+키</code>·<code>+프로필</code>·<code>+주소</code> 원클릭 버튼을 제공합니다. <code>quick-reply</code> 직접 호출 시 말풍선 배지 누락 수정과 스택/파싱/CSS 최적화도 함께 반영했습니다.</li>
+            </ul>
+          </div>
+
+          <div class="log-card">
+            <div class="log-head">
+              <div><span class="tag mono">v3.7.1</span><strong>마이너 업데이트 · 보수적 여유분 분리 표시 · 보정 00.XX/이력 × 삭제 · 신규 통계 기반</strong></div>
             </div>
             <ul>
               <li><strong>보수적 계산 여유분 분리 표시:</strong> 월간 리포트(리캡 1번 카드·기존 영수증)와 <code>[전체 내역]</code> 최근 로그 클릭 상세·툴팁에서 <code>기준 비용 + 보수적 여유분 = GCC 반영액</code>을 구분해 표시하며, 구버전 기록이 섞인 달은 <code>업데이트 이후 기록만 집계</code> / <code>MM/DD 이후 집계</code>를 함께 안내합니다.</li>
@@ -2494,15 +2505,16 @@
           <details class="log-card" style="background:var(--surface-2);cursor:pointer;">
             <summary class="log-head" style="list-style:none;margin:0;cursor:pointer;">
               <div><span class="tag mono">ROADMAP</span><strong>집중 검수 및 순차 업데이트 전체 로드맵 (1~5단계 · 정가/정책)</strong></div>
-              <span class="tag tag-dark mono" style="margin:0;">2단계 진행 중 · v3.7.1 반영 ▾</span>
+              <span class="tag tag-dark mono" style="margin:0;">2단계 진행 중 · v3.7.2 반영 ▾</span>
             </summary>
             <div style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--line);cursor:default;">
               <ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.7;color:var(--ink-2);">
                 <li><strong>1단계 · 데이터 보호 · 성능 · 호환성 (완료):</strong> 월간 리포트 1클릭 전환·<code>4,000건 LRU</code>(<code>v3.6.3</code>), 탭 지연 렌더링·선택형 백업·손상 격리·다중 탭 동기화·429 배지 보존(<code>v3.6.4</code>), 타사 확장 이중 집계 차단·캐시 미제공 통일·삭제/모바일 보강(<code>v3.6.5</code>) 완료.</li>
-                <li><strong>2단계 · 비용 투명성 &amp; 지갑 예측 (v3.7.x 진행 중):</strong> 잔액 보정 미리보기·이력 및 보정 이전 로그 보호(<code>v3.7.0 완료</code>) → 보수적 계산 여유분 분리 표시·신규 통계 기반(<code>v3.7.1 완료</code>) → 지갑별 예상 턴/소진일 분리·크레딧 만료 계획 → 장문 단가 구간 진입 사전 안내.</li>
+                <li><strong>2단계 · 비용 투명성 &amp; 지갑 예측 (v3.7.x 진행 중):</strong> 잔액 보정 미리보기·이력 및 보정 이전 로그 보호(<code>v3.7.0 완료</code>) → 보수적 계산 여유분 분리 표시·로컬 통계 확장(<code>v3.7.1 완료</code>) → 지갑별 예상 턴/소진일 분리·크레딧 만료 계획(<code>v3.7.2 완료</code>) → 장문 단가 구간 진입 사전 안내.</li>
                 <li><strong>3단계 · 지출 분석 &amp; 리포트 (v3.8.x 예정):</strong> 이번 응답 비용 상승 원인 로컬 분석 · 캐시 순절약 효과 요약 · 사용 패턴 월간 리포트 강화 · 모델 변경 예상 비용 비교 고도화.</li>
                 <li><strong>4단계 · 실사용 추적 &amp; 안심 진단 (v3.9.x 예정):</strong> 호출별 지갑 차감 경로 확인 · ‘여기부터 얼마 썼지?’ 임시 구간 집계 · 백업 범위 구분/복원 미리보기 · 최초 1줄 설정 진단 및 제보용 요약 복사.</li>
-                <li><strong>5단계 · 중장기 구조 정비 (v4.0.0+ 장기) &amp; 정가·정책:</strong> 장기 누적 통계 월별 분리 저장 · 내부 코드/CSS 점진 정비 · <code>2027-01-01</code> 3.8 Flash 정가 전환 · <code>2027-01-12</code> Hydrogen 캐시 쓰기(1.25x)·모델별 배율/1시간 TTL 검토.</li>
+                <li><strong>5단계 · 중장기 구조 정비 (v4.0.0+ 장기) &amp; 정가·정책:</strong> 장기 누적 통계 월별 분리 저장 · 내부 코드/CSS 점진 정비 · <code>2027-01-01</code> 3.8 Flash 정가 확정(<code>v3.7.3 예정</code> · 자동 전환 내장) · <code>2027-01-12</code> Hydrogen 캐시 쓰기(1.25x)·모델별 배율/1시간 TTL 검토.</li>
+                <li><strong>GCC 튜토리얼 (Coming Soon):</strong> 현재 많은 기능이 추가되어, 조만간 누구나 쉽게 따라올 수 있는 GCC 튜토리얼을 추가할 예정입니다.</li>
               </ul>
             </div>
           </details>
@@ -2965,20 +2977,13 @@
       });
 
       // 3. 실시간 비용 시뮬레이터
-      const isFlash38StandardNow = Date.now() >= Date.parse("2027-01-01T00:00:00Z");
-      if (isFlash38StandardNow) {
-        const f38Opt = document.querySelector('#simModel option[value="flash38"]');
-        if (f38Opt) f38Opt.textContent = "Gemini 3.8 Flash";
-        const f38Row = document.getElementById("priceRowFlash38");
-        if (f38Row) f38Row.innerHTML = "<td><strong>Gemini 3.8 Flash</strong></td><td>$1.50</td><td>$0.15</td><td>$7.50</td>";
-      }
       const MODELS = {
         carbon:     { i: 4.00, c: 0.20,  o: 20.00, ih: 4.00, ch: 0.20,  oh: 20.00, isGemini: true },
         argon:      { i: 4.00, c: 0.20,  o: 20.00, ih: 4.00, ch: 0.20,  oh: 20.00, isGemini: true },
         hydrogen:   { i: 1.50, c: 0.075, o: 7.50,  ih: 1.50, ch: 0.075, oh: 7.50,  isGemini: true },
         helium:     { i: 1.50, c: 0.075, o: 7.50,  ih: 1.50, ch: 0.075, oh: 7.50,  isGemini: true },
         neon:       { i: 3.00, c: 0.15,  o: 15.00, ih: 3.00, ch: 0.15,  oh: 15.00, isGemini: true },
-        flash38:    isFlash38StandardNow
+        flash38:    Date.now() >= Date.parse("2027-01-01T00:00:00Z")
           ? { i: 1.50, c: 0.15,  o: 7.50,  ih: 1.50, ch: 0.15,  oh: 7.50,  isGemini: true }
           : { i: 0.75, c: 0.075, o: 3.75,  ih: 0.75, ch: 0.075, oh: 3.75,  isGemini: true },
         flash35:    { i: 0.30, c: 0.03,  o: 2.50,  ih: 0.30, ch: 0.03,  oh: 2.50,  isGemini: true },
@@ -2999,6 +3004,12 @@
       };
 
       const simIds = ["simModel", "simIn", "simOut", "simRate", "simCache", "simReg", "simFlex"];
+      if (Date.now() >= Date.parse("2027-01-01T00:00:00Z")) {
+        const f38Opt = document.querySelector('#simModel option[value="flash38"]');
+        if (f38Opt) f38Opt.textContent = "Gemini 3.8 Flash";
+        const f38Row = document.getElementById("priceRowFlash38");
+        if (f38Row) f38Row.innerHTML = "<td><strong>Gemini 3.8 Flash</strong></td><td>$1.50</td><td>$0.15</td><td>$7.50</td>";
+      }
       function fmtRate(v) {
         const clean = Math.round((Number(v) || 0) * 10000) / 10000;
         if (Number.isInteger(clean)) return "$" + clean;

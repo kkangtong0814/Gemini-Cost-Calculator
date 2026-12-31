@@ -3,27 +3,27 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.7.1";
+const EXT_VERSION = "3.7.2";
 // 버전 업데이트 시 기존 사용자에게 1회 표시할 새 기능 안내 설정
 // type: "minor" (마이너 업데이트) | "hotfix" (긴급 업데이트) | "major" (메이저 업데이트)
 const WHATS_NEW_RELEASE = {
-    type: "minor",
-    typeLabel: "마이너 업데이트",
-    headline: "보수적 여유분 분리 표시 · 보정 이력 삭제 · 로컬 통계 항목 확장을 추가했어요",
+    type: "hotfix",
+    typeLabel: "긴급 핫픽스",
+    headline: "QR 배지 누락 수정 · 중계 주소 지갑 매칭 · 지갑별 소진 예상 & 만료 계획을 반영했어요",
     footerNote: `Gemini Cost Calculator v${EXT_VERSION}에서 확인해보세요!`,
 };
 const WHATS_NEW_ITEMS = [
     {
-        title: "보수적 계산 여유분 분리 표시 (월간 리포트 · 최근 로그 클릭 상세)",
-        desc: "월간 리포트(리캡 1번 카드·기존 영수증)와 [전체 내역] 최근 로그 클릭 상세·툴팁에서 '기준 비용 + 보수적 여유분 = GCC 반영액'을 구분해 확인할 수 있어요.",
+        title: "지갑별 예상 턴 · 잔여일 완전 분리 (타 지갑 간섭 제거)",
+        desc: "선택한 지갑에 실제 차감된 유료 메인 호출로 남은 턴(메인만)을 계산하고, 해당 지갑의 일별 차감 기록만으로 잔여일을 예측해요. 표본이 2일 미만일 때는 섣부른 일수 예측 대신 집계 중 안내를 표시합니다.",
     },
     {
-        title: "보정 모달 00.XX 표기 · 실용 사유 칩 · 이력 × 삭제 버튼",
-        desc: "보정 화면의 달러 잔액·차이를 00.XX로 깔끔하게 표기하고(직접 입력은 소수 6자리까지 허용), 사유 칩을 실용적으로 정리했으며 잘못 남긴 보정 이력은 우측 × 버튼으로 잔액 변동 없이 삭제할 수 있어요.",
+        title: "크레딧 만료일 사용 계획 확장 & 만료 임박 알림 (선택형)",
+        desc: "만료일이 설정된 지갑의 D-Day 배지를 누르면 오늘 포함 일일 권장 목표, 달력일/활동일 평균, 만료 시 예상 잔여액·조기 소진일을 바로 확인할 수 있어요. ⚙ 확장 설정에서 만료 임박 알림(끄기·7일·3일 전)도 선택할 수 있습니다.",
     },
     {
-        title: "향후 지갑 예측·맞춤형 분석을 위한 로컬 통계 확장",
-        desc: "앞으로 지갑별 소진 예측과 캐시 순절약 분석(v3.7.2~v3.8.x)이 추가될 때 내 사용 패턴에 맞춰 더 정밀하게 분석할 수 있도록 지갑별 일별 차감액, 캐시 절약·쓰기 비용, 리롤 누계 등을 브라우저 로컬 저장소에 함께 기록해 둡니다.",
+        title: "중계 주소(도메인)·프로필 지갑 자동 매칭 & QR 배지 누락 수정",
+        desc: "API 키를 통일한 다중 Vercel·Custom OpenAI 중계 환경에서도 주소(도메인)별로 지갑을 구분하고, 지갑 추가·편집에서 +키 · +프로필 · +주소 버튼으로 바로 불러올 수 있어요. Quick Reply(QR) 배지 누락 수정과 확장 성능 최적화도 함께 반영했습니다.",
     },
 ];
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
@@ -335,6 +335,7 @@ const DEFAULT_SETTINGS = {
     displayMode: "both",
     walletAlertMode: "10",
     walletAlertCustomPct: 15,
+    walletExpiryAlertDays: "7",
     budgetCurrency: "KRW",
     dailyBudgetKrw: 0,
     monthlyBudgetKrw: 0,
@@ -1167,6 +1168,122 @@ function saveWallets(data) {
 }
 
 /**
+ * URL 또는 호스트 문자열에서 쿼리·경로·인증정보를 제외한 안전한 호스트명(host[:port])만 추출
+ * - 일반 지갑명/프로필명/키 라벨(예: "버텍스1", "내프로필")이 호스트로 오인되지 않도록 도메인(`.`) 또는 `localhost`만 허용
+ */
+function normalizeWalletEndpointHost(rawValue) {
+    const raw = String(rawValue || "").trim();
+    if (!raw || raw.length > 240) return "";
+    // 공백이 포함된 일반 라벨이나 한글/비-ASCII 문자열은 호스트가 아님
+    if (/\s/.test(raw) || /[^\x21-\x7E]/.test(raw)) return "";
+    try {
+        const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw);
+        if (!hasScheme && !raw.includes(".") && !/^localhost(?::\d+)?(?:\/|$)/i.test(raw)) return "";
+        const parsed = new URL(hasScheme ? raw : `https://${raw}`);
+        const hostname = String(parsed.hostname || "").toLowerCase();
+        if (!hostname) return "";
+        if (hostname !== "localhost" && !hostname.includes(".")) return "";
+        if (!/^[a-z0-9.-]+$/.test(hostname)) return "";
+        const port = parsed.port ? `:${parsed.port}` : "";
+        return `${hostname}${port}`;
+    } catch {
+        return "";
+    }
+}
+
+function getWalletMatchCompareKey(rawName) {
+    const s = String(rawName || "").trim();
+    if (!s) return "";
+    const host = normalizeWalletEndpointHost(s);
+    return host ? `host:${host}` : `name:${s.toLowerCase()}`;
+}
+
+/**
+ * 실제 API 요청에 사용된 커스텀·중계 엔드포인트 호스트만 안전하게 추출
+ * - 직결 요청(makersuite/vertexai/openai/claude 등)에는 이전 custom_url이나 무관한 프로필 URL을 절대 적용하지 않음
+ */
+function getEndpointHostFromRequest(reqBody = null, reqUrl = "") {
+    try {
+        const directBodyUrl = String(reqBody?.custom_url || reqBody?.reverse_proxy || "").trim();
+        if (directBodyUrl) {
+            const h = normalizeWalletEndpointHost(directBodyUrl);
+            if (h) return h;
+        }
+        const rawReqUrl = String(reqUrl || "").trim();
+        if (/^https?:\/\//i.test(rawReqUrl) && !rawReqUrl.toLowerCase().includes("/api/backends/")) {
+            const curOriginHost = typeof window !== "undefined" && window.location?.host
+                ? String(window.location.host).toLowerCase()
+                : "";
+            const h = normalizeWalletEndpointHost(rawReqUrl);
+            if (h && (!curOriginHost || h !== curOriginHost)) return h;
+        }
+        // 요청 본문에 주소가 없는 경우, 명시적으로 Custom 소스일 때만 ST custom_url / Custom 프로필 URL을 보조 참조
+        const reqSrc = String(reqBody?.chat_completion_source || "").trim().toLowerCase();
+        if (reqSrc === "custom") {
+            const ctx = window.SillyTavern?.getContext?.() || {};
+            const oai = ctx.chatCompletionSettings || {};
+            const stCustom = String(oai.custom_url || "").trim();
+            if (stCustom) {
+                const h = normalizeWalletEndpointHost(stCustom);
+                if (h) return h;
+            }
+            const cm = extension_settings?.connectionManager;
+            if (cm && Array.isArray(cm.profiles) && cm.selectedProfile) {
+                const found = cm.profiles.find(p => p && p.id === cm.selectedProfile);
+                const pApi = String(found?.api || "").trim().toLowerCase();
+                if (!pApi || pApi === "custom") {
+                    const pUrl = String(found?.["api-url"] || found?.custom_url || "").trim();
+                    if (pUrl) {
+                        const h = normalizeWalletEndpointHost(pUrl);
+                        if (h) return h;
+                    }
+                }
+            }
+        }
+    } catch { /* ignore */ }
+    return "";
+}
+
+/**
+ * 현재 SillyTavern 설정/연결 프로필의 활성 커스텀·중계 엔드포인트 호스트 조회 (UI 자동 채우기·카드 표시용)
+ * - 직결 소스(AI Studio/Vertex/OpenAI/Claude 등)에서는 reverse_proxy만 확인하고 이전 custom_url은 무시
+ */
+function getActiveCustomEndpointHost(reqBody = null, reqUrl = "") {
+    if (reqBody || reqUrl) return getEndpointHostFromRequest(reqBody, reqUrl);
+    try {
+        const ctx = window.SillyTavern?.getContext?.() || {};
+        const oai = ctx.chatCompletionSettings || {};
+        const src = String(oai.chat_completion_source || "").trim().toLowerCase();
+        if (src === "custom") {
+            const stCustom = String(oai.custom_url || "").trim();
+            if (stCustom) {
+                const h = normalizeWalletEndpointHost(stCustom);
+                if (h) return h;
+            }
+            const cm = extension_settings?.connectionManager;
+            if (cm && Array.isArray(cm.profiles) && cm.selectedProfile) {
+                const found = cm.profiles.find(p => p && p.id === cm.selectedProfile);
+                const pApi = String(found?.api || "").trim().toLowerCase();
+                if (!pApi || pApi === "custom") {
+                    const pUrl = String(found?.["api-url"] || found?.custom_url || "").trim();
+                    if (pUrl) {
+                        const h = normalizeWalletEndpointHost(pUrl);
+                        if (h) return h;
+                    }
+                }
+            }
+            return "";
+        }
+        const stProxy = String(oai.reverse_proxy || "").trim();
+        if (stProxy) {
+            const h = normalizeWalletEndpointHost(stProxy);
+            if (h) return h;
+        }
+    } catch { /* ignore */ }
+    return "";
+}
+
+/**
  * SillyTavern Connection Manager 현재 활성 프로필명 조회 (API 키는 절대 읽지 않음)
  */
 function getActiveConnectionProfileName() {
@@ -1286,14 +1403,15 @@ function parseWalletMatchNames(raw) {
 function findDuplicateWalletKeys(walletsData, matchNames, excludeWalletId = "") {
     const conflicts = [];
     const items = Array.isArray(walletsData?.items) ? walletsData.items : [];
-    const targetLowers = new Set(matchNames.map(n => n.toLowerCase()));
-    if (targetLowers.size === 0) return conflicts;
+    const targetKeys = new Set(matchNames.map(n => getWalletMatchCompareKey(n)).filter(Boolean));
+    if (targetKeys.size === 0) return conflicts;
 
     for (const w of items) {
         if (!w || w.id === excludeWalletId) continue;
         const wNames = parseWalletMatchNames(w.profileName);
         for (const wn of wNames) {
-            if (targetLowers.has(wn.toLowerCase())) {
+            const k = getWalletMatchCompareKey(wn);
+            if (k && targetKeys.has(k)) {
                 conflicts.push({ keyName: wn, walletName: w.name });
             }
         }
@@ -1386,7 +1504,7 @@ function resolveProfileFromRequestBody(reqBody) {
     return { explicitKeyLabels, explicitProfiles };
 }
 
-function captureWalletMatchHint(reqBody, category, caller, callerLabel) {
+function captureWalletMatchHint(reqBody, category, caller, callerLabel, reqUrl = "") {
     const { explicitKeyLabels, explicitProfiles } = resolveProfileFromRequestBody(reqBody);
     const snapshotSecretState = (() => {
         const out = {};
@@ -1419,6 +1537,7 @@ function captureWalletMatchHint(reqBody, category, caller, callerLabel) {
         callerNames,
         snapshotSecretState,
         snapshotProfile: getActiveConnectionProfileName(),
+        snapshotEndpointHost: getEndpointHostFromRequest(reqBody, reqUrl),
         snapshotWallets,
     };
 }
@@ -1474,13 +1593,35 @@ function resolveTargetWalletWithReason(walletsData, preferredSource = "", wallet
     if (items.length === 0 || walletsData?.paused) return { wallet: null, matchedBy: "", matchedName: "" };
 
     const normSource = String(preferredSource || "").toLowerCase().trim();
-    const isSourceBoundMismatch = (w) => {
-        if (!normSource || !w) return false;
-        const hasKeyBinding = parseWalletMatchNames(w.profileName).length > 0;
-        if (!hasKeyBinding) return false;
-        const wBucket = inferWalletSourceBucket(w, true);
+    // [최적화] 각 지갑의 연동 이름·호스트를 1회만 파싱해 0~4순위 매칭 전체에서 재사용
+    const prepared = items.map(w => {
+        const names = parseWalletMatchNames(w?.profileName);
+        const lowerSet = new Set();
+        const hostSet = new Set();
+        for (const n of names) {
+            lowerSet.add(n.toLowerCase());
+            const h = normalizeWalletEndpointHost(n);
+            if (h) hostSet.add(h);
+        }
+        return { wallet: w, hasBinding: names.length > 0, lowerSet, hostSet };
+    });
+    const isSourceBoundMismatch = (entry) => {
+        if (!normSource || !entry?.wallet || !entry.hasBinding) return false;
+        const wBucket = inferWalletSourceBucket(entry.wallet, true);
         return Boolean(wBucket && wBucket !== normSource);
     };
+
+    // 0. 커스텀·중계 엔드포인트 주소(호스트) 직접 매칭 (API 키를 통일해 쓰는 다중 Vercel/프록시 환경에서 최우선 구분)
+    const activeHost = (walletHint && typeof walletHint.snapshotEndpointHost === "string")
+        ? walletHint.snapshotEndpointHost
+        : getActiveCustomEndpointHost();
+    if (activeHost) {
+        for (const entry of prepared) {
+            if (entry.hostSet.has(activeHost)) {
+                return { wallet: entry.wallet, matchedBy: "endpoint", matchedName: activeHost };
+            }
+        }
+    }
 
     // 1. 요청 본문에서 직접 역추적된 키 라벨 / 프로필명 최우선 매칭
     if (walletHint) {
@@ -1488,10 +1629,9 @@ function resolveTargetWalletWithReason(walletsData, preferredSource = "", wallet
         for (const lbl of expKeys) {
             const lblLower = String(lbl || "").toLowerCase();
             if (!lblLower) continue;
-            for (const w of items) {
-                const names = parseWalletMatchNames(w.profileName);
-                if (names.some(n => n.toLowerCase() === lblLower)) {
-                    return { wallet: w, matchedBy: "reqKey", matchedName: lbl };
+            for (const entry of prepared) {
+                if (entry.lowerSet.has(lblLower)) {
+                    return { wallet: entry.wallet, matchedBy: "reqKey", matchedName: lbl };
                 }
             }
         }
@@ -1499,10 +1639,9 @@ function resolveTargetWalletWithReason(walletsData, preferredSource = "", wallet
         for (const prof of expProfs) {
             const profLower = String(prof || "").toLowerCase();
             if (!profLower) continue;
-            for (const w of items) {
-                const names = parseWalletMatchNames(w.profileName);
-                if (names.some(n => n.toLowerCase() === profLower)) {
-                    return { wallet: w, matchedBy: "reqProfile", matchedName: prof };
+            for (const entry of prepared) {
+                if (entry.lowerSet.has(profLower)) {
+                    return { wallet: entry.wallet, matchedBy: "reqProfile", matchedName: prof };
                 }
             }
         }
@@ -1512,10 +1651,9 @@ function resolveTargetWalletWithReason(walletsData, preferredSource = "", wallet
         for (const cName of callers) {
             const cLower = String(cName || "").toLowerCase();
             if (!cLower) continue;
-            for (const w of items) {
-                const names = parseWalletMatchNames(w.profileName);
-                if (names.some(n => n.toLowerCase() === cLower)) {
-                    return { wallet: w, matchedBy: "caller", matchedName: cName };
+            for (const entry of prepared) {
+                if (entry.lowerSet.has(cLower)) {
+                    return { wallet: entry.wallet, matchedBy: "caller", matchedName: cName };
                 }
             }
         }
@@ -1528,10 +1666,9 @@ function resolveTargetWalletWithReason(walletsData, preferredSource = "", wallet
     if (activeLabels.length > 0) {
         for (const lbl of activeLabels) {
             const lblLower = lbl.toLowerCase();
-            for (const w of items) {
-                const names = parseWalletMatchNames(w.profileName);
-                if (names.some(n => n.toLowerCase() === lblLower)) {
-                    return { wallet: w, matchedBy: "keyLabel", matchedName: lbl };
+            for (const entry of prepared) {
+                if (entry.lowerSet.has(lblLower)) {
+                    return { wallet: entry.wallet, matchedBy: "keyLabel", matchedName: lbl };
                 }
             }
         }
@@ -1543,20 +1680,19 @@ function resolveTargetWalletWithReason(walletsData, preferredSource = "", wallet
         : getActiveConnectionProfileName();
     if (activeProfile) {
         const lowerProf = activeProfile.toLowerCase();
-        for (const w of items) {
-            const names = parseWalletMatchNames(w.profileName);
-            if (names.some(n => n.toLowerCase() === lowerProf)) {
-                if (isSourceBoundMismatch(w)) continue;
-                return { wallet: w, matchedBy: "profile", matchedName: activeProfile };
+        for (const entry of prepared) {
+            if (entry.lowerSet.has(lowerProf)) {
+                if (isSourceBoundMismatch(entry)) continue;
+                return { wallet: entry.wallet, matchedBy: "profile", matchedName: activeProfile };
             }
         }
     }
 
     // 5. 수동 선택 활성 지갑 (키 매칭으로 다른 제공사에 묶인 전용 지갑이면 오차감 방지를 위해 건너뜀)
     if (walletsData.activeId) {
-        const byId = items.find(w => w.id === walletsData.activeId);
+        const byId = prepared.find(e => e.wallet && e.wallet.id === walletsData.activeId);
         if (byId && !isSourceBoundMismatch(byId)) {
-            return { wallet: byId, matchedBy: "manual", matchedName: "" };
+            return { wallet: byId.wallet, matchedBy: "manual", matchedName: "" };
         }
     }
     return { wallet: null, matchedBy: "", matchedName: "" };
@@ -1605,17 +1741,172 @@ function formatWalletAmount(amount, currency) {
     return `${sign}$${Math.abs(num).toFixed(2)}`;
 }
 
-function getWalletDdayLabel(expiresAt) {
-    if (!expiresAt) return "";
+function getWalletExpiryDiffDays(expiresAt, nowDate = new Date()) {
+    if (!expiresAt) return null;
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(expiresAt).trim());
-    if (!m) return "";
+    if (!m) return null;
     const exp = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime();
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    const diffDays = Math.round((exp - today) / (24 * 60 * 60 * 1000));
+    const today = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate()).getTime();
+    return Math.round((exp - today) / (24 * 60 * 60 * 1000));
+}
+
+function getWalletDdayLabel(expiresAt, nowDate = new Date()) {
+    const diffDays = getWalletExpiryDiffDays(expiresAt, nowDate);
+    if (diffDays === null) return "";
     if (diffDays < 0) return "만료됨";
     if (diffDays === 0) return "D-Day";
     return `D-${diffDays}`;
+}
+
+function getWalletExpiryAlertDays(settings) {
+    const mode = String(settings?.walletExpiryAlertDays ?? "7");
+    if (mode === "off") return 0;
+    if (mode === "3") return 3;
+    return 7;
+}
+
+/**
+ * [v3.7.2] 크레딧 만료 임박 1회 알림 (잔액 > 0일 때만, 같은 지갑·만료일·단계 중복 차단)
+ */
+function checkWalletExpiryAlert(wallet, settingsOverride = null, nowDate = new Date()) {
+    if (!wallet || !wallet.id || !wallet.expiresAt || !window.toastr) return false;
+    const bal = Number(wallet.balance) || 0;
+    if (bal <= 0) return false;
+    const s = settingsOverride || getSettings();
+    const thresholdDays = getWalletExpiryAlertDays(s);
+    if (thresholdDays <= 0) return false;
+    const diffDays = getWalletExpiryDiffDays(wallet.expiresAt, nowDate);
+    if (diffDays === null || diffDays < 0 || diffDays > thresholdDays) return false;
+
+    const stage = diffDays === 0 ? "d0" : (diffDays <= 3 ? "d3" : "d7");
+    const flagKey = `wexp:${wallet.id}:${wallet.expiresAt}:${stage}`;
+    if (notifiedWalletFlags.has(flagKey)) return false;
+    notifiedWalletFlags.add(flagKey);
+
+    const balStr = formatWalletAmount(bal, wallet.currency);
+    const whenText = diffDays === 0 ? "오늘 만료 예정" : `만료까지 ${diffDays}일(오늘 포함 ${diffDays + 1}일)`;
+    window.toastr.warning(
+        `${whenText} · 남은 잔액 ${balStr} (D-Day 배지를 눌러 일일 사용 목표를 확인해 보세요)`,
+        `[${toastText(wallet.name)}] 크레딧 만료 임박`
+    );
+    return true;
+}
+
+/**
+ * [v3.7.2] 지갑별 독립 소진 예상(남은 턴·잔여일) + 만료일 사용 계획 계산 (타 지갑 간섭 제거)
+ */
+function computeWalletForecast(wallet, allLogs, dailyStats, nowDate = new Date()) {
+    if (!wallet || !wallet.id) return null;
+    const currency = wallet.currency || "USD";
+    const bal = Number(wallet.balance) || 0;
+    const logs = Array.isArray(allLogs) ? allLogs : [];
+    const stats = (dailyStats && typeof dailyStats === "object") ? dailyStats : {};
+
+    // 1. 해당 지갑에 실제 연결된 유료 메인 호출만 사용 (메인만)
+    const walletMainLogs = logs
+        .filter(l => l && l.category === "main" && l.walletId === wallet.id && Number(l.walletDeducted) > 0)
+        .slice(0, 20);
+    const avgTurnAmount = walletMainLogs.length > 0
+        ? (walletMainLogs.reduce((acc, l) => acc + Number(l.walletDeducted), 0) / walletMainLogs.length)
+        : 0;
+    const estTurns = (bal > 0 && avgTurnAmount > 1e-8) ? Math.floor(bal / avgTurnAmount) : null;
+
+    // 2. 해당 지갑의 일별 차감(byWallet[wallet.id])만 사용 (메인+보조 포함 · 원래 지갑 통화)
+    const wKey = safeStatKey(wallet.id, "wallet");
+    const todayStart = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate());
+    const fmtDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    let earliestWalletDate = "";
+    for (const [dk, dObj] of Object.entries(stats)) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dk) || !dObj?.byWallet?.[wKey]) continue;
+        if ((Number(dObj.byWallet[wKey].deducted) || 0) > 0) {
+            if (!earliestWalletDate || dk < earliestWalletDate) earliestWalletDate = dk;
+        }
+    }
+
+    let sum7 = 0;
+    let activeDays7 = 0;
+    let calendarDays7 = 0;
+    if (earliestWalletDate) {
+        for (let i = 0; i < 7; i++) {
+            const dt = new Date(todayStart.getTime() - i * 86400000);
+            const dk = fmtDate(dt);
+            if (dk < earliestWalletDate) continue;
+            calendarDays7 += 1;
+            const entry = stats[dk]?.byWallet?.[wKey];
+            const ded = entry ? (Number(entry.deducted) || 0) : 0;
+            if (ded > 0) {
+                sum7 += ded;
+                activeDays7 += 1;
+            }
+        }
+    }
+    const activeDailyAvg = activeDays7 > 0 ? (sum7 / activeDays7) : 0;
+    const calendarDailyAvg = calendarDays7 > 0 ? (sum7 / calendarDays7) : 0;
+    const hasReliablePace = activeDays7 >= 2 && activeDailyAvg > 1e-8;
+    const estDaysActive = (bal > 0 && hasReliablePace) ? (bal / activeDailyAvg) : null;
+    const estDaysCalendar = (bal > 0 && hasReliablePace && calendarDailyAvg > 1e-8) ? (bal / calendarDailyAvg) : null;
+
+    // 3. 크레딧 만료일 사용 계획 (expiresAt 설정 시에만)
+    const diffDays = getWalletExpiryDiffDays(wallet.expiresAt, nowDate);
+    let expiryPlan = null;
+    if (diffDays !== null) {
+        const isExpired = diffDays < 0;
+        const daysInclusive = isExpired ? 0 : (diffDays + 1);
+        const dailyTarget = (!isExpired && daysInclusive > 0 && bal > 0) ? (bal / daysInclusive) : 0;
+        let outcome = "no_balance";
+        let projectedLeftover = 0;
+        let earlyDepleteDays = null;
+        if (isExpired) {
+            outcome = "expired";
+        } else if (bal <= 0) {
+            outcome = "depleted";
+        } else if (!hasReliablePace || calendarDailyAvg <= 1e-8) {
+            outcome = "insufficient_sample";
+        } else {
+            const projectedSpend = calendarDailyAvg * daysInclusive;
+            projectedLeftover = bal - projectedSpend;
+            const eps = currency === "USD" ? 0.01 : 1;
+            if (projectedLeftover > eps) {
+                outcome = "leftover";
+            } else if (projectedLeftover < -eps) {
+                outcome = "early_deplete";
+                earlyDepleteDays = Math.max(0, Math.floor(bal / calendarDailyAvg));
+            } else {
+                outcome = "on_time";
+            }
+        }
+        expiryPlan = {
+            expiresAt: wallet.expiresAt,
+            diffDays,
+            daysInclusive,
+            isExpired,
+            dailyTarget,
+            calendarDailyAvg,
+            activeDailyAvg,
+            calendarDays7,
+            activeDays7,
+            hasReliablePace,
+            outcome,
+            projectedLeftover: Math.max(0, projectedLeftover),
+            earlyDepleteDays,
+        };
+    }
+
+    return {
+        currency,
+        balance: bal,
+        turnSampleCount: walletMainLogs.length,
+        avgTurnAmount,
+        estTurns,
+        activeDays7,
+        calendarDays7,
+        activeDailyAvg,
+        calendarDailyAvg,
+        hasReliablePace,
+        estDaysActive,
+        estDaysCalendar,
+        expiryPlan,
+    };
 }
 
 function getWalletAlertThresholdPct(settings) {
@@ -1632,6 +1923,7 @@ function getWalletAlertThresholdPct(settings) {
 function checkWalletAlert(wallet, settingsOverride = null) {
     if (!wallet || !window.toastr) return;
     const s = settingsOverride || getSettings();
+    checkWalletExpiryAlert(wallet, s);
     const thresholdPct = getWalletAlertThresholdPct(s);
     if (thresholdPct <= 0) return;
 
@@ -1743,20 +2035,6 @@ function deductFromWallet(costUsd, costKrw, preferredSource = "", providerLabel 
         saveOk: true,
         alertTarget: target,
     };
-}
-
-function refundToWallet(walletId, amount) {
-    const delta = Number(amount) || 0;
-    if (!walletId || !delta) return true;
-    const wallets = loadWallets();
-    const target = wallets.items.find(w => w.id === walletId);
-    if (!target) return true;
-    target.balance = Math.round(((Number(target.balance) || 0) + delta) * 1e6) / 1e6;
-    target.updatedAt = Date.now();
-    if (!saveWallets(wallets)) return false;
-    if (delta < 0) checkWalletAlert(target);
-    else rearmWalletAlert(target);
-    return true;
 }
 
 function loadErrorLogs() {
@@ -3868,6 +4146,7 @@ function buildExportBackupPayload(options = null) {
         settingsExport.monthlyBudgetJpy = s.monthlyBudgetJpy;
         settingsExport.walletAlertMode = s.walletAlertMode;
         settingsExport.walletAlertCustomPct = s.walletAlertCustomPct;
+        settingsExport.walletExpiryAlertDays = s.walletExpiryAlertDays;
         settingsExport.notifyCacheMiss = Boolean(s.notifyCacheMiss);
         settingsExport.longChatToastThreshold = s.longChatToastThreshold;
     }
@@ -4241,6 +4520,9 @@ function normalizeImportedBackup(parsed) {
         }
         if (rs.walletAlertCustomPct !== undefined && Number.isFinite(Number(rs.walletAlertCustomPct))) {
             cleanS.walletAlertCustomPct = Math.max(1, Math.min(99, Math.round(Number(rs.walletAlertCustomPct))));
+        }
+        if (["off", "7", "3"].includes(String(rs.walletExpiryAlertDays ?? ""))) {
+            cleanS.walletExpiryAlertDays = String(rs.walletExpiryAlertDays);
         }
         if (typeof rs.notifyCacheMiss === "boolean") cleanS.notifyCacheMiss = rs.notifyCacheMiss;
         if (rs.longChatToastThreshold !== undefined && Number.isFinite(Number(rs.longChatToastThreshold))) {
@@ -4626,11 +4908,25 @@ function triggerImportCostData(onImported) {
 /**
  * 호출 스택에서 API 요청을 시작한 확장 폴더명(또는 메인 채팅)을 식별
  */
-function detectCallerFromStack() {
+function captureCallStack(limit = 25) {
     const prevLimit = Error.stackTraceLimit;
     try {
-        if (typeof prevLimit === "number" && prevLimit < 25) Error.stackTraceLimit = 25;
-        const stack = new Error().stack || "";
+        if (typeof prevLimit === "number" && prevLimit < limit) Error.stackTraceLimit = limit;
+        return new Error().stack || "";
+    } catch {
+        return "";
+    } finally {
+        if (typeof prevLimit === "number" && Error.stackTraceLimit !== prevLimit) {
+            Error.stackTraceLimit = prevLimit;
+        }
+    }
+}
+
+function detectCallerFromStack(preCapturedStack = "") {
+    try {
+        const stack = typeof preCapturedStack === "string" && preCapturedStack
+            ? preCapturedStack
+            : captureCallStack(25);
         const frames = [];
 
         for (const line of stack.split("\n")) {
@@ -4666,11 +4962,7 @@ function detectCallerFromStack() {
         if (firstCore >= 0) {
             return "main";
         }
-    } catch { /* ignore */ } finally {
-        if (typeof prevLimit === "number" && Error.stackTraceLimit !== prevLimit) {
-            Error.stackTraceLimit = prevLimit;
-        }
-    }
+    } catch { /* ignore */ }
     return "unknown";
 }
 
@@ -5078,7 +5370,8 @@ function classifyCall(url, reqBody, caller, isQrMain = false) {
     const isRecentMain = !isExternalExt && !isExplicitQuietBody && (Date.now() - lastMainGenStartedAt) < 30000 && (Date.now() - lastMainPromptAt) < 4000 && !isActiveQuietBackend;
     // 엄격한 다중 메시지 일치(역할·순서 보존) 시 180초 폴백 창과 동일하게 메인으로 귀속해 지연/래핑 이중 집계 차단
     const matchesPendingMain = hasRecentPrompt180s && !isExplicitQuietBody && !isKnownAuxExtName && doesRequestMatchPendingMainPrompt(reqBody, lastPendingPromptMessages);
-    const isRecentQrMain = (isQrMain || isQrCaller) && (!isExternalExt || isQrCaller) && (Date.now() - lastMainPromptAt) < 10000;
+    const isRecentQrMain = isQrCaller
+        || (isQrMain && !isExternalExt && (Date.now() - lastMainPromptAt) < 10000);
     if ((isRecentMain || matchesPendingMain || isRecentQrMain) && isStBackend && !u.includes("translate")) {
         lastMainPromptAt = 0;
         lastMainGenStartedAt = 0;
@@ -5421,9 +5714,9 @@ function installFetchInterceptor() {
             return originalFetch(...args);
         }
 
-        // fetch 호출 시점의 동기 스택에서 호출자(확장명 또는 메인) 및 QR 경유 여부를 캡처
-        const rawStack = new Error().stack || "";
-        const detectedCaller = detectCallerFromStack();
+        // fetch 호출 시점의 동기 스택을 1회만 캡처해 호출자 식별과 QR 경유 여부를 함께 판별
+        const rawStack = captureCallStack(25);
+        const detectedCaller = detectCallerFromStack(rawStack);
         const isQuietNow = lastQuietGenStartedAt > lastMainGenStartedAt && (Date.now() - lastQuietGenStartedAt) < 15000;
         const hasMainSigNow = (Date.now() - lastMainGenStartedAt) < 30000;
         const isQrMain = lastPromptTriggeredByQr
@@ -5465,7 +5758,7 @@ function installFetchInterceptor() {
             callerLabel = lastRetryableMainFailure.callerLabel || "메인 채팅";
             lastRetryableMainFailure = null;
         }
-        const reqWalletHint = captureWalletMatchHint(reqBody, category, caller, callerLabel);
+        const reqWalletHint = captureWalletMatchHint(reqBody, category, caller, callerLabel, url);
         const callGenType = (category === "main") ? lastMainGenType : "";
         const reqChatSeq = chatGenerationSeq;
         const reqChatId = category === "main" ? getCurrentChatId() : "";
@@ -7080,7 +7373,9 @@ function getDateKeyOffset(daysAgo) {
 }
 
 function buildWalletCardHtml(settings, preloaded = null) {
-    const wallets = loadWallets();
+    const wallets = (preloaded?.wallets && Array.isArray(preloaded.wallets.items))
+        ? preloaded.wallets
+        : loadWallets();
     if (!wallets.items.length) return "";
 
     const curConnSource = detectCurrentStConnection("", null, settings, false).reqSource || "";
@@ -7129,55 +7424,77 @@ function buildWalletCardHtml(settings, preloaded = null) {
     const dday = getWalletDdayLabel(current.expiresAt);
     const provLabel = resolveWalletProviderLabel(current);
     const provTag = provLabel ? `<span class="gcost-wallet-pill gcost-wallet-pill-prov">${escapeHtml(provLabel)}</span>` : "";
-    const ddayTag = dday ? `<span class="gcost-wallet-pill">${escapeHtml(dday)}</span>` : "";
+
+    const allLogs = Array.isArray(preloaded?.logs) ? preloaded.logs : loadRecentLogs();
+    const dailyStats = (preloaded?.stats && typeof preloaded.stats === "object") ? preloaded.stats : loadDailyStats();
+    const forecast = computeWalletForecast(current, allLogs, dailyStats);
+    const expPlan = forecast?.expiryPlan || null;
+    const isExpiryUrgent = Boolean(expPlan && !expPlan.isExpired && bal > 0 && expPlan.diffDays <= 7);
+    const ddayTag = dday
+        ? `<button type="button" class="gcost-wallet-pill gcost-wallet-dday-btn${isExpiryUrgent ? " is-urgent" : ""}" aria-expanded="false" title="클릭해 만료일 사용 계획 펼치기">${escapeHtml(dday)} ▾</button>`
+        : "";
     let autoTag = "";
-    if (matchedBy === "keyLabel") {
+    if (matchedBy === "endpoint") {
+        autoTag = `<span class="gcost-wallet-pill gcost-wallet-pill-auto" title="연결 주소(${escapeHtml(matchedName)})와 자동 매칭됨 (키 원문 미수집)">주소: ${escapeHtml(matchedName)}</span>`;
+    } else if (matchedBy === "keyLabel") {
         autoTag = `<span class="gcost-wallet-pill gcost-wallet-pill-auto" title="활성 API 키 이름(${escapeHtml(matchedName)})과 자동 매칭됨 (키 원문 미수집)">키 이름: ${escapeHtml(matchedName)}</span>`;
     } else if (matchedBy === "profile") {
         autoTag = `<span class="gcost-wallet-pill gcost-wallet-pill-auto" title="SillyTavern 연결 프로필(${escapeHtml(matchedName)})과 자동 매칭됨">프로필: ${escapeHtml(matchedName)}</span>`;
     }
 
-    const balKrw = current.currency === "USD"
-        ? (bal * settings.exchangeRate)
-        : (current.currency === "JPY" ? jpyToKrw(bal, jpyRate100) : bal);
-    const allLogs = Array.isArray(preloaded?.logs) ? preloaded.logs : loadRecentLogs();
-    const recentMainCosts = allLogs
-        .filter(l => l && l.category === "main" && Number(l.costKrw) > 0)
-        .slice(0, 20);
-    const avgTurnKrw = recentMainCosts.length > 0
-        ? (recentMainCosts.reduce((acc, l) => acc + Number(l.costKrw), 0) / recentMainCosts.length)
-        : 0;
-
-    // 최근 7일 내 실제 활동일 평균 지출 기준 예상 소진일 (보수적 계산)
-    const dailyStats = (preloaded?.stats && typeof preloaded.stats === "object") ? preloaded.stats : loadDailyStats();
-    let sum7Krw = 0;
-    let activeDays7 = 0;
-    for (let i = 0; i < 7; i++) {
-        const dk = getDateKeyOffset(i);
-        const dayKrw = Number(dailyStats[dk]?.krw) || 0;
-        if (dayKrw > 0) {
-            sum7Krw += dayKrw;
-            activeDays7 += 1;
-        }
-    }
-    const dailyAvg7Krw = activeDays7 > 0 ? (sum7Krw / activeDays7) : 0;
     let estDaysPart = "";
     let estDaysTip = "";
-    if (balKrw > 0 && dailyAvg7Krw >= 1) {
-        const daysLeft = balKrw / dailyAvg7Krw;
-        const daysLabel = daysLeft < 1
-            ? "오늘 소진 예상"
-            : (daysLeft > 365 ? "1년 이상 여유" : `약 ${Math.floor(daysLeft).toLocaleString()}일 남음`);
-        estDaysPart = `<strong>${daysLabel}</strong>`;
-        estDaysTip = `최근 7일 중 활동 ${activeDays7}일 일평균 약 ${Math.round(dailyAvg7Krw).toLocaleString()}원 기준`;
+    if (forecast && bal > 0) {
+        if (forecast.hasReliablePace && forecast.estDaysActive !== null) {
+            const daysLeft = forecast.estDaysActive;
+            const daysLabel = daysLeft < 1
+                ? "오늘 소진 예상"
+                : (daysLeft > 365 ? "1년 이상 여유" : `사용일 기준 약 ${Math.floor(daysLeft).toLocaleString()}일`);
+            estDaysPart = `<strong>${daysLabel}</strong>`;
+            estDaysTip = `이 지갑 최근 ${forecast.calendarDays7}일 중 활동 ${forecast.activeDays7}일 평균 ${formatWalletAmount(forecast.activeDailyAvg, current.currency)}/일 기준 (메인+보조 포함)`;
+        } else if (forecast.activeDays7 > 0) {
+            estDaysPart = `<span>지갑별 속도 집계 중 (활동 ${forecast.activeDays7}일)</span>`;
+            estDaysTip = "이 지갑의 일별 기록이 2일 이상 쌓이면 정확한 잔여일을 안내해요.";
+        }
     }
-    const estTurnPart = (balKrw > 0 && avgTurnKrw >= 1)
-        ? `최근 평균 ${Math.round(avgTurnKrw).toLocaleString()}원/턴 · <strong>약 ${Math.floor(balKrw / avgTurnKrw).toLocaleString()}턴</strong>`
+    const estTurnPart = (forecast && bal > 0 && forecast.estTurns !== null)
+        ? `이 지갑 평균 ${formatPreciseWalletAmount(forecast.avgTurnAmount, current.currency)}/턴 · <strong>약 ${forecast.estTurns.toLocaleString()}턴</strong> <small>(메인만)</small>`
         : "";
     const estPieces = [estTurnPart, estDaysPart].filter(Boolean);
     const estTurnsHtml = estPieces.length > 0
         ? `<div class="gcost-wallet-est" ${estDaysTip ? `title="${escapeHtml(estDaysTip)}"` : ""}>${estPieces.join(" · ")}</div>`
         : "";
+
+    let expiryPlanHtml = "";
+    if (expPlan) {
+        let planBody = "";
+        if (expPlan.outcome === "expired") {
+            planBody = `<div>만료일(<strong>${escapeHtml(expPlan.expiresAt)}</strong>)이 지났어요. 실제 클라우드 콘솔에서 잔액 만료 여부를 확인해 주세요.</div>`;
+        } else if (expPlan.outcome === "depleted") {
+            planBody = `<div>만료일(<strong>${escapeHtml(expPlan.expiresAt)}</strong>) 전에 잔액이 모두 소진되었어요.</div>`;
+        } else {
+            const targetStr = formatWalletAmount(expPlan.dailyTarget, current.currency);
+            const targetLine = `<div><strong>일일 권장 목표:</strong> 하루 평균 <strong>${escapeHtml(targetStr)}</strong> <small>(오늘 포함 ${expPlan.daysInclusive}일 · 예산 한도 아님)</small></div>`;
+            let paceLine = "";
+            if (expPlan.outcome === "leftover") {
+                paceLine = `<div><strong>현재 속도(${expPlan.calendarDays7}일 달력 평균 ${escapeHtml(formatWalletAmount(expPlan.calendarDailyAvg, current.currency))}/일):</strong> 만료 시 약 <strong>${escapeHtml(formatWalletAmount(expPlan.projectedLeftover, current.currency))}</strong> 남을 예상</div>`;
+            } else if (expPlan.outcome === "on_time") {
+                paceLine = `<div><strong>현재 속도(${expPlan.calendarDays7}일 달력 평균 ${escapeHtml(formatWalletAmount(expPlan.calendarDailyAvg, current.currency))}/일):</strong> <strong>만료일 무렵</strong> 소진 예상</div>`;
+            } else if (expPlan.outcome === "early_deplete") {
+                const earlyLabel = expPlan.earlyDepleteDays < 1 ? "오늘 중" : `약 ${expPlan.earlyDepleteDays}일 만에`;
+                paceLine = `<div><strong>현재 속도(${expPlan.calendarDays7}일 달력 평균 ${escapeHtml(formatWalletAmount(expPlan.calendarDailyAvg, current.currency))}/일):</strong> 만료 전 <strong>${earlyLabel}</strong> 소진 예상</div>`;
+            } else {
+                paceLine = `<div class="gcost-wallet-expiry-sub">이 지갑의 활동 기록이 2일 이상 쌓이면 만료 시점 예상 잔여액·조기 소진일도 함께 계산해 드려요.</div>`;
+            }
+            const activeSub = expPlan.hasReliablePace
+                ? `<div class="gcost-wallet-expiry-sub">사용하는 날 기준(활동 ${expPlan.activeDays7}일) 평균 ${escapeHtml(formatWalletAmount(expPlan.activeDailyAvg, current.currency))}/일 · ${escapeHtml(expPlan.expiresAt)} 만료</div>`
+                : "";
+            planBody = `${targetLine}${paceLine}${activeSub}`;
+        }
+        expiryPlanHtml = `<div class="gcost-wallet-expiry-plan gcost-hidden">${planBody}</div>`;
+    }
+
+    try { checkWalletExpiryAlert(current, settings); } catch { /* ignore */ }
 
     return `
         <div class="gcost-wallet-card ${stateClass}">
@@ -7202,15 +7519,16 @@ function buildWalletCardHtml(settings, preloaded = null) {
             </div>
             ${estTurnsHtml}
             ${init > 0 ? `<div class="gcost-progress-track"><div class="gcost-progress-fill ${stateClass}" style="width:${pctClamped}%"></div></div>` : ""}
+            ${expiryPlanHtml}
             ${walletAlertHtml}
         </div>
     `;
 }
 
-function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs") {
+function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs", preloaded = null) {
     const settings = getSettings();
-    const stats = loadDailyStats();
-    const logs = loadRecentLogs();
+    const stats = (preloaded?.stats && typeof preloaded.stats === "object") ? preloaded.stats : loadDailyStats();
+    const logs = Array.isArray(preloaded?.logs) ? preloaded.logs : loadRecentLogs();
     const today = getTodayKey();
     const monthPrefix = today.slice(0, 7);
     const prevMonthPrefix = getPrevMonthPrefix();
@@ -7557,7 +7875,7 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs") {
         ? ` · 지난달 ${Math.round(prevMonthTotalKrw).toLocaleString()}원`
         : "";
 
-    const walletCardHtml = buildWalletCardHtml(settings, { stats, logs });
+    const walletCardHtml = buildWalletCardHtml(settings, { stats, logs, wallets: preloaded?.wallets || null });
     const csvTooltip = getCsvExportRangeTooltip(stats, logs);
 
     // 2열 컴팩트 인사이트 스트립 (캐시 적중률 + 추론 비용을 1줄로 통합 압축)
@@ -8119,7 +8437,7 @@ function buildPresetSelectOptionsHtml(selectedKey, customs = []) {
         + `<option value="custom" ${selectedKey === "custom" ? "selected" : ""}>직접 입력 (Custom)</option>`;
 }
 
-function buildModalSettingsHtml(settings, basePromptInfo = null, cacheRateInfo = null) {
+function buildModalSettingsHtml(settings, basePromptInfo = null, cacheRateInfo = null, preloaded = null) {
     const customs = Array.isArray(settings.customPresets) ? settings.customPresets : [];
     const presetOptions = buildPresetSelectOptionsHtml(settings.preset, customs);
 
@@ -8163,10 +8481,27 @@ function buildModalSettingsHtml(settings, basePromptInfo = null, cacheRateInfo =
     const autoCacheDetail = cacheRateInfo?.detail || (settings.autoCacheRate ? "실측 대기 (기본값)" : "수동 설정값");
     const autoCacheHint = `현재 기준: ${escapeHtml(autoCacheDetail)}`;
 
-    const wallets = loadWallets();
+    const wallets = (preloaded?.wallets && Array.isArray(preloaded.wallets.items))
+        ? preloaded.wallets
+        : loadWallets();
     const activeProfileName = getActiveConnectionProfileName();
     const activeSecretLabels = getActiveSecretLabels();
-    const hasAutoDetectTarget = Boolean(activeProfileName || activeSecretLabels.length > 0);
+    const activeEndpointHost = getActiveCustomEndpointHost();
+    const buildQuickFillBtnsHtml = (targetMode) => {
+        const btns = [];
+        if (activeSecretLabels.length > 0) {
+            btns.push(`<button type="button" class="gcost-inline-auto-btn gcost-w-quick-fill" data-fill-kind="key" data-fill-target="${targetMode}" title="현재 활성 API 키 이름(${escapeHtml(activeSecretLabels[0])}) 추가 · 키 원문 미수집">+키</button>`);
+        }
+        if (activeProfileName) {
+            btns.push(`<button type="button" class="gcost-inline-auto-btn gcost-w-quick-fill" data-fill-kind="profile" data-fill-target="${targetMode}" title="현재 연결 프로필(${escapeHtml(activeProfileName)}) 추가">+프로필</button>`);
+        }
+        if (activeEndpointHost) {
+            btns.push(`<button type="button" class="gcost-inline-auto-btn gcost-w-quick-fill" data-fill-kind="endpoint" data-fill-target="${targetMode}" title="현재 연결 주소(${escapeHtml(activeEndpointHost)}) 추가 · 키가 같아도 주소별로 구분">+주소</button>`);
+        }
+        return btns.length > 0 ? `<span style="display:inline-flex;gap:4px;flex-wrap:wrap;">${btns.join("")}</span>` : "";
+    };
+    const editQuickFillBtnsHtml = buildQuickFillBtnsHtml("edit");
+    const addQuickFillBtnsHtml = buildQuickFillBtnsHtml("add");
     const savedWalletsHtml = wallets.items.length > 0 ? `
         <div class="gcost-custom-saved-list" style="margin-bottom:8px;">
             <div class="gcost-custom-saved-title">등록된 크레딧 지갑 (${wallets.items.length}) · 클릭해 활성 전환</div>
@@ -8215,8 +8550,11 @@ function buildModalSettingsHtml(settings, basePromptInfo = null, cacheRateInfo =
                         </div>
                         <div class="gcost-mset-grid2" style="margin-top:6px;">
                             <div class="gcost-mset-row">
-                                <label class="gcost-mset-label">API 키 이름 매칭 (쉼표 구분)</label>
-                                <input type="text" maxlength="120" class="gcost-mset-input gcost-we-keys" placeholder="예: 버텍스1, 보조키" value="${escapeHtml(w.profileName || "")}" />
+                                <label class="gcost-mset-label">
+                                    <span>자동 매칭 (키 · 프로필 · 주소)</span>
+                                    ${editQuickFillBtnsHtml}
+                                </label>
+                                <input type="text" maxlength="120" class="gcost-mset-input gcost-we-keys" placeholder="예: 버텍스1, 프로필명, proxy.vercel.app" value="${escapeHtml(w.profileName || "")}" />
                             </div>
                             <div class="gcost-mset-row">
                                 <label class="gcost-mset-label">만료일 (선택)</label>
@@ -8281,14 +8619,14 @@ function buildModalSettingsHtml(settings, basePromptInfo = null, cacheRateInfo =
                         </div>
                         <div class="gcost-mset-row">
                             <label class="gcost-mset-label" for="gcost_w_profile">
-                                <span>API 키 이름 매칭</span>
-                                ${hasAutoDetectTarget ? `<button type="button" id="gcost_w_fill_profile" class="gcost-inline-auto-btn" title="현재 켜져 있는 API 키 이름 추가 (키 원문 미수집)">현재 키 추가</button>` : ""}
+                                <span>자동 매칭 (키 · 프로필 · 주소)</span>
+                                ${addQuickFillBtnsHtml}
                             </label>
-                            <input id="gcost_w_profile" type="text" maxlength="120" class="gcost-mset-input" placeholder="예: 버텍스1, 보조키, ex-extension (쉼표 구분)" />
+                            <input id="gcost_w_profile" type="text" maxlength="120" class="gcost-mset-input" placeholder="예: 버텍스1, 프로필명, proxy.vercel.app" />
                         </div>
                     </div>
                     <div class="gcost-custom-add-row">
-                        <span class="gcost-mset-hint">API 키 이름(라벨)·프로필명·확장명을 쉼표로 넣으면 자동 분리 차감합니다</span>
+                        <span class="gcost-mset-hint">API 키 이름·연결 프로필·중계 주소(도메인)·확장명을 쉼표로 넣으면 자동 분리 차감합니다</span>
                         <button type="button" id="gcost_w_add_btn" class="gcost-btn gcost-btn-primary gcost-btn-xs">+ 지갑 추가</button>
                     </div>
                 </div>
@@ -9546,6 +9884,18 @@ function openExtensionSettingsModal(onChanged) {
 
                         <div class="gcost-extset-toggle-row">
                             <div>
+                                <div class="gcost-extset-title">크레딧 만료 임박 알림</div>
+                                <div class="gcost-extset-sub">잔액이 남은 지갑의 만료일이 가까워지면 1회 안내해요.</div>
+                            </div>
+                            <div class="gcost-seg-control">
+                                <button type="button" class="gcost-seg-btn gcost-wexp-chip ${String(s.walletExpiryAlertDays ?? "7") === "off" ? "active" : ""}" data-wexp="off">끄기</button>
+                                <button type="button" class="gcost-seg-btn gcost-wexp-chip ${String(s.walletExpiryAlertDays ?? "7") === "7" ? "active" : ""}" data-wexp="7">7일 전</button>
+                                <button type="button" class="gcost-seg-btn gcost-wexp-chip ${String(s.walletExpiryAlertDays ?? "7") === "3" ? "active" : ""}" data-wexp="3">3일 전</button>
+                            </div>
+                        </div>
+
+                        <div class="gcost-extset-toggle-row">
+                            <div>
                                 <div class="gcost-extset-title">장기 채팅 계산 알림 기준</div>
                                 <div class="gcost-extset-sub">메시지 수 기준 (0 입력 시 알림 끔)</div>
                             </div>
@@ -9757,6 +10107,19 @@ function openExtensionSettingsModal(onChanged) {
         updateSettings({ walletAlertMode: "custom", walletAlertCustomPct: nextPct });
         refreshOpenLiveCard();
         if (window.toastr) toastr.info(`커스텀 지갑 임박 알림 기준을 ${nextPct}% 이하로 저장했습니다.`);
+    });
+
+    extModal.find(".gcost-wexp-chip").on("click", function () {
+        const rawDays = String($(this).data("wexp") || "7");
+        const nextDays = ["off", "7", "3"].includes(rawDays) ? rawDays : "7";
+        updateSettings({ walletExpiryAlertDays: nextDays });
+        extModal.find(".gcost-wexp-chip").removeClass("active");
+        $(this).addClass("active");
+        if (window.toastr) {
+            toastr.info(nextDays === "off"
+                ? "크레딧 만료 임박 알림을 껐습니다."
+                : `크레딧 만료 임박 알림을 만료 ${nextDays}일 전으로 설정했습니다.`);
+        }
     });
 
     extModal.find("#gcost_ext_long_chat_toast").on("change", function () {
@@ -10136,7 +10499,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
     }
 
     let lazyOtherCompareRenderer = null;
-    const buildChatTabHtml = () => {
+    const buildChatTabHtml = (preloadedWallets = null) => {
         const result = currentChatResult;
         if (!result) return `<div class="gcost-empty-msg">현재 열려 있는 채팅 메시지가 없습니다.</div>`;
 
@@ -10212,7 +10575,10 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
 
         const activeGeminiPlatform = detectActiveGeminiPlatform(settings);
         const compareConn = detectCurrentStConnection("", null, settings, false);
-        const compareWallet = resolveTargetWallet(loadWallets(), compareConn.reqSource || "");
+        const compareWallet = resolveTargetWallet(
+            (preloadedWallets && Array.isArray(preloadedWallets.items)) ? preloadedWallets : loadWallets(),
+            compareConn.reqSource || ""
+        );
         const geminiRowMult = getEstimateTierState(settings, false, true, compareWallet).effectiveMult;
         const otherRowMult = getEstimateTierState(settings, false, false, compareWallet).effectiveMult;
         const customRowMult = getEstimateTierState(settings, true, false, compareWallet).effectiveMult;
@@ -10374,11 +10740,12 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         live: isLiveTab,
         cache: isCacheTab,
     };
-    const chatTabHtml = isChatTab ? buildChatTabHtml() : "";
-    const liveTabHtml = isLiveTab ? buildLiveStatsHtml(modalLogFilter, modalLogLimit, modalLiveSeg) : "";
+    const initialWallets = loadWallets();
+    const chatTabHtml = isChatTab ? buildChatTabHtml(initialWallets) : "";
+    const liveTabHtml = isLiveTab ? buildLiveStatsHtml(modalLogFilter, modalLogLimit, modalLiveSeg, { wallets: initialWallets }) : "";
     const cacheTabHtml = isCacheTab ? buildCacheAnalysisHtml() : "";
     const settingsForRender = (opts?.keepCalibOpen || prevState?.calibOpen) ? { ...settings, _keepCalibOpen: true } : settings;
-    const settingsTabHtml = buildModalSettingsHtml(settingsForRender, basePromptInfo, cacheRateInfo);
+    const settingsTabHtml = buildModalSettingsHtml(settingsForRender, basePromptInfo, cacheRateInfo, { wallets: initialWallets });
 
     const errCount = loadErrorLogs().length;
     const gearErrClass = errCount > 0 ? "gcost-gear-btn has-error-dot" : "gcost-gear-btn";
@@ -10996,13 +11363,26 @@ function openDeleteLogScopeModal(targetLog, wallet, relation, onChoice, triggerE
         }
     });
 
-    modalHtml.on("click", "#gcost_w_fill_profile", () => {
-        const $inp = modalHtml.find("#gcost_w_profile");
+    modalHtml.on("click", ".gcost-w-quick-fill", function () {
+        const $btn = $(this);
+        const kind = String($btn.data("fill-kind") || "");
+        const targetMode = String($btn.data("fill-target") || "add");
+        const $inp = targetMode === "edit"
+            ? $btn.closest(".gcost-wallet-edit-box").find(".gcost-we-keys")
+            : modalHtml.find("#gcost_w_profile");
+        if (!$inp.length) return;
         const existing = parseWalletMatchNames($inp.val());
-        const keyLabels = getActiveSecretLabels();
-        // API 키 이름이 있으면 오직 현재 활성 API 키 이름만 깔끔하게 추가 (없을 때만 연결 프로필 폴백)
-        const targetName = keyLabels.length > 0 ? keyLabels[0] : getActiveConnectionProfileName();
-        if (targetName && !existing.some(e => e.toLowerCase() === targetName.toLowerCase())) {
+        let targetName = "";
+        if (kind === "key") {
+            const keyLabels = getActiveSecretLabels();
+            targetName = keyLabels.length > 0 ? keyLabels[0] : "";
+        } else if (kind === "profile") {
+            targetName = getActiveConnectionProfileName();
+        } else if (kind === "endpoint") {
+            targetName = getActiveCustomEndpointHost();
+        }
+        const targetKey = getWalletMatchCompareKey(targetName);
+        if (targetKey && !existing.some(e => getWalletMatchCompareKey(e) === targetKey)) {
             existing.push(targetName);
             $inp.val(existing.join(", "));
         }
@@ -11468,6 +11848,17 @@ function openDeleteLogScopeModal(targetLog, wallet, relation, onChoice, triggerE
         if (window.toastr) {
             toastr.info(`"${toastText(modelName)}" 단가를 입력한 뒤 [+ 프리셋 추가]를 눌러주세요.`);
         }
+    });
+
+    // 지갑 카드 D-Day 배지 클릭 시 만료일 사용 계획 펼침/접힘
+    modalHtml.on("click", ".gcost-wallet-dday-btn", function () {
+        const $card = $(this).closest(".gcost-wallet-card");
+        const $plan = $card.find(".gcost-wallet-expiry-plan");
+        if (!$plan.length) return;
+        const willOpen = $plan.hasClass("gcost-hidden");
+        $plan.toggleClass("gcost-hidden", !willOpen);
+        $(this).attr("aria-expanded", willOpen ? "true" : "false");
+        requestAnimationFrame(updateBottomFade);
     });
 
     // 탭 2 최근 로그 행 클릭/탭 시 인라인 비용 상세(기준 비용 + 보수적 여유분 = GCC 반영액) 토글
@@ -12146,6 +12537,7 @@ function ensureChatEventDelegation(chatEl) {
 }
 
 let badgeRenderRafId = 0;
+let badgeDelayedTimer = null;
 function scheduleRenderAllBadges() {
     if (badgeRenderRafId) return;
     if (typeof requestAnimationFrame === "function") {
@@ -12159,6 +12551,14 @@ function scheduleRenderAllBadges() {
             renderAllBadges();
         }, 16);
     }
+}
+
+function scheduleDelayedBadgeRender(delayMs = 120) {
+    if (badgeDelayedTimer) clearTimeout(badgeDelayedTimer);
+    badgeDelayedTimer = setTimeout(() => {
+        badgeDelayedTimer = null;
+        scheduleRenderAllBadges();
+    }, delayMs);
 }
 
 function renderAllBadges() {
@@ -12649,7 +13049,7 @@ jQuery(async () => {
                                 lastPromptTokens = 0;
                                 lastPendingPromptMessages = null;
                                 Promise.resolve(saveChatConditional()).catch(() => {});
-                                renderAllBadges();
+                                scheduleRenderAllBadges();
                             }
                         }
                     }
@@ -12889,16 +13289,16 @@ jQuery(async () => {
                 injectChatMenuButtons();
             }, 300);
         });
-        eventSource.on(event_types.MESSAGE_SWIPED, () => setTimeout(scheduleRenderAllBadges, 100));
+        eventSource.on(event_types.MESSAGE_SWIPED, () => scheduleDelayedBadgeRender(100));
         if (event_types.GENERATION_STOPPED) {
             eventSource.on(event_types.GENERATION_STOPPED, () => {
                 stoppedMainFetchSeq = mainFetchSeq;
                 lastRetryableMainFailure = null;
-                setTimeout(scheduleRenderAllBadges, 120);
+                scheduleDelayedBadgeRender(120);
             });
         }
         if (event_types.GENERATION_ENDED) {
-            eventSource.on(event_types.GENERATION_ENDED, () => setTimeout(scheduleRenderAllBadges, 120));
+            eventSource.on(event_types.GENERATION_ENDED, () => scheduleDelayedBadgeRender(120));
         }
 
         // [v3.3.0 QA-09] 시스템 다크/라이트 전환 시 자동 테마 즉시 반영

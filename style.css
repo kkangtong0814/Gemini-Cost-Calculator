@@ -1,5 +1,5 @@
 /* =========================================================
-   Gemini Cost Calculator v3.7.1 - Clean Slate UI + Dark Slate
+   Gemini Cost Calculator v3.7.2 - Clean Slate UI + Dark Slate
    ========================================================= */
 
 .gcost-row {
@@ -157,6 +157,7 @@
 }
 
 .gcost-modal {
+    position: relative !important;
     background: #ffffff !important;
     color: #1e293b !important;
     border: 1px solid #e2e8f0 !important;
@@ -182,6 +183,7 @@
 }
 
 .gcost-modal-header {
+    position: relative !important;
     display: flex !important;
     flex-direction: row !important;
     justify-content: space-between !important;
@@ -291,6 +293,7 @@
 }
 
 .gcost-modal-body {
+    scrollbar-gutter: stable !important;
     padding: 14px 16px !important;
     margin: 0 !important;
     overflow-y: auto !important;
@@ -937,6 +940,7 @@
 
 /* 모달 헤더 톱니바퀴 확장 설정 버튼 (테두리 없이 아이콘만 깔끔하게) */
 .gcost-gear-btn {
+    position: relative !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
@@ -1401,6 +1405,7 @@
     display: inline-flex !important;
     align-items: center !important;
     gap: 6px;
+    flex: 1 1 0 !important;
     min-width: 0;
     padding: 2px 0 !important;
     margin: 0 !important;
@@ -2370,10 +2375,6 @@ body.gcost-theme-dark .gcost-preset-meta-tag {
 }
 
 /* 라이트 모드 슬림 스크롤바 (애플 스타일 6px 반투명 필 · 가로 밀림 방지) */
-.gcost-modal-body {
-    scrollbar-gutter: stable !important;
-}
-
 .gcost-modal-body::-webkit-scrollbar {
     width: 6px !important;
 }
@@ -2400,10 +2401,6 @@ body.gcost-theme-dark .gcost-preset-meta-tag {
 /* =========================================================
    v3.0.0: 상단 연결 상태·단가 바, Flex 티어 태그, 지갑 예상 턴수, 오류 점
    ========================================================= */
-.gcost-gear-btn {
-    position: relative !important;
-}
-
 .gcost-gear-btn.has-error-dot::after {
     content: "" !important;
     position: absolute !important;
@@ -2418,14 +2415,6 @@ body.gcost-theme-dark .gcost-preset-meta-tag {
 
 body.gcost-theme-dark .gcost-gear-btn.has-error-dot::after {
     box-shadow: 0 0 0 1.5px var(--gcost-d-recessed) !important;
-}
-
-.gcost-modal {
-    position: relative !important;
-}
-
-.gcost-modal-header {
-    position: relative !important;
 }
 
 .gcost-conn-toggle-btn {
@@ -3408,6 +3397,7 @@ body.gcost-theme-dark .gcost-wallet-pill-prov {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap !important;
     gap: 6px;
     min-width: 0;
     padding-left: 12px;
@@ -3427,6 +3417,7 @@ body.gcost-theme-dark .gcost-wallet-pill-prov {
     align-items: center;
     gap: 4px;
     flex-shrink: 0;
+    margin-left: auto !important;
 }
 
 body.gcost-theme-dark .gcost-wallet-sub-meta {
@@ -5631,24 +5622,6 @@ button.gcost-modal-close {
     box-sizing: border-box !important;
 }
 
-.gcost-wallet-pick-btn {
-    flex: 1 1 0 !important;
-}
-
-.gcost-wallet-pick-name {
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
-    white-space: nowrap !important;
-}
-
-.gcost-wallet-row-bot {
-    flex-wrap: wrap !important;
-}
-
-.gcost-wallet-row-actions {
-    margin-left: auto !important;
-}
-
 @media (max-width: 600px), (pointer: coarse) {
     .gcost-price-help,
     .gcost-cache-guide-btn {
@@ -6446,6 +6419,71 @@ body.gcost-theme-dark .gcost-backup-opts {
 .gcost-log-row .gcost-model-krw {
     grid-column: 2;
     grid-row: 2;
+}
+
+.gcost-wallet-dday-btn {
+    cursor: pointer !important;
+    border: 1px solid #cbd5e1 !important;
+    background: #ffffff !important;
+    color: #334155 !important;
+    font: inherit !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    line-height: 1.3 !important;
+    transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.gcost-wallet-dday-btn:hover,
+.gcost-wallet-dday-btn:focus-visible {
+    background: #f1f5f9 !important;
+    border-color: #94a3b8 !important;
+}
+
+.gcost-wallet-dday-btn.is-urgent {
+    background: #fef3c7 !important;
+    border-color: #f59e0b !important;
+    color: #92400e !important;
+}
+
+.gcost-wallet-expiry-plan {
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px dashed #cbd5e1;
+    background: #f8fafc;
+    font-size: 11.5px;
+    line-height: 1.55;
+    color: #1e293b;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.gcost-wallet-expiry-sub {
+    font-size: 10.5px;
+    color: #64748b;
+}
+
+body.gcost-theme-dark .gcost-wallet-dday-btn {
+    background: var(--gcost-d-elev2) !important;
+    border-color: var(--gcost-d-border-strong) !important;
+    color: var(--gcost-d-text-1) !important;
+}
+
+body.gcost-theme-dark .gcost-wallet-dday-btn.is-urgent {
+    background: rgba(245, 158, 11, 0.18) !important;
+    border-color: rgba(245, 158, 11, 0.45) !important;
+    color: #fcd34d !important;
+}
+
+body.gcost-theme-dark .gcost-wallet-expiry-plan {
+    background: var(--gcost-d-elev1) !important;
+    border-color: var(--gcost-d-border-strong) !important;
+    color: var(--gcost-d-text-1) !important;
+}
+
+body.gcost-theme-dark .gcost-wallet-expiry-sub {
+    color: var(--gcost-d-text-2) !important;
 }
 
 .gcost-log-row .gcost-log-del-btn {
