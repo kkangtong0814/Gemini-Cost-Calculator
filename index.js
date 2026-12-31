@@ -3,27 +3,27 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.7.0";
+const EXT_VERSION = "3.7.1";
 // 버전 업데이트 시 기존 사용자에게 1회 표시할 새 기능 안내 설정
 // type: "minor" (마이너 업데이트) | "hotfix" (긴급 업데이트) | "major" (메이저 업데이트)
 const WHATS_NEW_RELEASE = {
-    type: "major",
-    typeLabel: "기능 업데이트",
-    headline: "잔액 보정 미리보기·이력 추적과 보정 이전 과거 로그 보호 기능을 추가했어요",
+    type: "minor",
+    typeLabel: "마이너 업데이트",
+    headline: "보수적 여유분 분리 표시 · 보정 이력 삭제 · 로컬 통계 항목 확장을 추가했어요",
     footerNote: `Gemini Cost Calculator v${EXT_VERSION}에서 확인해보세요!`,
 };
 const WHATS_NEW_ITEMS = [
     {
-        title: "크레딧 잔액 보정 미니 모달 & 실시간 차이 미리보기",
-        desc: "지갑 '보정' 버튼 클릭 시 GCC 예상 잔액과 실제 콘솔 잔액의 차이(입력 − GCC)와 방향을 실시간으로 확인하고, 사유(청구 반영 대기·다른 환경 사용·모름)를 선택해 기록할 수 있어요.",
+        title: "보수적 계산 여유분 분리 표시 (월간 리포트 · 최근 로그 클릭 상세)",
+        desc: "월간 리포트(리캡 1번 카드·기존 영수증)와 [전체 내역] 최근 로그 클릭 상세·툴팁에서 '기준 비용 + 보수적 여유분 = GCC 반영액'을 구분해 확인할 수 있어요.",
     },
     {
-        title: "지갑별 최근 잔액 보정 이력 (최대 30건 · 백업 포함)",
-        desc: "보정 시점의 보수적 계산 배율(+5% · 기본 계산 등)과 차이 내역을 충전과 분리해 기록합니다. 내 환경에서 GCC가 얼마나 보수적으로 계산되는지 한눈에 추적할 수 있어요.",
+        title: "보정 모달 00.XX 표기 · 실용 사유 칩 · 이력 × 삭제 버튼",
+        desc: "보정 화면의 달러 잔액·차이를 00.XX로 깔끔하게 표기하고(직접 입력은 소수 6자리까지 허용), 사유 칩을 실용적으로 정리했으며 잘못 남긴 보정 이력은 우측 × 버튼으로 잔액 변동 없이 삭제할 수 있어요.",
     },
     {
-        title: "보정 기준 번호 기반 과거 로그 삭제·소급 재계산 보호",
-        desc: "이미 실제 잔액으로 보정한 시점 이전의 과거 로그를 삭제할 때 기본 '통계만 정리(권장)'와 '지갑에도 환급'을 선택할 수 있어, 맞춰둔 잔액이 다시 틀어지는 문제를 방지합니다.",
+        title: "향후 지갑 예측·맞춤형 분석을 위한 로컬 통계 확장",
+        desc: "앞으로 지갑별 소진 예측과 캐시 순절약 분석(v3.7.2~v3.8.x)이 추가될 때 내 사용 패턴에 맞춰 더 정밀하게 분석할 수 있도록 지갑별 일별 차감액, 캐시 절약·쓰기 비용, 리롤 누계 등을 브라우저 로컬 저장소에 함께 기록해 둡니다.",
     },
 ];
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
@@ -1706,17 +1706,22 @@ function resolveWalletProviderLabel(wallet) {
 function deductFromWallet(costUsd, costKrw, preferredSource = "", providerLabel = "", walletHint = null, jpyRate100 = null, deferAlert = false, preloadedWallets = null) {
     const wallets = preloadedWallets || loadWallets();
     let target = null;
+    let walletReason = "";
     if (walletHint && walletHint.snapshotWallets) {
         // 요청 발송 시점에 선택·매칭된 지갑 ID(및 일시중지 상태)를 고정하여, 응답 대기 중 지갑 전환 시 오차감 방지
         // 대기 중 해당 지갑이 삭제된 경우 다른 지갑으로 넘기지 않고 미배정 처리
-        const lockedTarget = resolveTargetWallet(walletHint.snapshotWallets, preferredSource, walletHint);
-        if (!lockedTarget || !lockedTarget.id) return { walletId: "", walletDeducted: 0, saveOk: true, alertTarget: null };
+        const lockedRes = resolveTargetWalletWithReason(walletHint.snapshotWallets, preferredSource, walletHint);
+        const lockedTarget = lockedRes?.wallet || null;
+        walletReason = lockedRes?.reason || "";
+        if (!lockedTarget || !lockedTarget.id) return { walletId: "", walletDeducted: 0, walletCurrency: "", walletReason: walletReason || "unassigned", saveOk: true, alertTarget: null };
         target = wallets.items.find(w => w.id === lockedTarget.id) || null;
-        if (!target) return { walletId: "", walletDeducted: 0, saveOk: true, alertTarget: null };
+        if (!target) return { walletId: "", walletDeducted: 0, walletCurrency: "", walletReason: "deleted_wallet", saveOk: true, alertTarget: null };
     } else {
-        target = resolveTargetWallet(wallets, preferredSource, walletHint);
+        const res = resolveTargetWalletWithReason(wallets, preferredSource, walletHint);
+        target = res?.wallet || null;
+        walletReason = res?.reason || "";
     }
-    if (!target) return { walletId: "", walletDeducted: 0, saveOk: true, alertTarget: null };
+    if (!target) return { walletId: "", walletDeducted: 0, walletCurrency: "", walletReason: walletReason || (wallets.paused ? "paused" : "unassigned"), saveOk: true, alertTarget: null };
 
     const effectiveJpyRate = (Number(jpyRate100) > 0) ? Number(jpyRate100) : getJpyRate100();
     const deduct = target.currency === "KRW"
@@ -1727,9 +1732,17 @@ function deductFromWallet(costUsd, costKrw, preferredSource = "", providerLabel 
         target.lastProvider = providerLabel;
     }
     target.updatedAt = Date.now();
-    if (!saveWallets(wallets)) return { walletId: "", walletDeducted: 0, walletCalibrationEpoch: 0, saveOk: false, alertTarget: null };
+    if (!saveWallets(wallets)) return { walletId: "", walletDeducted: 0, walletCurrency: "", walletReason, walletCalibrationEpoch: 0, saveOk: false, alertTarget: null };
     if (!deferAlert) checkWalletAlert(target);
-    return { walletId: target.id, walletDeducted: deduct, walletCalibrationEpoch: Math.max(0, Math.floor(Number(target.calibrationEpoch) || 0)), saveOk: true, alertTarget: target };
+    return {
+        walletId: target.id,
+        walletDeducted: deduct,
+        walletCurrency: target.currency || "USD",
+        walletReason,
+        walletCalibrationEpoch: Math.max(0, Math.floor(Number(target.calibrationEpoch) || 0)),
+        saveOk: true,
+        alertTarget: target,
+    };
 }
 
 function refundToWallet(walletId, amount) {
@@ -2582,7 +2595,41 @@ function safeStatKey(raw, fallback = "Unknown") {
     return FORBIDDEN_STAT_KEYS.has(k) ? `_${k}` : k;
 }
 
-function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, rawModel = "", chatId = "", cacheReported = true, costUsd, costKrw, thinkCostUsd = 0, thinkCostKrw = 0, savedUsd = 0, savedKrw = 0, normalInput, cacheTokens, cacheWriteTokens = 0, outTokens, thinkTokens, isEstimated, costSource = "", reqSource = "", providerLabel = "", walletHint = null, exchangeRate, jpyRate100 = null, isFlex = false, flexStatus = "", proxyMult = 1, conservativeMult = 1, prefixHash = "", configSig = "" }) {
+/**
+ * [v3.7.1] GCC 최종 반영액을 기준 비용 + 보수적 여유분으로 정밀 분리 (base + margin === total 보장)
+ */
+function splitConservativeCost(costUsd, costKrw, conservativeMult = 1) {
+    const totalUsd = Math.max(0, Number(costUsd) || 0);
+    const totalKrw = Math.max(0, Number(costKrw) || 0);
+    const mult = (Number(conservativeMult) > 1 && Number.isFinite(Number(conservativeMult)))
+        ? Number(conservativeMult)
+        : 1;
+    if (mult <= 1 || totalUsd <= 0) {
+        return { baseUsd: totalUsd, baseKrw: totalKrw, marginUsd: 0, marginKrw: 0 };
+    }
+    const baseUsd = totalUsd / mult;
+    const baseKrw = totalKrw / mult;
+    const marginUsd = Math.max(0, totalUsd - baseUsd);
+    const marginKrw = Math.max(0, totalKrw - baseKrw);
+    return { baseUsd, baseKrw, marginUsd, marginKrw };
+}
+
+/**
+ * [v3.7.1] 캐시 쓰기(1.25x)로 인한 추가 비용(+0.25x) 산출 (보수적 배율 미혼합)
+ */
+function calcCacheWriteExtra(cacheWriteTokens, totalInput, pricing, rate, baseMult = 1) {
+    const wt = Math.max(0, Number(cacheWriteTokens) || 0);
+    if (wt <= 0 || !pricing) return { writeExtraUsd: 0, writeExtraKrw: 0 };
+    const threshold = Number(pricing.tierThreshold) || 200000;
+    const isHigh = Number(totalInput) > threshold;
+    const inRate = isHigh ? (pricing.inHigh ?? pricing.inBase ?? 0) : (pricing.inBase ?? 0);
+    const mult = (Number(baseMult) > 0 && Number.isFinite(Number(baseMult))) ? Number(baseMult) : 1;
+    const writeExtraUsd = (wt / 1_000_000) * inRate * 0.25 * mult;
+    const writeExtraKrw = writeExtraUsd * (Number(rate) || 1400);
+    return { writeExtraUsd, writeExtraKrw };
+}
+
+function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, rawModel = "", chatId = "", cacheReported = true, costUsd, costKrw, thinkCostUsd = 0, thinkCostKrw = 0, savedUsd = 0, savedKrw = 0, writeExtraUsd = 0, writeExtraKrw = 0, normalInput, cacheTokens, cacheWriteTokens = 0, outTokens, thinkTokens, isHighTier = false, isEstimated, costSource = "", reqSource = "", providerLabel = "", walletHint = null, exchangeRate, jpyRate100 = null, isFlex = false, flexStatus = "", regionalMult = 1, proxyMult = 1, conservativeMult = 1, genType = "", prefixHash = "", configSig = "" }) {
     const prevStatsRead = readRawStorage(STATS_STORAGE_KEY);
     const prevWalletsRead = readRawStorage(WALLETS_STORAGE_KEY);
     const prevLogsRead = readRawStorage(RECENT_LOGS_KEY);
@@ -2612,19 +2659,65 @@ function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, r
         stats[today] = {
             usd: 0, krw: 0, turns: 0,
             thinkUsd: 0, thinkKrw: 0, thinkTokens: 0,
+            baseUsd: 0, baseKrw: 0, marginUsd: 0, marginKrw: 0, marginTracked: true,
             byCategory: {},
             byModel: {},
             byCaller: {},
+            byWallet: {},
+            cacheStats: { reportedCalls: 0, unreportedCalls: 0, reportedInput: 0, cacheHitTokens: 0, cacheWriteTokens: 0, readSavedUsd: 0, readSavedKrw: 0, writeExtraUsd: 0, writeExtraKrw: 0 },
+            rerollUsd: 0, rerollKrw: 0, rerollCount: 0,
         };
     }
 
     const day = stats[today];
+    const cleanConsMult = Number(conservativeMult) > 0 ? Number(conservativeMult) : 1;
+    const { baseUsd, baseKrw, marginUsd, marginKrw } = splitConservativeCost(costUsd, costKrw, cleanConsMult);
+    const totalIn = (Number(normalInput) || 0) + (Number(cacheTokens) || 0) + (Number(cacheWriteTokens) || 0);
+    const cacheInfo = classifyLogCacheStatus({
+        totalInput: totalIn,
+        cacheTokens: Number(cacheTokens) || 0,
+        isEstimated: Boolean(isEstimated),
+        cacheReported: cacheReported !== false,
+        modelKey: modelKey || "",
+        modelLabel: modelLabel || "",
+        rawModel: rawModel || "",
+        costSource: costSource || "",
+    });
+    const isRerollCall = genType === "regenerate" || genType === "swipe";
+
     day.usd += costUsd;
     day.krw += costKrw;
     day.turns += 1;
     day.thinkUsd = (day.thinkUsd || 0) + (thinkCostUsd || 0);
     day.thinkKrw = (day.thinkKrw || 0) + (thinkCostKrw || 0);
     day.thinkTokens = (day.thinkTokens || 0) + (thinkTokens || 0);
+    day.baseUsd = (day.baseUsd || 0) + baseUsd;
+    day.baseKrw = (day.baseKrw || 0) + baseKrw;
+    day.marginUsd = (day.marginUsd || 0) + marginUsd;
+    day.marginKrw = (day.marginKrw || 0) + marginKrw;
+    day.marginTracked = true;
+
+    if (!day.cacheStats || typeof day.cacheStats !== "object") {
+        day.cacheStats = { reportedCalls: 0, unreportedCalls: 0, reportedInput: 0, cacheHitTokens: 0, cacheWriteTokens: 0, readSavedUsd: 0, readSavedKrw: 0, writeExtraUsd: 0, writeExtraKrw: 0 };
+    }
+    if (cacheInfo.isCacheReported) {
+        day.cacheStats.reportedCalls = (day.cacheStats.reportedCalls || 0) + 1;
+        day.cacheStats.reportedInput = (day.cacheStats.reportedInput || 0) + totalIn;
+        day.cacheStats.cacheHitTokens = (day.cacheStats.cacheHitTokens || 0) + (Number(cacheTokens) || 0);
+        day.cacheStats.cacheWriteTokens = (day.cacheStats.cacheWriteTokens || 0) + (Number(cacheWriteTokens) || 0);
+        day.cacheStats.readSavedUsd = (day.cacheStats.readSavedUsd || 0) + (Number(savedUsd) || 0);
+        day.cacheStats.readSavedKrw = (day.cacheStats.readSavedKrw || 0) + (Number(savedKrw) || 0);
+        day.cacheStats.writeExtraUsd = (day.cacheStats.writeExtraUsd || 0) + (Number(writeExtraUsd) || 0);
+        day.cacheStats.writeExtraKrw = (day.cacheStats.writeExtraKrw || 0) + (Number(writeExtraKrw) || 0);
+    } else if (cacheInfo.cacheStatus === "unreported") {
+        day.cacheStats.unreportedCalls = (day.cacheStats.unreportedCalls || 0) + 1;
+    }
+
+    if (isRerollCall) {
+        day.rerollUsd = (day.rerollUsd || 0) + (Number(costUsd) || 0);
+        day.rerollKrw = (day.rerollKrw || 0) + (Number(costKrw) || 0);
+        day.rerollCount = (day.rerollCount || 0) + 1;
+    }
 
     const catKey = safeStatKey(category, "aux");
     if (!day.byCategory) day.byCategory = {};
@@ -2648,10 +2741,10 @@ function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, r
     day.byCaller[cKey].krw += costKrw;
     day.byCaller[cKey].calls += 1;
 
-    if (!saveDailyStats(stats)) return false;
-
     let walletId = "";
     let walletDeducted = 0;
+    let walletCurrency = "";
+    let walletReason = "";
     let alertTarget = null;
     try {
         // 크레딧 지갑 자동 차감 (요청 본문 역추적 → 확장명 지정 → 요청 시점 키 라벨/프로필 → 요청 시점 활성 지갑)
@@ -2659,9 +2752,26 @@ function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, r
         const wRes = deductFromWallet(costUsd, costKrw, reqSource, providerLabel, walletHint, jpyRate100, true, preloadedWallets);
         walletId = wRes.walletId;
         walletDeducted = wRes.walletDeducted;
+        walletCurrency = wRes.walletCurrency || "";
+        walletReason = wRes.walletReason || "";
         alertTarget = wRes.alertTarget;
         if (wRes.saveOk === false) {
-            restoreRawStorage(STATS_STORAGE_KEY, prevStatsRead);
+            return false;
+        }
+
+        if (walletId && walletDeducted > 0) {
+            if (!day.byWallet || typeof day.byWallet !== "object") day.byWallet = {};
+            const wKey = safeStatKey(walletId, "wallet");
+            if (!hasOwn.call(day.byWallet, wKey)) {
+                day.byWallet[wKey] = { deducted: 0, currency: walletCurrency || "USD", calls: 0 };
+            }
+            day.byWallet[wKey].deducted = Math.round(((Number(day.byWallet[wKey].deducted) || 0) + walletDeducted) * 1e6) / 1e6;
+            day.byWallet[wKey].currency = walletCurrency || day.byWallet[wKey].currency || "USD";
+            day.byWallet[wKey].calls = (day.byWallet[wKey].calls || 0) + 1;
+        }
+
+        if (!saveDailyStats(stats)) {
+            if (walletId) restoreRawStorage(WALLETS_STORAGE_KEY, prevWalletsRead);
             return false;
         }
 
@@ -2680,27 +2790,40 @@ function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, r
             rawModel: String(rawModel || "").trim().slice(0, 120),
             costUsd,
             costKrw,
+            baseCostUsd: baseUsd,
+            baseCostKrw: baseKrw,
+            marginUsd,
+            marginKrw,
+            statsV371: true,
+            walletStatsTracked: Boolean(walletId && walletDeducted > 0),
             thinkCostUsd: thinkCostUsd || 0,
             thinkCostKrw: thinkCostKrw || 0,
             savedUsd: savedUsd || 0,
             savedKrw: savedKrw || 0,
+            writeExtraUsd: Number(writeExtraUsd) || 0,
+            writeExtraKrw: Number(writeExtraKrw) || 0,
             walletId,
             walletDeducted,
+            ...(walletCurrency ? { walletCurrency } : {}),
+            ...(walletReason ? { walletReason } : {}),
             ...(walletId ? { walletCalibrationEpoch: Math.max(0, Math.floor(Number(wRes.walletCalibrationEpoch) || 0)) } : {}),
             exchangeRate: exchangeRate || getSettings().exchangeRate,
             jpyRate100: (Number(jpyRate100) > 0) ? Number(jpyRate100) : getJpyRate100(),
-            totalInput: normalInput + cacheTokens + (cacheWriteTokens || 0),
+            totalInput: totalIn,
             cacheTokens,
             cacheWriteTokens: cacheWriteTokens || 0,
             outTokens,
             thinkTokens,
+            pricingTier: isHighTier ? "high" : "base",
             isEstimated,
             cacheReported: cacheReported !== false,
             costSource: costSource || "",
             isFlex: Boolean(isFlex),
             flexStatus: flexStatus || "",
+            regionalMult: Number(regionalMult) > 0 ? Number(regionalMult) : 1,
             proxyMult: Number(proxyMult) > 0 ? Number(proxyMult) : 1,
-            conservativeMult: Number(conservativeMult) > 0 ? Number(conservativeMult) : 1,
+            conservativeMult: cleanConsMult,
+            ...(genType ? { genType } : {}),
             prefixHash: prefixHash || "",
             configSig: configSig || "",
         });
@@ -2858,10 +2981,24 @@ function checkBudgetAlerts(stats, today, settingsOverride = null) {
 }
 
 /**
- * [v3.6.5] 지갑 보정 입력창 기본값 포맷 (소수 자릿수 손실 방지)
+ * [v3.7.1] 지갑 보정 입력창 기본값 포맷 (USD 00.XX, KRW/JPY 정수 · 수동 입력은 소수 6자리까지 허용)
  */
-function formatWalletCalibrationDefault(balance) {
-    return String(Math.round((Number(balance) || 0) * 1e6) / 1e6);
+function formatWalletCalibrationDefault(balance, currency = "USD") {
+    const clean = Math.round((Number(balance) || 0) * 1e6) / 1e6;
+    if (currency === "KRW" || currency === "JPY") {
+        return String(Math.round(clean));
+    }
+    return clean.toFixed(2);
+}
+
+/**
+ * [v3.7.1] 보정 모달 잔액·차이 표시 포맷 (USD $00.XX, KRW/JPY 정수)
+ */
+function formatWalletCalibrationDisplay(amount, currency = "USD") {
+    const clean = Math.round((Number(amount) || 0) * 1e6) / 1e6;
+    if (currency === "KRW") return `${Math.round(clean).toLocaleString()}원`;
+    if (currency === "JPY") return `¥${Math.round(clean).toLocaleString()}`;
+    return `$${clean.toFixed(2)}`;
 }
 
 /**
@@ -2925,7 +3062,9 @@ function buildDeleteLogConfirmMessage(log, wallets = []) {
     return lines.join("\n");
 }
 
-const CALIBRATION_REASONS = ["", "청구 반영 대기", "다른 환경 사용", "모름"];
+const CALIBRATION_REASONS = ["", "계산 차이·누락", "청구 지연", "다른 기기·앱 사용", "환율·기타"];
+const LEGACY_CALIBRATION_REASONS = ["청구 반영 대기", "다른 환경 사용", "모름"];
+const ALL_VALID_CALIBRATION_REASONS = [...CALIBRATION_REASONS, ...LEGACY_CALIBRATION_REASONS];
 const MAX_CALIBRATION_HISTORY = 30;
 
 /**
@@ -2990,7 +3129,7 @@ function applyWalletCalibration(walletId, nextBalance, reason = "", opts = {}) {
     const nextEpoch = Math.max(0, Math.floor(Number(target.calibrationEpoch) || 0)) + 1;
     const curSettings = getSettings();
     const consMult = getConservativeMultiplier(curSettings);
-    const cleanReason = CALIBRATION_REASONS.includes(reason) ? reason : "";
+    const cleanReason = ALL_VALID_CALIBRATION_REASONS.includes(reason) ? reason : "";
     const entry = {
         id: `cal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         ts: Date.now(),
@@ -3017,6 +3156,30 @@ function applyWalletCalibration(walletId, nextBalance, reason = "", opts = {}) {
     }
     try { rearmWalletAlert(target); } catch { /* ignore */ }
     return { ok: true, wallet: target, entry };
+}
+
+/**
+ * [v3.7.1] 잘못 기록된 보정 이력 1건 삭제 (현재 잔액·calibrationEpoch는 유지)
+ */
+function deleteWalletCalibrationEntry(walletId, entryId) {
+    if (!walletId || !entryId) return { ok: false, error: "invalid_input" };
+    const prevWRead = readRawStorage(WALLETS_STORAGE_KEY);
+    if (!prevWRead.ok) return { ok: false, error: "read_failed", err: prevWRead.err };
+    const parsedW = parseJsonStorageStrict(prevWRead.value, "wallets");
+    if (!parsedW.ok) {
+        preserveCorruptStorageRaw(WALLETS_STORAGE_KEY, prevWRead.value);
+        return { ok: false, error: "corrupt", err: parsedW.err };
+    }
+    const wData = parsedW.value;
+    const target = wData.items.find(w => w && w.id === walletId);
+    if (!target) return { ok: false, error: "not_found" };
+    const prevList = Array.isArray(target.calibrationHistory) ? target.calibrationHistory : [];
+    const nextList = prevList.filter(h => h && h.id !== entryId);
+    if (nextList.length === prevList.length) return { ok: false, error: "entry_not_found" };
+    target.calibrationHistory = nextList;
+    target.updatedAt = Date.now();
+    if (!saveWallets(wData)) return { ok: false, error: "save_failed" };
+    return { ok: true, wallet: target };
 }
 
 /**
@@ -3117,6 +3280,44 @@ function deleteRecentLogByIndex(idx, preloadedLogs = null, opts = {}) {
             day.thinkUsd = Math.max(0, (day.thinkUsd || 0) - (removed.thinkCostUsd || 0));
             day.thinkKrw = Math.max(0, (day.thinkKrw || 0) - (removed.thinkCostKrw || 0));
             day.thinkTokens = Math.max(0, (day.thinkTokens || 0) - (removed.thinkTokens || 0));
+            if (removed.statsV371) {
+                day.baseUsd = Math.max(0, (day.baseUsd || 0) - (removed.baseCostUsd || 0));
+                day.baseKrw = Math.max(0, (day.baseKrw || 0) - (removed.baseCostKrw || 0));
+                day.marginUsd = Math.max(0, (day.marginUsd || 0) - (removed.marginUsd || 0));
+                day.marginKrw = Math.max(0, (day.marginKrw || 0) - (removed.marginKrw || 0));
+            }
+            const statsWId = removed.statsWalletId || removed.walletId;
+            const statsWDeduct = Number(removed.statsWalletDeducted) > 0
+                ? Number(removed.statsWalletDeducted)
+                : (Number(removed.walletDeducted) || 0);
+            if (removed.walletStatsTracked && statsWId && statsWDeduct > 0 && day.byWallet) {
+                const wKey = safeStatKey(statsWId, "wallet");
+                if (day.byWallet[wKey]) {
+                    day.byWallet[wKey].deducted = Math.max(0, Math.round(((Number(day.byWallet[wKey].deducted) || 0) - statsWDeduct) * 1e6) / 1e6);
+                    day.byWallet[wKey].calls = Math.max(0, (day.byWallet[wKey].calls || 0) - 1);
+                    if (day.byWallet[wKey].calls === 0 && day.byWallet[wKey].deducted < 1e-6) delete day.byWallet[wKey];
+                }
+            }
+            if (removed.statsV371 && day.cacheStats && typeof day.cacheStats === "object") {
+                const cInfo = classifyLogCacheStatus(removed);
+                if (cInfo.isCacheReported) {
+                    day.cacheStats.reportedCalls = Math.max(0, (day.cacheStats.reportedCalls || 0) - 1);
+                    day.cacheStats.reportedInput = Math.max(0, (day.cacheStats.reportedInput || 0) - (Number(removed.totalInput) || 0));
+                    day.cacheStats.cacheHitTokens = Math.max(0, (day.cacheStats.cacheHitTokens || 0) - (Number(removed.cacheTokens) || 0));
+                    day.cacheStats.cacheWriteTokens = Math.max(0, (day.cacheStats.cacheWriteTokens || 0) - (Number(removed.cacheWriteTokens) || 0));
+                    day.cacheStats.readSavedUsd = Math.max(0, (day.cacheStats.readSavedUsd || 0) - (Number(removed.savedUsd) || 0));
+                    day.cacheStats.readSavedKrw = Math.max(0, (day.cacheStats.readSavedKrw || 0) - (Number(removed.savedKrw) || 0));
+                    day.cacheStats.writeExtraUsd = Math.max(0, (day.cacheStats.writeExtraUsd || 0) - (Number(removed.writeExtraUsd) || 0));
+                    day.cacheStats.writeExtraKrw = Math.max(0, (day.cacheStats.writeExtraKrw || 0) - (Number(removed.writeExtraKrw) || 0));
+                } else if (cInfo.cacheStatus === "unreported") {
+                    day.cacheStats.unreportedCalls = Math.max(0, (day.cacheStats.unreportedCalls || 0) - 1);
+                }
+            }
+            if (removed.statsV371 && (removed.genType === "regenerate" || removed.genType === "swipe") && typeof day.rerollCount === "number") {
+                day.rerollUsd = Math.max(0, (day.rerollUsd || 0) - (removed.costUsd || 0));
+                day.rerollKrw = Math.max(0, (day.rerollKrw || 0) - (removed.costKrw || 0));
+                day.rerollCount = Math.max(0, (day.rerollCount || 0) - 1);
+            }
 
             const cat = removed.category;
             if (cat && day.byCategory?.[cat]) {
@@ -3239,15 +3440,39 @@ function recalcFallbackLogsForCustomPreset(customPreset, opts = {}) {
             rate,
             baseMult
         );
+        const { writeExtraUsd: newWriteExtraUsd, writeExtraKrw: newWriteExtraKrw } = calcCacheWriteExtra(
+            l.cacheWriteTokens || 0,
+            totalIn,
+            customPreset,
+            rate,
+            baseMult
+        );
+        const { baseUsd: newBaseUsd, baseKrw: newBaseKrw, marginUsd: newMarginUsd, marginKrw: newMarginKrw } = splitConservativeCost(newUsd, newKrw, consMult);
+        const oldBaseUsd = typeof l.baseCostUsd === "number" ? l.baseCostUsd : null;
+        const oldBaseKrw = typeof l.baseCostKrw === "number" ? l.baseCostKrw : null;
+        const oldMarginUsd = typeof l.marginUsd === "number" ? l.marginUsd : 0;
+        const oldMarginKrw = typeof l.marginKrw === "number" ? l.marginKrw : 0;
+        const oldSavedUsd = Number(l.savedUsd) || 0;
+        const oldSavedKrw = Number(l.savedKrw) || 0;
+        const oldWriteExtraUsd = Number(l.writeExtraUsd) || 0;
+        const oldWriteExtraKrw = Number(l.writeExtraKrw) || 0;
         const newLabelKey = safeStatKey(customPreset.label, "Custom");
 
         // 지갑 잔액 차액 보정 ($0 임시 프리셋 → 유료 커스텀 단가 소급 포함 · 보정 이전/구버전 미상 로그는 기본 지갑 미반영 보호)
+        let walletAppliedObj = null;
+        let prevWalletDeductedForStats = l.walletStatsTracked
+            ? (Number(l.statsWalletDeducted) > 0 ? Number(l.statsWalletDeducted) : (Number(l.walletDeducted) || 0))
+            : 0;
+        let nextWalletDeductedForStats = prevWalletDeductedForStats;
+        let walletWasSkipped = false;
         if (l.walletId) {
             const wObj = walletsData.items.find(w => w.id === l.walletId);
             if (wObj) {
                 const calRel = classifyLogWalletCalibrationEpoch(l, wObj);
                 const skipPreCalWallet = ((calRel === "before_calibration" || calRel === "legacy_unknown") && !opts?.applyToPreCalibrationWallet);
+                walletWasSkipped = skipPreCalWallet;
                 if (!skipPreCalWallet) {
+                    walletAppliedObj = wObj;
                     const logJpyRate = (Number(l.jpyRate100) > 0)
                         ? Number(l.jpyRate100)
                         : ((oldKrw > 0 && Number(l.walletDeducted) > 0) ? ((oldKrw / Number(l.walletDeducted)) * 100) : getJpyRate100(settings));
@@ -3262,6 +3487,7 @@ function recalcFallbackLogsForCustomPreset(customPreset, opts = {}) {
                         walletsDirty = true;
                     }
                     l.walletDeducted = newDeduct;
+                    nextWalletDeductedForStats = newDeduct;
                 }
             }
         }
@@ -3277,6 +3503,54 @@ function recalcFallbackLogsForCustomPreset(customPreset, opts = {}) {
             day.krw = Math.max(0, (day.krw || 0) + dKrw);
             day.thinkUsd = Math.max(0, (day.thinkUsd || 0) + dThinkUsd);
             day.thinkKrw = Math.max(0, (day.thinkKrw || 0) + dThinkKrw);
+            if (l.statsV371 && oldBaseUsd !== null && day.marginTracked) {
+                day.baseUsd = Math.max(0, (day.baseUsd || 0) + (newBaseUsd - oldBaseUsd));
+                day.baseKrw = Math.max(0, (day.baseKrw || 0) + (newBaseKrw - oldBaseKrw));
+                day.marginUsd = Math.max(0, (day.marginUsd || 0) + (newMarginUsd - oldMarginUsd));
+                day.marginKrw = Math.max(0, (day.marginKrw || 0) + (newMarginKrw - oldMarginKrw));
+            }
+            if (l.statsV371 && l.walletId && walletAppliedObj && !walletWasSkipped) {
+                const wasTracked = Boolean(l.walletStatsTracked);
+                const willTrack = nextWalletDeductedForStats > 0;
+                if (wasTracked || willTrack) {
+                    if (!day.byWallet || typeof day.byWallet !== "object") day.byWallet = {};
+                    const wKey = safeStatKey(l.walletId, "wallet");
+                    if (!day.byWallet[wKey] && willTrack) {
+                        day.byWallet[wKey] = { deducted: 0, currency: walletAppliedObj.currency || "USD", calls: 0 };
+                    }
+                    if (day.byWallet[wKey]) {
+                        const prevD = Number(day.byWallet[wKey].deducted) || 0;
+                        const deltaD = (willTrack ? nextWalletDeductedForStats : 0) - (wasTracked ? prevWalletDeductedForStats : 0);
+                        day.byWallet[wKey].deducted = Math.max(0, Math.round((prevD + deltaD) * 1e6) / 1e6);
+                        if (!wasTracked && willTrack) {
+                            day.byWallet[wKey].calls = (day.byWallet[wKey].calls || 0) + 1;
+                        } else if (wasTracked && !willTrack) {
+                            day.byWallet[wKey].calls = Math.max(0, (day.byWallet[wKey].calls || 0) - 1);
+                        }
+                        if (day.byWallet[wKey].calls === 0 && day.byWallet[wKey].deducted < 1e-6) {
+                            delete day.byWallet[wKey];
+                        }
+                    }
+                    l.walletStatsTracked = willTrack;
+                    if (willTrack && (l.statsWalletId || Number(l.statsWalletDeducted) > 0)) {
+                        l.statsWalletId = l.walletId;
+                        l.statsWalletDeducted = nextWalletDeductedForStats;
+                    } else if (!willTrack) {
+                        delete l.statsWalletId;
+                        delete l.statsWalletDeducted;
+                    }
+                }
+            }
+            if (l.statsV371 && day.cacheStats && classifyLogCacheStatus(l).isCacheReported) {
+                day.cacheStats.readSavedUsd = Math.max(0, (day.cacheStats.readSavedUsd || 0) + (newSavedUsd - oldSavedUsd));
+                day.cacheStats.readSavedKrw = Math.max(0, (day.cacheStats.readSavedKrw || 0) + (newSavedKrw - oldSavedKrw));
+                day.cacheStats.writeExtraUsd = Math.max(0, (day.cacheStats.writeExtraUsd || 0) + (newWriteExtraUsd - oldWriteExtraUsd));
+                day.cacheStats.writeExtraKrw = Math.max(0, (day.cacheStats.writeExtraKrw || 0) + (newWriteExtraKrw - oldWriteExtraKrw));
+            }
+            if (l.statsV371 && (l.genType === "regenerate" || l.genType === "swipe") && typeof day.rerollUsd === "number") {
+                day.rerollUsd = Math.max(0, (day.rerollUsd || 0) + dUsd);
+                day.rerollKrw = Math.max(0, (day.rerollKrw || 0) + dKrw);
+            }
 
             const cat = l.category;
             if (cat && day.byCategory?.[cat]) {
@@ -3310,6 +3584,15 @@ function recalcFallbackLogsForCustomPreset(customPreset, opts = {}) {
         l.isFlex = false;
         l.costUsd = newUsd;
         l.costKrw = newKrw;
+        if (l.statsV371) {
+            l.baseCostUsd = newBaseUsd;
+            l.baseCostKrw = newBaseKrw;
+            l.marginUsd = newMarginUsd;
+            l.marginKrw = newMarginKrw;
+            l.writeExtraUsd = newWriteExtraUsd;
+            l.writeExtraKrw = newWriteExtraKrw;
+            l.pricingTier = calcRes.isHighTier ? "high" : "base";
+        }
         l.thinkCostUsd = newThinkUsd;
         l.thinkCostKrw = newThinkKrw;
         l.savedUsd = newSavedUsd;
@@ -3711,6 +3994,21 @@ function normalizeImportedBackup(parsed) {
                 }
                 return out;
             };
+            const normWalletBucket = (obj) => {
+                const out = {};
+                if (!obj || typeof obj !== "object" || Array.isArray(obj)) return out;
+                for (const [k, v] of Object.entries(obj)) {
+                    if (!v || typeof v !== "object" || Array.isArray(v)) continue;
+                    const wk = safeStatKey(k, "wallet");
+                    out[wk] = {
+                        deducted: Math.max(0, Math.round(numOr(v.deducted, 0) * 1e6) / 1e6),
+                        currency: (v.currency === "KRW" || v.currency === "JPY") ? v.currency : "USD",
+                        calls: Math.max(0, Math.round(numOr(v.calls, 0))),
+                    };
+                }
+                return out;
+            };
+            const cs = (d.cacheStats && typeof d.cacheStats === "object" && !Array.isArray(d.cacheStats)) ? d.cacheStats : null;
             cleanStats[dk] = {
                 usd: Math.max(0, numOr(d.usd, 0)),
                 krw: Math.max(0, numOr(d.krw, 0)),
@@ -3718,9 +4016,35 @@ function normalizeImportedBackup(parsed) {
                 thinkUsd: Math.max(0, numOr(d.thinkUsd, 0)),
                 thinkKrw: Math.max(0, numOr(d.thinkKrw, 0)),
                 thinkTokens: Math.max(0, Math.round(numOr(d.thinkTokens, 0))),
+                ...(d.marginTracked ? {
+                    baseUsd: Math.max(0, numOr(d.baseUsd, 0)),
+                    baseKrw: Math.max(0, numOr(d.baseKrw, 0)),
+                    marginUsd: Math.max(0, numOr(d.marginUsd, 0)),
+                    marginKrw: Math.max(0, numOr(d.marginKrw, 0)),
+                    marginTracked: true,
+                } : {}),
                 byCategory: normBucket(d.byCategory),
                 byModel: normBucket(d.byModel),
                 byCaller: normBucket(d.byCaller),
+                ...(d.byWallet && typeof d.byWallet === "object" ? { byWallet: normWalletBucket(d.byWallet) } : {}),
+                ...(cs ? {
+                    cacheStats: {
+                        reportedCalls: Math.max(0, Math.round(numOr(cs.reportedCalls, 0))),
+                        unreportedCalls: Math.max(0, Math.round(numOr(cs.unreportedCalls, 0))),
+                        reportedInput: Math.max(0, Math.round(numOr(cs.reportedInput, 0))),
+                        cacheHitTokens: Math.max(0, Math.round(numOr(cs.cacheHitTokens, 0))),
+                        cacheWriteTokens: Math.max(0, Math.round(numOr(cs.cacheWriteTokens, 0))),
+                        readSavedUsd: Math.max(0, numOr(cs.readSavedUsd, 0)),
+                        readSavedKrw: Math.max(0, numOr(cs.readSavedKrw, 0)),
+                        writeExtraUsd: Math.max(0, numOr(cs.writeExtraUsd, 0)),
+                        writeExtraKrw: Math.max(0, numOr(cs.writeExtraKrw, 0)),
+                    },
+                } : {}),
+                ...(typeof d.rerollCount === "number" ? {
+                    rerollUsd: Math.max(0, numOr(d.rerollUsd, 0)),
+                    rerollKrw: Math.max(0, numOr(d.rerollKrw, 0)),
+                    rerollCount: Math.max(0, Math.round(numOr(d.rerollCount, 0))),
+                } : {}),
             };
         }
         // 명시적으로 비어 있는 통계 객체({})는 그대로 복원 허용하고, 모든 항목이 잘못된 객체는 손상으로 거부
@@ -3748,12 +4072,28 @@ function normalizeImportedBackup(parsed) {
                 rawModel: cleanStr(l.rawModel, 120),
                 costUsd: Math.max(0, numOr(l.costUsd, 0)),
                 costKrw: Math.max(0, numOr(l.costKrw, 0)),
+                ...(typeof l.baseCostUsd === "number" ? {
+                    baseCostUsd: Math.max(0, numOr(l.baseCostUsd, 0)),
+                    baseCostKrw: Math.max(0, numOr(l.baseCostKrw, 0)),
+                    marginUsd: Math.max(0, numOr(l.marginUsd, 0)),
+                    marginKrw: Math.max(0, numOr(l.marginKrw, 0)),
+                } : {}),
+                ...(l.statsV371 ? { statsV371: true } : {}),
+                ...(l.walletStatsTracked ? { walletStatsTracked: true } : {}),
+                ...(l.statsWalletId ? { statsWalletId: cleanStr(l.statsWalletId, 60) } : {}),
+                ...(numOr(l.statsWalletDeducted, 0) > 0 ? { statsWalletDeducted: Math.max(0, numOr(l.statsWalletDeducted, 0)) } : {}),
                 thinkCostUsd: Math.max(0, numOr(l.thinkCostUsd, 0)),
                 thinkCostKrw: Math.max(0, numOr(l.thinkCostKrw, 0)),
                 savedUsd: Math.max(0, numOr(l.savedUsd, 0)),
                 savedKrw: Math.max(0, numOr(l.savedKrw, 0)),
+                ...(typeof l.writeExtraUsd === "number" ? {
+                    writeExtraUsd: Math.max(0, numOr(l.writeExtraUsd, 0)),
+                    writeExtraKrw: Math.max(0, numOr(l.writeExtraKrw, 0)),
+                } : {}),
                 walletId: cleanStr(l.walletId, 60),
                 walletDeducted: Math.max(0, numOr(l.walletDeducted, 0)),
+                ...(l.walletCurrency === "KRW" || l.walletCurrency === "JPY" || l.walletCurrency === "USD" ? { walletCurrency: l.walletCurrency } : {}),
+                ...(l.walletReason ? { walletReason: cleanStr(l.walletReason, 60) } : {}),
                 ...(typeof l.walletCalibrationEpoch === "number" && Number.isFinite(l.walletCalibrationEpoch) && l.walletCalibrationEpoch >= 0
                     ? { walletCalibrationEpoch: Math.floor(l.walletCalibrationEpoch) }
                     : {}),
@@ -3764,6 +4104,7 @@ function normalizeImportedBackup(parsed) {
                 cacheWriteTokens: Math.max(0, Math.round(numOr(l.cacheWriteTokens, 0))),
                 outTokens: Math.max(0, Math.round(numOr(l.outTokens, 0))),
                 thinkTokens: Math.max(0, Math.round(numOr(l.thinkTokens, 0))),
+                ...(l.pricingTier === "high" || l.pricingTier === "base" ? { pricingTier: l.pricingTier } : {}),
                 isEstimated: Boolean(l.isEstimated),
                 ...(typeof l.cacheReported === "boolean"
                     ? { cacheReported: l.cacheReported }
@@ -3771,8 +4112,10 @@ function normalizeImportedBackup(parsed) {
                 costSource: cleanStr(l.costSource, 24),
                 isFlex: Boolean(l.isFlex),
                 flexStatus: cleanStr(l.flexStatus, 24),
+                ...(numOr(l.regionalMult, 0) > 0 ? { regionalMult: numOr(l.regionalMult, 1) } : {}),
                 proxyMult: numOr(l.proxyMult, 1) > 0 ? numOr(l.proxyMult, 1) : 1,
                 conservativeMult: numOr(l.conservativeMult, 1) > 0 ? numOr(l.conservativeMult, 1) : 1,
+                ...(l.genType ? { genType: cleanStr(l.genType, 24) } : {}),
                 statsDetached: Boolean(l.statsDetached),
                 prefixHash: cleanStr(l.prefixHash, 32),
                 configSig: cleanStr(l.configSig, 64),
@@ -3831,7 +4174,7 @@ function normalizeImportedBackup(parsed) {
                         afterBalance: Math.round(afterBalance * 1e6) / 1e6,
                         diff: Math.round(numOr(h.diff, afterBalance - beforeBalance) * 1e6) / 1e6,
                         conservativeMult: numOr(h.conservativeMult, 1) > 0 ? numOr(h.conservativeMult, 1) : 1,
-                        reason: CALIBRATION_REASONS.includes(hReason) ? hReason : "",
+                        reason: ALL_VALID_CALIBRATION_REASONS.includes(hReason) ? hReason : "",
                         epoch: Math.max(0, Math.floor(numOr(h.epoch, 0))),
                     });
                 }
@@ -3958,6 +4301,9 @@ function reconcileImportedLogsWithWallets(recentLogs, preExistingWalletIds, newl
                     id: `${l.id}_dup_${idx}_${Math.random().toString(36).slice(2, 5)}`,
                     walletId: "",
                     walletDeducted: 0,
+                    walletStatsTracked: false,
+                    statsWalletId: "",
+                    statsWalletDeducted: 0,
                 };
             }
             seenWalletLogIds.add(l.id);
@@ -3967,10 +4313,33 @@ function reconcileImportedLogsWithWallets(recentLogs, preExistingWalletIds, newl
         if (preExistingWalletIds && preExistingWalletIds.has(l.walletId)) {
             const live = prevLiveDeductions.get(l.id);
             if (live && live.walletId === l.walletId) {
-                return { ...l, walletDeducted: live.deducted };
+                const origStatsDeduct = Number(l.statsWalletDeducted) > 0
+                    ? Number(l.statsWalletDeducted)
+                    : (Number(l.walletDeducted) || 0);
+                const needStatsWalletDiff = Boolean(l.walletStatsTracked)
+                    && origStatsDeduct > 0
+                    && Math.abs(origStatsDeduct - (Number(live.deducted) || 0)) > 1e-8;
+                return {
+                    ...l,
+                    ...(needStatsWalletDiff ? {
+                        statsWalletId: l.statsWalletId || l.walletId,
+                        statsWalletDeducted: origStatsDeduct,
+                    } : {}),
+                    walletDeducted: live.deducted,
+                };
             }
         }
-        return { ...l, walletId: "", walletDeducted: 0 };
+        // 환불 권한(walletId/walletDeducted)은 해제하되, 일별 byWallet 통계 정리용 귀속 정보는 독립 보존 (환불·소급 권한 부활 없음)
+        const preserveStatsWallet = Boolean(l.walletStatsTracked) && (Number(l.statsWalletDeducted) > 0 || Number(l.walletDeducted) > 0);
+        return {
+            ...l,
+            ...(preserveStatsWallet ? {
+                statsWalletId: l.statsWalletId || l.walletId,
+                statsWalletDeducted: Number(l.statsWalletDeducted) > 0 ? Number(l.statsWalletDeducted) : (Number(l.walletDeducted) || 0),
+            } : {}),
+            walletId: "",
+            walletDeducted: 0,
+        };
     });
 }
 
@@ -4075,18 +4444,37 @@ function triggerImportCostData(onImported) {
                         return { ...l, statsDetached: true };
                     }
                     claimedStatsIds.add(l.id);
+                    const liveStatsWId = live.statsWalletId || live.walletId || "";
+                    const liveStatsWDeduct = Number(live.statsWalletDeducted) > 0
+                        ? Number(live.statsWalletDeducted)
+                        : (Number(live.walletDeducted) || 0);
                     const sameStatsImpact =
                         live.date === l.date
                         && Math.abs((Number(live.costKrw) || 0) - (Number(l.costKrw) || 0)) < 1e-6
                         && Math.abs((Number(live.costUsd) || 0) - (Number(l.costUsd) || 0)) < 1e-6
                         && Math.abs((Number(live.thinkCostKrw) || 0) - (Number(l.thinkCostKrw) || 0)) < 1e-6
+                        && Math.abs((Number(live.baseCostUsd) || 0) - (Number(l.baseCostUsd) || 0)) < 1e-6
+                        && Math.abs((Number(live.marginUsd) || 0) - (Number(l.marginUsd) || 0)) < 1e-6
+                        && Math.abs((Number(live.savedUsd) || 0) - (Number(l.savedUsd) || 0)) < 1e-6
+                        && Math.abs((Number(live.writeExtraUsd) || 0) - (Number(l.writeExtraUsd) || 0)) < 1e-6
+                        && Boolean(live.statsV371) === Boolean(l.statsV371)
+                        && Boolean(live.walletStatsTracked) === Boolean(l.walletStatsTracked)
+                        && liveStatsWId === (l.statsWalletId || l.walletId || "")
+                        && Math.abs(liveStatsWDeduct - (Number(l.statsWalletDeducted) > 0 ? Number(l.statsWalletDeducted) : (Number(l.walletDeducted) || 0))) < 1e-6
+                        && (Number(live.totalInput) || 0) === (Number(l.totalInput) || 0)
+                        && (Number(live.cacheTokens) || 0) === (Number(l.cacheTokens) || 0)
+                        && (Number(live.cacheWriteTokens) || 0) === (Number(l.cacheWriteTokens) || 0)
+                        && Boolean(live.cacheReported) === Boolean(l.cacheReported)
+                        && Boolean(live.isEstimated) === Boolean(l.isEstimated)
+                        && (live.pricingTier || "") === (l.pricingTier || "")
+                        && (live.genType || "") === (l.genType || "")
                         && (live.category || "") === (l.category || "")
                         && (live.modelKey || "") === (l.modelKey || "")
                         && (live.modelLabel || "") === (l.modelLabel || "")
                         && (live.costSource || "") === (l.costSource || "")
                         && (live.callerLabel || "") === (l.callerLabel || "");
                     if (!sameStatsImpact) {
-                        return {
+                        const merged = {
                             ...l,
                             date: live.date,
                             costUsd: live.costUsd,
@@ -4096,13 +4484,58 @@ function triggerImportCostData(onImported) {
                             thinkTokens: live.thinkTokens || 0,
                             savedUsd: live.savedUsd || 0,
                             savedKrw: live.savedKrw || 0,
+                            totalInput: live.totalInput || 0,
+                            cacheTokens: live.cacheTokens || 0,
+                            cacheWriteTokens: live.cacheWriteTokens || 0,
+                            cacheReported: live.cacheReported,
+                            isEstimated: Boolean(live.isEstimated),
                             ...(Number(live.jpyRate100) > 0 ? { jpyRate100: live.jpyRate100 } : {}),
                             category: live.category,
                             modelKey: live.modelKey,
                             modelLabel: live.modelLabel,
                             costSource: live.costSource || "",
                             callerLabel: live.callerLabel,
+                            conservativeMult: Number(live.conservativeMult) > 0 ? Number(live.conservativeMult) : 1,
                         };
+                        if (typeof live.baseCostUsd === "number") {
+                            merged.baseCostUsd = live.baseCostUsd;
+                            merged.baseCostKrw = live.baseCostKrw;
+                            merged.marginUsd = live.marginUsd || 0;
+                            merged.marginKrw = live.marginKrw || 0;
+                        } else {
+                            delete merged.baseCostUsd;
+                            delete merged.baseCostKrw;
+                            delete merged.marginUsd;
+                            delete merged.marginKrw;
+                        }
+                        if (typeof live.writeExtraUsd === "number") {
+                            merged.writeExtraUsd = live.writeExtraUsd;
+                            merged.writeExtraKrw = live.writeExtraKrw || 0;
+                        } else {
+                            delete merged.writeExtraUsd;
+                            delete merged.writeExtraKrw;
+                        }
+                        if (live.statsV371) merged.statsV371 = true;
+                        else delete merged.statsV371;
+                        if (live.walletStatsTracked) {
+                            merged.walletStatsTracked = true;
+                            if (!merged.walletId && liveStatsWId && liveStatsWDeduct > 0) {
+                                merged.statsWalletId = liveStatsWId;
+                                merged.statsWalletDeducted = liveStatsWDeduct;
+                            } else {
+                                delete merged.statsWalletId;
+                                delete merged.statsWalletDeducted;
+                            }
+                        } else {
+                            delete merged.walletStatsTracked;
+                            delete merged.statsWalletId;
+                            delete merged.statsWalletDeducted;
+                        }
+                        if (live.pricingTier) merged.pricingTier = live.pricingTier;
+                        else delete merged.pricingTier;
+                        if (live.genType) merged.genType = live.genType;
+                        else delete merged.genType;
+                        return merged;
                     }
                     return l;
                 });
@@ -5451,6 +5884,9 @@ function installFetchInterceptor() {
                 const { savedUsd, savedKrw } = (exactCostUsd === 0)
                     ? { savedUsd: 0, savedKrw: 0 }
                     : calcCacheSaved(cacheTokens, totalInput, resolved.pricing, appliedExchangeRate, tierDecision.regionalMult * tierDecision.tierMult * tierDecision.proxyMult);
+                const { writeExtraUsd, writeExtraKrw } = (exactCostUsd === 0)
+                    ? { writeExtraUsd: 0, writeExtraKrw: 0 }
+                    : calcCacheWriteExtra(cacheWriteTokens, totalInput, resolved.pricing, appliedExchangeRate, tierDecision.regionalMult * tierDecision.tierMult * tierDecision.proxyMult);
 
                 const curChatId = reqChatId;
                 const prefixHash = reqPrefixHash;
@@ -5484,6 +5920,8 @@ function installFetchInterceptor() {
                     thinkCostKrw,
                     savedUsd,
                     savedKrw,
+                    writeExtraUsd,
+                    writeExtraKrw,
                     exchangeRate: appliedExchangeRate,
                     jpyRate100: appliedJpyRate100,
                     isFlex: tierDecision.isFlex,
@@ -6910,7 +7348,16 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs") {
             }
             const consPctLog = Number(l.conservativeMult) > 1 ? Math.round((Number(l.conservativeMult) - 1) * 1000) / 10 : 0;
             const consTag = consPctLog > 0 ? `<span class="gcost-cons-tag" title="보수적 계산 +${consPctLog}% 적용">(+${consPctLog}%)</span>` : "";
-            const consNote = consPctLog > 0 ? `보수적 계산: +${consPctLog}% 여유분 적용` : "";
+            const hasSplitFields = typeof l.baseCostUsd === "number";
+            const splitRes = hasSplitFields
+                ? { baseUsd: l.baseCostUsd, baseKrw: l.baseCostKrw, marginUsd: Number(l.marginUsd) || 0, marginKrw: Number(l.marginKrw) || 0 }
+                : splitConservativeCost(l.costUsd, l.costKrw, l.conservativeMult);
+            const dispTotalLogKrw = Math.round(Number(l.costKrw) || 0);
+            const dispMarginLogKrw = Math.round(splitRes.marginKrw);
+            const dispBaseLogKrw = Math.max(0, dispTotalLogKrw - dispMarginLogKrw);
+            const consNote = splitRes.marginUsd > 1e-9
+                ? `보수적 계산(+${consPctLog}%): 기준 ${dispBaseLogKrw.toLocaleString()}원 + 여유분 ${dispMarginLogKrw.toLocaleString()}원 = GCC 반영 ${dispTotalLogKrw.toLocaleString()}원`
+                : (consPctLog > 0 ? `보수적 계산: +${consPctLog}% 여유분 적용` : "");
             const totalIn = l.totalInput || 0;
             const cacheIn = l.cacheTokens || 0;
             const cacheWriteIn = l.cacheWriteTokens || 0;
@@ -6943,8 +7390,19 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs") {
             const regBtnHtml = (l.costSource === "fallback" && regTargetModel)
                 ? `<button type="button" class="gcost-log-reg-btn" data-model-name="${escapeHtml(regTargetModel)}" title="이 모델을 커스텀 단가 프리셋으로 바로 등록">+단가</button>`
                 : "";
+            const priceBasisLabel = classifyLogCacheStatus(l).csvPriceLabel;
+            const detailMultParts = [];
+            if (l.isFlex) detailMultParts.push("Flex -50%");
+            else if (Number(l.regionalMult) > 1) detailMultParts.push("리전 +10%");
+            if (Number(l.proxyMult) && Number(l.proxyMult) !== 1) detailMultParts.push(`중계 ×${Number(l.proxyMult)}`);
+            if (l.pricingTier === "high") detailMultParts.push("장문 구간");
+            const detailMultStr = detailMultParts.length > 0 ? ` · ${detailMultParts.join(", ")}` : "";
+            const detailCostLine = splitRes.marginUsd > 1e-9
+                ? `기준 <strong>${dispBaseLogKrw.toLocaleString()}원</strong> ($${splitRes.baseUsd.toFixed(4)}) + 보수적 여유분 <strong>${dispMarginLogKrw.toLocaleString()}원</strong> (+${consPctLog}%) = GCC 반영 <strong>${dispTotalLogKrw.toLocaleString()}원</strong>`
+                : `기준 비용 <strong>${dispTotalLogKrw.toLocaleString()}원</strong> ($${(Number(l.costUsd) || 0).toFixed(4)}) · 보수적 여유분 없음`;
+            const detailMetaLine = `근거: ${escapeHtml(priceBasisLabel)}${escapeHtml(detailMultStr)} · 지갑·예산은 GCC 반영액 기준`;
             return `
-                <div class="gcost-compare-row gcost-log-row" title="${escapeHtml(logTip)}">
+                <div class="gcost-compare-row gcost-log-row" data-log-expand="1" title="${escapeHtml(logTip)}">
                     <span class="gcost-model-name">
                         <span class="gcost-cat-badge cat-${escapeHtml(l.category)}">${escapeHtml(CATEGORY_LABELS[l.category] || l.category)}</span>
                         ${callerTag}
@@ -6956,6 +7414,10 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs") {
                     <span class="gcost-model-usd">${escapeHtml(l.time)} · ${fmtK(totalIn)}→${fmtK(outT + thinkT)}</span>
                     <span class="gcost-model-krw">${Math.round(l.costKrw).toLocaleString()}원</span>
                     <button type="button" class="gcost-log-del-btn" data-log-id="${escapeHtml(l.id || "")}" data-log-idx="${origIdx}" aria-label="${escapeHtml(`${l.date || ""} ${l.time || ""} ${l.modelLabel || ""} 로그 삭제`)}" title="이 로그 삭제 (통계·지갑 반영)">×</button>
+                </div>
+                <div class="gcost-log-detail gcost-hidden">
+                    <div class="gcost-log-detail-line">${detailCostLine}</div>
+                    <div class="gcost-log-detail-sub">${detailMetaLine}</div>
                 </div>
             `;
         }).join("") || `<div class="gcost-empty-msg">해당 조건의 호출 로그가 없습니다.</div>`;
@@ -8108,6 +8570,8 @@ function buildMonthlyReportData(targetMonth) {
     let totalKrw = 0, totalUsd = 0, totalTurns = 0;
     let mainKrw = 0, mainUsd = 0, mainCalls = 0, auxKrw = 0, auxUsd = 0, auxCalls = 0;
     let thinkKrw = 0, thinkUsd = 0, prevTotalKrw = 0;
+    let trackedBaseUsd = 0, trackedBaseKrw = 0, trackedMarginUsd = 0, trackedMarginKrw = 0;
+    let trackedTotalUsd = 0, trackedTotalKrw = 0, trackedStartDate = "", hasUntrackedDays = false, hasSameDayPartial = false;
     const byModel = {};
     const dailyRows = [];
     const dayNames = ["일", "월", "화", "수", "목", "금", "토"];
@@ -8127,6 +8591,27 @@ function buildMonthlyReportData(targetMonth) {
         totalTurns += turns;
         thinkKrw += Number(d.thinkKrw) || 0;
         thinkUsd += Number(d.thinkUsd) || 0;
+        if (d.marginTracked && typeof d.baseUsd === "number") {
+            const bUsd = Math.max(0, Number(d.baseUsd) || 0);
+            const bKrw = Math.max(0, Number(d.baseKrw) || 0);
+            const mUsd = Math.max(0, Number(d.marginUsd) || 0);
+            const mKrw = Math.max(0, Number(d.marginKrw) || 0);
+            const dayTrackedUsd = bUsd + mUsd;
+            const dayTrackedKrw = bKrw + mKrw;
+            trackedBaseUsd += bUsd;
+            trackedBaseKrw += bKrw;
+            trackedMarginUsd += mUsd;
+            trackedMarginKrw += mKrw;
+            trackedTotalUsd += dayTrackedUsd;
+            trackedTotalKrw += dayTrackedKrw;
+            if (!trackedStartDate || dateKey < trackedStartDate) trackedStartDate = dateKey;
+            if ((usd - dayTrackedUsd) > 1e-6 || (krw - dayTrackedKrw) > 0.05) {
+                hasUntrackedDays = true;
+                hasSameDayPartial = true;
+            }
+        } else if (turns > 0 || krw > 0) {
+            hasUntrackedDays = true;
+        }
 
         const mCat = d.byCategory?.main;
         if (mCat) {
@@ -8185,6 +8670,8 @@ function buildMonthlyReportData(targetMonth) {
         totalKrw, totalUsd, totalTurns,
         mainKrw, mainUsd, mainCalls, auxKrw, auxUsd, auxCalls,
         thinkKrw, thinkUsd, prevTotalKrw,
+        trackedBaseUsd, trackedBaseKrw, trackedMarginUsd, trackedMarginKrw,
+        trackedTotalUsd, trackedTotalKrw, trackedStartDate, hasUntrackedDays, hasSameDayPartial,
         dailyAvgKrw, thisMonthProjectedKrw,
         nextMonthEstKrw, nextMonthEstUsd,
         topModels, dailyRows, maxDayKrw,
@@ -8319,6 +8806,20 @@ function openMonthlyReportModal(targetMonth = null, initialView = "list", initia
             </div>
         ` : "";
 
+        const hasMonthlyMargin = (r.trackedMarginUsd > 1e-9 || r.trackedMarginKrw >= 0.01);
+        const dispTrackedTotalKrw = Math.round(r.trackedTotalKrw || 0);
+        const dispTrackedMarginKrw = Math.round(r.trackedMarginKrw || 0);
+        const dispTrackedBaseKrw = Math.max(0, dispTrackedTotalKrw - dispTrackedMarginKrw);
+        const marginScopePrefix = r.hasSameDayPartial
+            ? "업데이트 이후 기록만 집계 · "
+            : ((r.hasUntrackedDays && r.trackedStartDate) ? `${r.trackedStartDate.slice(5).replace("-", "/")} 이후 집계 · ` : "");
+        const classicMarginHtml = hasMonthlyMargin ? `
+            <div class="gcost-rcpt-margin-box">
+                <div>${escapeHtml(marginScopePrefix)}기준 비용 <strong>${dispTrackedBaseKrw.toLocaleString()}원</strong> + 보수적 여유분 <strong>${dispTrackedMarginKrw.toLocaleString()}원</strong> = GCC 반영 <strong>${dispTrackedTotalKrw.toLocaleString()}원</strong></div>
+                <div class="gcost-rcpt-margin-sub">지갑·예산은 보수적 여유분이 포함된 GCC 반영액 기준으로 차감돼요.</div>
+            </div>
+        ` : "";
+
         modalBodyHtml = `
             <div class="gcost-modal-body">
                 <div class="gcost-receipt-paper">
@@ -8331,6 +8832,7 @@ function openMonthlyReportModal(targetMonth = null, initialView = "list", initia
                         <span class="gcost-rcpt-total-label">${r.isCurrentMonth ? "이번 달 총 비용" : `${r.mon}월 총 비용`}</span>
                         <strong class="gcost-rcpt-total-krw">${Math.round(r.totalKrw).toLocaleString()}원</strong>
                         <span class="gcost-rcpt-total-usd">$${r.totalUsd.toFixed(3)}${momText ? ` · ${escapeHtml(momText)}` : ""}</span>
+                        ${classicMarginHtml}
                     </div>
 
                     <div class="gcost-rcpt-section">
@@ -8409,6 +8911,15 @@ function openMonthlyReportModal(targetMonth = null, initialView = "list", initia
                     <div><small>${r.mon}월 ${r.isCurrentMonth ? "누적" : "총"} 지출</small><b>${Math.round(r.totalKrw).toLocaleString()}원</b></div>
                 </div>
                 <div class="gcost-ticket-note">$${r.totalUsd.toFixed(3)}${momText ? " · " + escapeHtml(momText) : ""}</div>
+                ${(r.trackedMarginUsd > 1e-9 || r.trackedMarginKrw >= 0.01) ? (() => {
+                    const dtTot = Math.round(r.trackedTotalKrw || 0);
+                    const dtMar = Math.round(r.trackedMarginKrw || 0);
+                    const dtBas = Math.max(0, dtTot - dtMar);
+                    const pref = r.hasSameDayPartial
+                        ? "업데이트 이후 기록만 집계 · "
+                        : ((r.hasUntrackedDays && r.trackedStartDate) ? `${r.trackedStartDate.slice(5).replace("-", "/")} 이후 · ` : "");
+                    return `<div class="gcost-ticket-margin">${escapeHtml(pref)}기준 ${dtBas.toLocaleString()}원 + 보수적 여유분 ${dtMar.toLocaleString()}원 = ${dtTot.toLocaleString()}원<small>지갑·예산은 GCC 반영액 기준</small></div>`;
+                })() : ""}
                 <div class="gcost-ticket-base">
                     <strong>${r.year}년 ${r.mon}월</strong>
                     <dl>
@@ -10179,34 +10690,38 @@ function openWalletCalibrateModal(walletId, onSaved, triggerEl = null) {
 
     const fmtSignedDiff = (diffVal, cur) => {
         const clean = Math.round((Number(diffVal) || 0) * 1e6) / 1e6;
-        const absText = formatPreciseWalletAmount(Math.abs(clean), cur);
-        if (clean > 0) return `+${absText}`;
-        if (clean < 0) return `-${absText}`;
-        return formatPreciseWalletAmount(0, cur);
+        const eps = cur === "USD" ? 0.005 : 0.5;
+        if (Math.abs(clean) < eps) return formatWalletCalibrationDisplay(0, cur);
+        const absText = formatWalletCalibrationDisplay(Math.abs(clean), cur);
+        return clean > 0 ? `+${absText}` : `-${absText}`;
     };
 
-    const histRowsHtml = historyList.length > 0
-        ? historyList.map(h => {
-            const dVal = Number(h.diff) || 0;
-            const dCls = dVal > 0 ? "is-pos" : (dVal < 0 ? "is-neg" : "is-zero");
-            const dateShort = (typeof h.date === "string" && h.date.length >= 10) ? h.date.slice(5).replace("-", "/") : (h.date || "-");
-            const hMult = Number(h.conservativeMult) || 1;
-            const hMode = hMult > 1 ? `보수적 +${Math.round((hMult - 1) * 1000) / 10}%` : "기본 계산";
-            const hCur = h.currency || currency;
-            const reasonHtml = h.reason ? `<span class="gcost-cal-hist-reason">· ${escapeHtml(h.reason)}</span>` : "";
-            const tip = `${h.date || ""} ${h.time || ""} · ${formatPreciseWalletAmount(h.beforeBalance, hCur)} → ${formatPreciseWalletAmount(h.afterBalance, hCur)} (${hMode})`;
-            return `
-                <div class="gcost-cal-hist-row" title="${escapeHtml(tip)}">
-                    <div class="gcost-cal-hist-l">
-                        <span class="gcost-cal-hist-date">${escapeHtml(dateShort)}</span>
-                        <span class="gcost-cal-hist-diff ${dCls}">${escapeHtml(fmtSignedDiff(dVal, hCur))}</span>
-                        ${reasonHtml}
-                    </div>
-                    <span class="gcost-cal-hist-mode">${escapeHtml(hMode)}</span>
+    const buildHistRowHtml = (h) => {
+        const dVal = Number(h.diff) || 0;
+        const eps = (h.currency || currency) === "USD" ? 0.005 : 0.5;
+        const dCls = dVal >= eps ? "is-pos" : (dVal <= -eps ? "is-neg" : "is-zero");
+        const dateShort = (typeof h.date === "string" && h.date.length >= 10) ? h.date.slice(5).replace("-", "/") : (h.date || "-");
+        const hMult = Number(h.conservativeMult) || 1;
+        const hMode = hMult > 1 ? `보수적 +${Math.round((hMult - 1) * 1000) / 10}%` : "기본 계산";
+        const hCur = h.currency || currency;
+        const reasonHtml = h.reason ? `<span class="gcost-cal-hist-reason">· ${escapeHtml(h.reason)}</span>` : "";
+        const tip = `${h.date || ""} ${h.time || ""} · ${formatPreciseWalletAmount(h.beforeBalance, hCur)} → ${formatPreciseWalletAmount(h.afterBalance, hCur)} (${hMode})`;
+        return `
+            <div class="gcost-cal-hist-row" data-entry-id="${escapeHtml(h.id || "")}" title="${escapeHtml(tip)}">
+                <div class="gcost-cal-hist-l">
+                    <span class="gcost-cal-hist-date">${escapeHtml(dateShort)}</span>
+                    <span class="gcost-cal-hist-diff ${dCls}">${escapeHtml(fmtSignedDiff(dVal, hCur))}</span>
+                    ${reasonHtml}
                 </div>
-            `;
-        }).join("")
-        : `<div class="gcost-cal-hist-empty">아직 보정 이력이 없어요. 실제 콘솔 잔액으로 맞추면 이곳에 기록됩니다.</div>`;
+                <div class="gcost-cal-hist-r">
+                    <span class="gcost-cal-hist-mode">${escapeHtml(hMode)}</span>
+                    <button type="button" class="gcost-cal-hist-del-btn" data-entry-id="${escapeHtml(h.id || "")}" aria-label="${escapeHtml(`${dateShort} 보정 이력 삭제`)}" title="이 보정 기록만 목록에서 삭제 (현재 잔액 유지)">×</button>
+                </div>
+            </div>
+        `;
+    };
+    const emptyHistHtml = `<div class="gcost-cal-hist-empty">아직 보정 이력이 없어요. 실제 콘솔 잔액으로 맞추면 이곳에 기록됩니다.</div>`;
+    const histRowsHtml = historyList.length > 0 ? historyList.map(buildHistRowHtml).join("") : emptyHistHtml;
 
     const reasonChipsHtml = CALIBRATION_REASONS.map((r, idx) => {
         const label = r || "선택 안 함";
@@ -10228,9 +10743,9 @@ function openWalletCalibrateModal(walletId, onSaved, triggerEl = null) {
                 </div>
                 <div class="gcost-modal-body gcost-calib-body">
                     <div class="gcost-calib-compare">
-                        <div class="gcost-calib-box">
+                        <div class="gcost-calib-box" title="정밀 내부 잔액: ${escapeHtml(formatPreciseWalletAmount(openedBalance, currency))}">
                             <span class="gcost-calib-k">GCC 예상 잔액</span>
-                            <strong class="gcost-calib-v">${escapeHtml(formatPreciseWalletAmount(openedBalance, currency))}</strong>
+                            <strong class="gcost-calib-v">${escapeHtml(formatWalletCalibrationDisplay(openedBalance, currency))}</strong>
                         </div>
                         <label class="gcost-calib-box is-input">
                             <span class="gcost-calib-k">실제 콘솔 잔액 (${escapeHtml(unitLabel)})</span>
@@ -10240,10 +10755,10 @@ function openWalletCalibrateModal(walletId, onSaved, triggerEl = null) {
 
                     <div id="gcost_cal_diff_box" class="gcost-calib-diff-box">
                         <div class="gcost-calib-diff-text">
-                            <strong id="gcost_cal_diff_desc">GCC 예상 잔액과 실제 잔액이 같아요.</strong>
+                            <strong id="gcost_cal_diff_desc">입력 잔액과 GCC 예상 잔액이 같아요.</strong>
                             <span>청구 지연·타 환경 사용 등이 섞일 수 있어 계산 오차율이 아닌 참고 기록으로 남깁니다.</span>
                         </div>
-                        <strong id="gcost_cal_diff_val" class="gcost-calib-diff-val is-zero">${escapeHtml(formatPreciseWalletAmount(0, currency))}</strong>
+                        <strong id="gcost_cal_diff_val" class="gcost-calib-diff-val is-zero">${escapeHtml(formatWalletCalibrationDisplay(0, currency))}</strong>
                     </div>
 
                     <div class="gcost-calib-reason-wrap">
@@ -10259,7 +10774,7 @@ function openWalletCalibrateModal(walletId, onSaved, triggerEl = null) {
                     <div class="gcost-calib-hist-wrap">
                         <div class="gcost-calib-hist-head">
                             <span>최근 잔액 보정 이력</span>
-                            <span>${historyList.length} / ${MAX_CALIBRATION_HISTORY}건</span>
+                            <span id="gcost_cal_hist_cnt">${historyList.length} / ${MAX_CALIBRATION_HISTORY}건</span>
                         </div>
                         <div class="gcost-calib-hist-list">${histRowsHtml}</div>
                     </div>
@@ -10276,6 +10791,13 @@ function openWalletCalibrateModal(walletId, onSaved, triggerEl = null) {
     };
 
     let selectedReason = "";
+    let inputTouched = false;
+    const fmtPreciseSignedDiff = (diffVal, cur) => {
+        const clean = Math.round((Number(diffVal) || 0) * 1e6) / 1e6;
+        if (clean === 0) return formatWalletCalibrationDisplay(0, cur);
+        const absText = formatPreciseWalletAmount(Math.abs(clean), cur);
+        return clean > 0 ? `+${absText}` : `-${absText}`;
+    };
     const updateDiffUi = () => {
         const raw = String($overlay.find("#gcost_cal_input").val() || "");
         const parsed = parseMoneyInput(raw);
@@ -10286,22 +10808,56 @@ function openWalletCalibrateModal(walletId, onSaved, triggerEl = null) {
             $desc.text("올바른 숫자를 입력해 주세요.");
             return;
         }
-        const cleanNext = Math.round(parsed * 1e6) / 1e6;
-        const diff = Math.round((cleanNext - openedBalance) * 1e6) / 1e6;
-        $val.text(fmtSignedDiff(diff, currency));
-        if (diff > 0) {
-            $val.removeClass("is-neg is-zero").addClass("is-pos");
-            $desc.text(`입력 잔액이 GCC 예상 잔액보다 ${formatPreciseWalletAmount(diff, currency)} 높아요.`);
-        } else if (diff < 0) {
-            $val.removeClass("is-pos is-zero").addClass("is-neg");
-            $desc.text(`입력 잔액이 GCC 예상 잔액보다 ${formatPreciseWalletAmount(Math.abs(diff), currency)} 낮아요.`);
-        } else {
-            $val.removeClass("is-pos is-neg").addClass("is-zero");
+        if (!inputTouched && raw.trim() === defaultStr) {
+            $val.removeClass("is-pos is-neg").addClass("is-zero").text(formatWalletCalibrationDisplay(0, currency));
             $desc.text("입력 잔액과 GCC 예상 잔액이 같아요.");
+            return;
+        }
+        const cleanNext = Math.round(parsed * 1e6) / 1e6;
+        const diffMicro = Math.round(cleanNext * 1e6) - Math.round(openedBalance * 1e6);
+        const diff = diffMicro / 1e6;
+        const eps = currency === "USD" ? 0.005 : 0.5;
+        if (diffMicro === 0) {
+            $val.removeClass("is-pos is-neg").addClass("is-zero").text(formatWalletCalibrationDisplay(0, currency));
+            $desc.text("입력 잔액과 GCC 예상 잔액이 같아요.");
+        } else if (diff >= eps) {
+            $val.removeClass("is-neg is-zero").addClass("is-pos").text(fmtSignedDiff(diff, currency));
+            $desc.text(`입력 잔액이 GCC 예상 잔액보다 ${formatWalletCalibrationDisplay(diff, currency)} 높아요.`);
+        } else if (diff <= -eps) {
+            $val.removeClass("is-pos is-zero").addClass("is-neg").text(fmtSignedDiff(diff, currency));
+            $desc.text(`입력 잔액이 GCC 예상 잔액보다 ${formatWalletCalibrationDisplay(Math.abs(diff), currency)} 낮아요.`);
+        } else if (diff > 0) {
+            $val.removeClass("is-neg is-zero").addClass("is-pos").text(fmtPreciseSignedDiff(diff, currency));
+            $desc.text(`표시 단위 미만 차이: 입력 잔액이 GCC 예상 잔액보다 ${formatPreciseWalletAmount(diff, currency)} 높아요.`);
+        } else {
+            $val.removeClass("is-pos is-zero").addClass("is-neg").text(fmtPreciseSignedDiff(diff, currency));
+            $desc.text(`표시 단위 미만 차이: 입력 잔액이 GCC 예상 잔액보다 ${formatPreciseWalletAmount(Math.abs(diff), currency)} 낮아요.`);
         }
     };
 
-    $overlay.find("#gcost_cal_input").on("input", updateDiffUi).on("keydown", (e) => {
+    $overlay.on("click", ".gcost-cal-hist-del-btn", async function (e) {
+        e.stopPropagation();
+        const entryId = String($(this).attr("data-entry-id") || "");
+        if (!entryId) return;
+        if (!confirm("이 보정 기록만 목록에서 삭제할까요?\n(현재 지갑 잔액은 바뀌지 않아요)")) {
+            $(this).trigger("focus");
+            return;
+        }
+        const delRes = await withStorageWriteLock(() => deleteWalletCalibrationEntry(walletId, entryId));
+        if (!delRes || !delRes.ok) {
+            if (window.toastr) toastr.error("보정 이력을 삭제하지 못했습니다.");
+            return;
+        }
+        const nextHist = Array.isArray(delRes.wallet?.calibrationHistory) ? delRes.wallet.calibrationHistory : [];
+        $overlay.find("#gcost_cal_hist_cnt").text(`${nextHist.length} / ${MAX_CALIBRATION_HISTORY}건`);
+        $overlay.find(".gcost-calib-hist-list").html(nextHist.length > 0 ? nextHist.map(buildHistRowHtml).join("") : emptyHistHtml);
+        if (window.toastr) toastr.info("선택한 보정 이력을 목록에서 삭제했습니다.");
+    });
+
+    $overlay.find("#gcost_cal_input").on("input", () => {
+        inputTouched = true;
+        updateDiffUi();
+    }).on("keydown", (e) => {
         if (e.key === "Enter") {
             e.preventDefault();
             $overlay.find("#gcost_cal_save_btn").trigger("click");
@@ -10323,12 +10879,13 @@ function openWalletCalibrateModal(walletId, onSaved, triggerEl = null) {
 
     $overlay.find("#gcost_cal_save_btn").on("click", async () => {
         const raw = String($overlay.find("#gcost_cal_input").val() || "");
-        const nextBal = parseMoneyInput(raw);
-        if (isNaN(nextBal)) {
+        const parsedBal = parseMoneyInput(raw);
+        if (isNaN(parsedBal)) {
             if (window.toastr) toastr.warning("올바른 숫자를 입력해 주세요.");
             $overlay.find("#gcost_cal_input").trigger("focus").trigger("select");
             return;
         }
+        const nextBal = (!inputTouched && raw.trim() === defaultStr) ? openedBalance : parsedBal;
         let res = await withStorageWriteLock(() => applyWalletCalibration(walletId, nextBal, selectedReason, { expectedBeforeBalance: openedBalance }));
         if (res && res.conflict) {
             const curBalText = formatPreciseWalletAmount(res.currentBalance, currency);
@@ -10910,6 +11467,16 @@ function openDeleteLogScopeModal(targetLog, wallet, relation, onChoice, triggerE
         modalHtml.find("#gcost_modal_in_base").trigger("focus").trigger("select");
         if (window.toastr) {
             toastr.info(`"${toastText(modelName)}" 단가를 입력한 뒤 [+ 프리셋 추가]를 눌러주세요.`);
+        }
+    });
+
+    // 탭 2 최근 로그 행 클릭/탭 시 인라인 비용 상세(기준 비용 + 보수적 여유분 = GCC 반영액) 토글
+    modalHtml.on("click", ".gcost-log-row[data-log-expand='1']", function (e) {
+        if ($(e.target).closest(".gcost-log-del-btn, .gcost-log-reg-btn").length) return;
+        const $detail = $(this).next(".gcost-log-detail");
+        if ($detail.length) {
+            $detail.toggleClass("gcost-hidden");
+            requestAnimationFrame(updateBottomFade);
         }
     });
 
@@ -11704,6 +12271,13 @@ function renderAllBadges() {
             `[출력] ${safeOut.toLocaleString()} (생각 ${safeThink.toLocaleString()} 포함)`,
             `[기준] ${badgeSourceText}${fallbackNote} · 환율 ${safeRate.toLocaleString()}원`,
         ];
+        if (Number(info.conservativeMult) > 1 && baseUsd > 0) {
+            const bSplit = splitConservativeCost(baseUsd, baseKrw, info.conservativeMult);
+            const dtKrw = Math.round(baseKrw);
+            const dmKrw = Math.round(bSplit.marginKrw);
+            const dbKrw = Math.max(0, dtKrw - dmKrw);
+            tooltipLines.push(`[보수] 기준 ${dbKrw.toLocaleString()}원 + 여유분 ${dmKrw.toLocaleString()}원 = GCC 반영 ${dtKrw.toLocaleString()}원`);
+        }
         if (rerollCount > 0) {
             tooltipLines.push(`[리롤] ${rerollCount}회 숨은 비용 +${Math.round(rerollExtraKrw).toLocaleString()}원 (이 턴 총 ${Math.round(turnTotalKrw).toLocaleString()}원)`);
         }

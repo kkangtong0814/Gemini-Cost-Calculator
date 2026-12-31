@@ -1551,7 +1551,7 @@
           </svg>
         </span>
         <span>Gemini Cost Calculator</span>
-        <span class="brand-ver mono">v3.7.0</span>
+        <span class="brand-ver mono">v3.7.1</span>
       </a>
 
       <nav class="toc" id="tocNav" aria-label="섹션 이동">
@@ -1584,7 +1584,7 @@
           <div>
             <div class="hero-eyebrow mono">
               <span class="hero-eyebrow-dot"></span>
-              <span>SillyTavern Extension · v3.7.0 · 100% Local</span>
+              <span>SillyTavern Extension · v3.7.1 · 100% Local</span>
             </div>
             <h1>실리태번 API 비용을<br />가장 투명하게 계산하고 관리하세요.</h1>
             <p class="hero-desc">
@@ -1761,11 +1761,11 @@
         </div>
       </section>
 
-      <!-- 03. GCC 화면 미리보기 체험 (실제 v3.7.0 모달 UI 재현) -->
+      <!-- 03. GCC 화면 미리보기 체험 (실제 v3.7.1 모달 UI 재현) -->
       <section id="preview" class="section-card">
         <span class="sec-eyebrow mono">03 · LIVE UI PREVIEW</span>
         <h2 class="sec-h2">GCC 화면 미리 체험해 보기</h2>
-        <p class="sec-lead">실제 GCC v3.7.0의 4개 탭(현재 채팅 · 전체 내역 · 캐싱 분석 · 비용 설정)과 개편된 확장 설정(데이터 상태·선택형 백업)·접이식 계산 보정·월간 리포트(리캡/기존 영수증 전환)를 아래에서 직접 눌러 둘러볼 수 있습니다.</p>
+        <p class="sec-lead">실제 GCC v3.7.1의 4개 탭(현재 채팅 · 전체 내역 · 캐싱 분석 · 비용 설정)과 개편된 확장 설정(데이터 상태·선택형 백업)·접이식 계산 보정·월간 리포트(리캡/기존 영수증 전환)를 아래에서 직접 눌러 둘러볼 수 있습니다.</p>
 
         <div class="gmock-shell">
           <div class="gmock-head">
@@ -1778,7 +1778,7 @@
                 <path d="M10 14v3.5c0 1.33 2.46 2.4 5.5 2.4s5.5-1.07 5.5-2.4V14" />
               </svg>
               <span>Gemini 비용 계산기</span>
-              <span class="tag mono" style="margin:0;">v3.7.0</span>
+              <span class="tag mono" style="margin:0;">v3.7.1</span>
             </div>
             <div class="gmock-head-r">
               <button type="button" id="pToggleExtBtn" class="p-chip-act">⚙ 확장 설정</button>
@@ -2469,8 +2469,19 @@
         <div class="log-timeline">
           <div class="log-card latest">
             <div class="log-head">
-              <div><span class="tag tag-dark mono">v3.7.0</span><strong>기능 업데이트 · 크레딧 잔액 보정 미리보기·이력 &amp; 보정 이전 과거 로그 보호</strong></div>
+              <div><span class="tag tag-dark mono">v3.7.1</span><strong>마이너 업데이트 · 보수적 여유분 분리 표시 · 보정 00.XX/이력 × 삭제 · 신규 통계 기반</strong></div>
               <span class="tag mono" style="margin:0;">최신</span>
+            </div>
+            <ul>
+              <li><strong>보수적 계산 여유분 분리 표시:</strong> 월간 리포트(리캡 1번 카드·기존 영수증)와 <code>[전체 내역]</code> 최근 로그 클릭 상세·툴팁에서 <code>기준 비용 + 보수적 여유분 = GCC 반영액</code>을 구분해 표시하며, 구버전 기록이 섞인 달은 <code>업데이트 이후 기록만 집계</code> / <code>MM/DD 이후 집계</code>를 함께 안내합니다.</li>
+              <li><strong>보정 모달 <code>00.XX</code> 표기 · 실용 사유 칩 · 보정 이력 <code>×</code> 삭제:</strong> 보정 화면의 USD 잔액·차이를 <code>00.XX</code>로 정리하고(미수정 저장 시 내부 정밀 잔액 보존 · 수동 입력 소수 6자리 허용), 사유 칩을 실용화했으며 이력 우측 <code>×</code> 버튼으로 현재 잔액 변동 없이 잘못 남긴 기록만 삭제할 수 있습니다.</li>
+              <li><strong><code>v3.7.2 ~ v3.8.x</code> 맞춤형 분석을 위한 로컬 일별·로그 통계 확장:</strong> 향후 지갑별 소진 예측과 월간 분석이 추가될 때 내 사용 패턴에 맞춰 더 정밀하게 분석할 수 있도록 지갑별 일별 차감액(<code>byWallet</code>), 캐시 읽기 절약·쓰기 추가비(<code>cacheStats</code>), 리롤 누계, 단가 구간·지갑 선택 사유를 브라우저 로컬 저장소에 함께 기록하며 구버전 로그 삭제·소급 재계산·백업 복원까지 안전하게 연동됩니다.</li>
+            </ul>
+          </div>
+
+          <div class="log-card">
+            <div class="log-head">
+              <div><span class="tag mono">v3.7.0</span><strong>기능 업데이트 · 크레딧 잔액 보정 미리보기·이력 &amp; 보정 이전 과거 로그 보호</strong></div>
             </div>
             <ul>
               <li><strong>크레딧 잔액 보정 미니 모달 &amp; 실시간 차이 미리보기:</strong> 지갑 <code>보정</code> 버튼 클릭 시 <code>GCC 예상 잔액</code>과 <code>실제 콘솔 잔액</code>의 차이(입력 − GCC)를 실시간으로 확인하고, 사유(<code>청구 반영 대기</code> · <code>다른 환경 사용</code> · <code>모름</code>)를 선택해 충전과 분리된 보정 이력으로 남길 수 있습니다.</li>
@@ -2483,12 +2494,12 @@
           <details class="log-card" style="background:var(--surface-2);cursor:pointer;">
             <summary class="log-head" style="list-style:none;margin:0;cursor:pointer;">
               <div><span class="tag mono">ROADMAP</span><strong>집중 검수 및 순차 업데이트 전체 로드맵 (1~5단계 · 정가/정책)</strong></div>
-              <span class="tag tag-dark mono" style="margin:0;">2단계 진행 중 · v3.7.0 반영 ▾</span>
+              <span class="tag tag-dark mono" style="margin:0;">2단계 진행 중 · v3.7.1 반영 ▾</span>
             </summary>
             <div style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--line);cursor:default;">
               <ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.7;color:var(--ink-2);">
                 <li><strong>1단계 · 데이터 보호 · 성능 · 호환성 (완료):</strong> 월간 리포트 1클릭 전환·<code>4,000건 LRU</code>(<code>v3.6.3</code>), 탭 지연 렌더링·선택형 백업·손상 격리·다중 탭 동기화·429 배지 보존(<code>v3.6.4</code>), 타사 확장 이중 집계 차단·캐시 미제공 통일·삭제/모바일 보강(<code>v3.6.5</code>) 완료.</li>
-                <li><strong>2단계 · 비용 투명성 &amp; 지갑 예측 (v3.7.x 진행 중):</strong> 잔액 보정 미리보기·이력 및 보정 이전 로그 보호(<code>v3.7.0 완료</code>) → 보수적 계산 여유분 분리 표시·신규 통계 기반 → 지갑별 예상 턴/소진일 분리·크레딧 만료 계획 → 장문 단가 구간 진입 사전 안내.</li>
+                <li><strong>2단계 · 비용 투명성 &amp; 지갑 예측 (v3.7.x 진행 중):</strong> 잔액 보정 미리보기·이력 및 보정 이전 로그 보호(<code>v3.7.0 완료</code>) → 보수적 계산 여유분 분리 표시·신규 통계 기반(<code>v3.7.1 완료</code>) → 지갑별 예상 턴/소진일 분리·크레딧 만료 계획 → 장문 단가 구간 진입 사전 안내.</li>
                 <li><strong>3단계 · 지출 분석 &amp; 리포트 (v3.8.x 예정):</strong> 이번 응답 비용 상승 원인 로컬 분석 · 캐시 순절약 효과 요약 · 사용 패턴 월간 리포트 강화 · 모델 변경 예상 비용 비교 고도화.</li>
                 <li><strong>4단계 · 실사용 추적 &amp; 안심 진단 (v3.9.x 예정):</strong> 호출별 지갑 차감 경로 확인 · ‘여기부터 얼마 썼지?’ 임시 구간 집계 · 백업 범위 구분/복원 미리보기 · 최초 1줄 설정 진단 및 제보용 요약 복사.</li>
                 <li><strong>5단계 · 중장기 구조 정비 (v4.0.0+ 장기) &amp; 정가·정책:</strong> 장기 누적 통계 월별 분리 저장 · 내부 코드/CSS 점진 정비 · <code>2027-01-01</code> 3.8 Flash 정가 전환 · <code>2027-01-12</code> Hydrogen 캐시 쓰기(1.25x)·모델별 배율/1시간 TTL 검토.</li>
