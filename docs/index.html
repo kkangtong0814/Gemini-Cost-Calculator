@@ -31,7 +31,7 @@
       --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
     }
 
-    html[data-theme="dark"] {
+    html[data-theme="dark"], #walk .gmock-shell[data-theme="dark"] {
       --bg: #12161e;
       --dot: rgba(226, 232, 240, 0.055);
       --surface: #191f2a;
@@ -1533,7 +1533,203 @@
     .gmock-danger-btn { width:100%; margin-top:8px; padding:7px 10px; border-radius:8px; border:1px solid #fecaca; background:#fef2f2; color:#dc2626; font-size:12px; font-weight:700; cursor:pointer; }
     .gmock-save-row { display:flex; justify-content:flex-end; margin-top:10px; }
     .gmock-save-btn { padding:7px 14px; border-radius:8px; border:none; background:var(--ink); color:var(--surface); font-size:12px; font-weight:700; cursor:pointer; }
-  </style>
+      .tour-open { height:44px; font-size:14px; padding:0 18px; gap:22px }
+    #preview .tour-open { display:flex; margin:0 auto 16px }
+    html:has(#walk[open]) { overflow:hidden }
+    #walk { width:min(940px,96vw); max-width:none; height:min(828px,94dvh); max-height:none;
+      margin:auto; padding:0; border:0; border-radius:20px; background:var(--surface);
+      color:var(--ink); box-shadow:0 20px 72px #0004; overflow:hidden; word-break:keep-all;
+      overflow-wrap:anywhere; font-variant-numeric:tabular-nums }
+    #walk::backdrop { background:#081323b8; backdrop-filter:blur(5px) }
+    .walk-grid { display:grid; height:100%; grid-template-columns:200px minmax(0,1fr) }
+    #walk aside { background:var(--surface-2); border-right:1px solid var(--line); display:flex; flex-direction:column; padding:24px 12px; overflow:auto }
+    .walk-brand { font-size:18px; font-weight:850; padding:0 10px 24px }
+    .walk-brand span { font-size:14px; color:var(--ink-2); margin-left:4px }
+    #walk nav { display:grid; gap:4px; margin-bottom:20px }
+    #walk nav button,.walk-tools button,.walk-tools select { font:inherit; font-weight:650; font-size:13px; border:0; cursor:pointer; background:transparent; color:inherit; border-radius:9px; min-height:40px; padding:0 10px }
+    #walk nav button { text-align:left; color:var(--ink-2); display:flex; gap:12px; align-items:center; min-height:46px }
+    #walk nav span { color:var(--ink-3); font-size:12px; width:16px; text-align:center }
+    #walk nav button:hover { background:var(--surface-3) }
+    #walk nav button[aria-current] { background:var(--surface); color:var(--ink); box-shadow:var(--shadow-sm) }
+    #walk nav [data-done] span { color:var(--accent-green); font-size:15px; font-weight:800 }
+    #walk aside small { margin-top:auto; padding:0 8px; color:var(--ink-2); line-height:1.7; font-size:12px }
+    #walk main { display:flex; flex-direction:column; min-height:0; min-width:0; overflow:auto }
+    .walk-tools { display:flex; align-items:center; padding:6px 14px 6px 24px; gap:8px }
+    .walk-tools b { margin-right:auto; color:var(--ink-2); font-size:13px }
+    .walk-tools button { min-width:40px; white-space:nowrap; flex:none }
+    .walk-tools button:hover { background:var(--surface-2) }
+    .walk-tools [data-forward] { background:var(--btn-bg); color:var(--btn-fg); padding-inline:14px }
+    .walk-tools [data-forward]:hover { background:var(--btn-bg); opacity:.85 }
+    .walk-tools button:disabled { opacity:.4; cursor:default }
+    .walk-search { position:relative; width:clamp(160px,21vw,240px); color:var(--ink-2); z-index:8 }
+    .walk-search svg { position:absolute; left:11px; top:50%; transform:translateY(-50%); pointer-events:none }
+    .walk-search input { display:block; width:100%; height:38px; padding:0 10px 0 36px; font:inherit; font-size:14px;
+      color:var(--ink); background:var(--surface-2); border:1px solid var(--line); border-radius:10px }
+    .walk-search input:focus { outline:2px solid var(--ink-2); outline-offset:1px }
+    .walk-search input::placeholder { color:var(--ink-3) }
+    #walkResults { position:absolute; top:calc(100% + 7px); right:0; width:min(410px,90vw); padding:5px;
+      border-radius:12px; box-shadow:var(--shadow-md); background:var(--surface); border:1px solid var(--line-strong);
+      max-height:min(390px,47dvh); overflow:auto; overscroll-behavior:contain; font-size:14px }
+    #walkResults button { display:block; width:100%; padding:10px 12px; text-align:left; white-space:normal; color:var(--ink); line-height:1.45 }
+    #walkResults small { display:block; color:var(--ink-2); margin-bottom:3px; font-size:12px; font-weight:500 }
+    #walkResults [aria-selected=true] { background:var(--surface-3) }
+    #walkResults p { padding:12px; margin:0 }
+    .walk-tools select { display:none; min-width:0; background:var(--surface-2); max-width:42% }
+    .walk-courses { display:flex; align-items:center; gap:4px; padding:4px 16px 10px; flex:none }
+    .walk-courses button { font:inherit; font-weight:700; font-size:13px; line-height:1.2; cursor:pointer; color:var(--ink-2); background:transparent; border:0; border-radius:8px; min-height:36px; padding:0 12px; white-space:nowrap }
+    .walk-courses button:hover { background:var(--surface-2) }
+    .walk-courses [aria-pressed=true] { background:var(--surface-3); color:var(--ink); box-shadow:inset 0 0 0 1px var(--line-strong) }
+    .walk-courses output { font-size:12px; margin-left:auto; color:var(--ink-2); font-weight:650; white-space:nowrap }
+    .walk-track { height:3px; flex:none; background:var(--surface-3) }
+    #walk .walk-sample { margin:0; font-size:12px; color:var(--ink-2); padding:9px 18px; line-height:1.45; border-top:1px solid var(--line); background:var(--surface); flex:none }
+    #walk .walk-sample::before { content:"연습 안내"; font-weight:750; color:var(--ink); margin-right:8px }
+    @media(max-width:540px){
+      .walk-courses { padding:0 8px 6px; gap:2px }
+      .walk-courses button { padding:0 7px; font-size:12px }
+      .walk-courses output { font-size:11px }
+      #walk .walk-sample { padding:7px 12px }
+    }
+    @media(max-height:520px) {
+      #walk .walk-courses { padding-block:0 }
+      #walk .walk-tools { padding-block:2px }
+      #walk .walk-search { order:0; width:130px }
+      #walk .walk-frame { min-height:80px }
+      #walk .walk-sample { padding:3px 8px; font-size:11px }
+    }
+    .walk-track i { display:block; height:100%; background:var(--ink) }
+    #walkHint { padding:16px 24px 20px }
+    #walkHint h2 { font-size:21px; line-height:1.4; margin:0; letter-spacing:-.04em }
+    #walkHint p { margin:6px 0 0; font-size:14px; line-height:1.55; color:var(--ink-2) }
+    .walk-frame { flex:1; position:relative; overflow:hidden; background:var(--surface-2); border-top:1px solid var(--line); min-height:130px }
+    .walk-scroll { position:absolute; inset:0; overflow:auto; overscroll-behavior:contain; padding:20px; scrollbar-width:thin }
+    #walk .gmock-shell { max-width:680px; width:100%; margin:auto }
+    .walk-ring { position:absolute; pointer-events:none; border:3px solid #00bd83; border-radius:12px;
+      box-shadow:0 0 0 2px #fff,0 0 0 9999px #0a172941; z-index:5 }
+    .walk-ring svg { position:absolute; right:-12px; bottom:-24px; filter:drop-shadow(0 2px 3px #0005) }
+    .walk-ring.flip svg { right:auto; left:5px; transform:scaleX(-1) }
+    .walk-ring.above svg { bottom:auto; top:-25px; rotate:180deg }
+    #walk .walk-target { cursor:pointer!important; outline:none; opacity:1!important }
+    #walk .walk-target:focus-visible { outline:2px solid var(--ink); outline-offset:1px }
+    #walk .p-chip-act,#walk .p-seg-btn,#walk .hw-cur-btn,#walk .gmock-chip { min-height:34px }
+    #walk .preview-tabs { padding:0 4px; gap:0 }
+    #walk .p-tab { flex:1; padding-inline:3px }
+    #walk .p-row,#walk .gmock-set-head,#walk .gmock-head,#walk .gmock-conn-bar,#walk .gmock-row-line { flex-wrap:wrap; gap:6px }
+    #walk .p-row > * { max-width:100%; white-space:normal }
+    #walk .gmock-head-l { flex-wrap:wrap }
+    #walk .walk-box { font-size:13px; padding:12px; border:1px solid var(--line-strong); border-radius:12px; background:var(--surface); margin:10px 0; line-height:1.65 }
+    .walk-row { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:8px 0; font-size:13px }
+    .walk-row strong { margin-right:auto }
+    .walk-note { background:var(--surface-2); color:var(--ink); padding:10px; border-radius:8px; margin:8px 0; font-size:13px }
+    #walk .walk-box button { white-space:normal }
+    #walk [hidden] { display:none!important }
+    #walk .walk-end { text-align:center; padding:36px 16px }
+    .walk-end h3 { font-size:24px; margin:10px 0 }
+    #walk .walk-end button { margin:8px; height:44px }
+    @media(prefers-reduced-motion:no-preference) {
+      .walk-ring svg { animation:walk-point 1.5s ease-in-out infinite alternate }
+      @keyframes walk-point { to { translate:0 5px } }
+      .walk-track i { transition:width .2s }
+    }
+    .walk-scroll { overflow-anchor:none }
+    #walk [data-demo=done] { width:100%; min-height:44px; margin-top:12px; background:var(--btn-bg); color:var(--btn-fg) }
+    #walk [data-demo=options] { padding:10px 0; font-weight:700 }
+    #walk .walk-target:not(.gmock-toggle) { min-width:40px; min-height:40px }
+    #walk .walk-target.gmock-toggle { position:relative }
+    #walk .walk-target.gmock-toggle::before { content:""; position:absolute; inset:-10px -4px }
+    #walk .walk-ring { pointer-events:none }
+    #walk .walk-tools button,#walk .walk-courses button { touch-action:manipulation }
+    #walk .p-live-head { flex-wrap:wrap; gap:8px }
+    #walk .p-cal-cell.spend { min-width:0 }
+    @media(max-width:540px) {
+      #walk .walk-courses button { min-height:40px }
+      #walk .walk-tools select,#walk .walk-tools button { min-height:42px }
+      #walk .walk-scroll { padding-bottom:40px }
+      #walk .walk-sample { font-size:11.5px; line-height:1.4 }
+      #walk .p-row-list .p-row { overflow-wrap:anywhere }
+      #walk .p-tab { padding-inline:1px }
+      #walk .gmock-set-head .hw-cur-seg { flex-wrap:wrap }
+      #walk input[type=search] { font-size:16px }
+      #walk .walk-end { padding:12px }
+    }
+    @media(max-height:450px) and (min-width:541px) {
+      #walk .walk-tools { flex-wrap:nowrap }
+      #walk .walk-search { order:0; min-width:92px; width:28% }
+      #walk .walk-tools select { max-width:29% }
+      #walkResults { width:min(300px,45vw); left:50%; right:auto; transform:translateX(-50%) }
+      #walk .walk-sample { display:none }
+      #walkHint { padding-block:4px }
+    }
+    #walkHint p { min-height:3.1em }
+    #walk .walk-tools button:focus-visible,#walk nav button:focus-visible { outline:2px solid var(--ink); outline-offset:1px }
+    @media (prefers-reduced-motion:no-preference) {
+      #walkHint.walk-change { animation:walk-arrive .16s ease-out }
+      @keyframes walk-arrive { from { opacity:.65; transform:translateY(2px) } }
+    }
+    @media(max-width:820px) {
+      .walk-grid { display:block }
+      #walk aside { display:none }
+      #walk main { height:100% }
+      .walk-tools select { display:block }
+      .walk-tools { padding:5px 8px 8px; gap:4px; flex-wrap:wrap }
+      .walk-search { order:1; width:100% }
+      .walk-search input { font-size:16px; height:38px }
+      #walkResults { width:100% }
+      .walk-tools button,.walk-tools select { font-size:12px; padding:0 6px }
+      .walk-tools b { font-size:12px; white-space:nowrap }
+      .walk-tools b span:first-child { display:none }
+      #walkHint { padding:12px 16px 14px }
+      #walkHint h2 { font-size:18px }
+      #walkHint p { font-size:13px }
+      .walk-scroll { padding:12px 8px 32px }
+      #walk .preview-stage { padding:10px }
+      #walk .p-tab { font-size:12px }
+      #walk .gmock-head-l .tag { display:none }
+      #walk .gmock-head { padding:8px }
+      #walk .gmock-head-l { font-size:12px; gap:4px }
+      #walk .p-cal-chip { overflow:hidden; font-size:9px }
+    }
+    @media(max-width:390px) {
+      .walk-tools button span { display:none }
+      .walk-tools button { min-width:42px }
+      .walk-tools select { flex:1 }
+    }
+    @media(max-width:540px),(max-height:520px) {
+      #walk { width:100%; height:100dvh; border-radius:0 }
+    }
+    @media(max-height:520px) {
+      #walkHint { padding:6px 12px }
+      #walkHint p { min-height:0 }
+      #walkHint h2 { font-size:16px }
+      #walkHint p { font-size:12px; margin:2px 0 }
+    }
+
+#walk .intro-only > :not(.walk-intro), #walk .recapping > :not(.walk-recap) {display:none}
+#walk .walk-intro { padding:16px; background:var(--surface-2) }
+#walk .walk-intro p { font-size:16px; padding:12px 0 }
+#walk .walk-intro .walk-box { margin:0; padding:18px }
+#walk .walk-intro .dialogue { margin:0 0 18px auto; width:fit-content; max-width:90%; padding:10px 14px; background:var(--surface-2); border-radius:14px 14px 2px 14px; font-size:14px }
+#walk .walk-intro .walk-box p { margin:0; padding:6px 0 16px }
+#walk .walk-intro time { margin-left:8px; font-size:12px; color:var(--ink-3) }
+#walk .walk-intro .walk-meta { margin-top:20px; padding-top:12px; border-top:1px dashed var(--line-strong); font-size:12px; color:var(--ink-2) }
+@media(max-width:540px) and (max-height:700px) {
+  #walk .walk-intro { padding:7px }
+  #walk .walk-intro .walk-box { padding:10px }
+  #walk .walk-intro .dialogue,#walk .walk-intro .walk-meta { display:none }
+  #walk .walk-intro .walk-box p { font-size:13px; line-height:1.45; padding:4px 0 10px }
+  #walk .walk-intro .p-badge-sample { padding:7px; gap:4px; margin-bottom:6px }
+  #walk .walk-scroll:has(.intro-only) { padding-block:7px }
+}
+@media(min-width:821px) and (min-height:680px){
+  #walk .walk-scroll:has(.intro-only) { display:grid; align-items:center }
+  #walk .walk-intro .walk-box { padding:24px }
+}
+#walk .walk-target { touch-action:manipulation }
+#walk .p-seg-bar { flex-wrap:wrap }
+#walk .p-seg-btn { padding-inline:6px }
+#walk .walk-recap { padding:10px }
+#walk .walk-recap p { margin:12px 0 }
+#walk .gmock-shell :is(button,summary,select):not(.walk-target) { cursor:default }
+</style>
 </head>
 <body>
 
@@ -1551,7 +1747,7 @@
           </svg>
         </span>
         <span>Gemini Cost Calculator</span>
-        <span class="brand-ver mono">v3.7.2</span>
+        <span class="brand-ver mono">v3.7.3</span>
       </a>
 
       <nav class="toc" id="tocNav" aria-label="섹션 이동">
@@ -1584,7 +1780,7 @@
           <div>
             <div class="hero-eyebrow mono">
               <span class="hero-eyebrow-dot"></span>
-              <span>SillyTavern Extension · v3.7.2 · 100% Local</span>
+              <span>SillyTavern Extension · v3.7.3 · 100% Local</span>
             </div>
             <h1>실리태번 API 비용을<br />가장 투명하게 계산하고 관리하세요.</h1>
             <p class="hero-desc">
@@ -1596,7 +1792,7 @@
               <button type="button" id="copyMainBtn" class="btn btn-ink" style="height:31px;padding:0 13px;">URL 복사</button>
             </div>
 
-            <div class="spec-strip">
+            <button type="button" class="btn btn-ink tour-open" aria-haspopup="dialog">GCC 따라 해보기 <span aria-hidden="true">→</span></button><div class="spec-strip" style="margin-top:16px">
               <div class="spec-cell">
                 <span class="spec-k">모델 자동 인식</span>
                 <span class="spec-v">21종 + 커스텀</span>
@@ -1631,15 +1827,15 @@
               <p class="hw-msg-text">“오늘도 즐거운 대화 되세요! 매 턴이 끝나면 말풍선 아래에 실측 API 비용과 캐시 절약액이 자동으로 기록돼요.”</p>
               <div class="hw-badge num">
                 <span class="hw-pill">Carbon</span>
-                <strong id="hwTurnText">184원 ($0.1314)</strong>
-                <span class="hw-pill hw-pill-save" id="hwSaveText">캐시 91% 절약</span>
-                <span style="color:var(--ink-3);" id="hwTotalText">· 누적 1,840원 ($1.3143)</span>
+                <strong id="hwTurnText">192원 ($0.14)</strong>
+                <span class="hw-pill hw-pill-save" id="hwSaveText">캐시 91% 적중</span>
+                <span style="color:var(--ink-3);" id="hwTotalText">· 누적 4,720원 ($3.37)</span>
               </div>
             </div>
 
             <div class="hw-wallet">
               <div class="hw-wallet-top">
-                <span class="hw-wallet-name">Vertex 선불 크레딧 지갑</span>
+                <span class="hw-wallet-name">메인 지갑 · Vertex · D-57</span>
                 <span class="hw-wallet-bal mono" id="hwWalletBal">$164.52 남음</span>
               </div>
               <div class="hw-bar"><div class="hw-bar-fill"></div></div>
@@ -1678,7 +1874,7 @@
                     <option value="hydrogen">Gemini 4 Hydrogen</option>
               <option value="helium">Gemini Helium</option>
                     <option value="neon">Gemini 4 Neon</option>
-                    <option value="flash38">Gemini 3.8 Flash (~12/31)</option>
+                    <option value="flash38">Gemini 3.8 Flash</option>
                     <option value="flash35">Gemini 3.5 Flash-Lite</option>
                     <option value="pro31">Gemini 3.1 Pro Preview (200k)</option>
                     <option value="flash31">Gemini 3.1 Flash-Lite</option>
@@ -1761,13 +1957,13 @@
         </div>
       </section>
 
-      <!-- 03. GCC 화면 미리보기 체험 (실제 v3.7.2 모달 UI 재현) -->
+      <!-- 03. GCC 화면 미리보기 체험 (실제 v3.7.3 모달 UI 재현) -->
       <section id="preview" class="section-card">
         <span class="sec-eyebrow mono">03 · LIVE UI PREVIEW</span>
         <h2 class="sec-h2">GCC 화면 미리 체험해 보기</h2>
-        <p class="sec-lead">실제 GCC v3.7.2의 4개 탭(현재 채팅 · 전체 내역 · 캐싱 분석 · 비용 설정)과 개편된 확장 설정(데이터 상태·선택형 백업)·접이식 계산 보정·월간 리포트(리캡/기존 영수증 전환)를 아래에서 직접 눌러 둘러볼 수 있습니다.</p>
+        <p class="sec-lead">실제 GCC v3.7.3의 4개 탭(현재 채팅 · 전체 내역 · 캐싱 분석 · 비용 설정)과 개편된 확장 설정(데이터 상태·선택형 백업)·접이식 계산 보정·월간 리포트(리캡/기존 영수증 전환)를 아래에서 직접 눌러 둘러볼 수 있습니다.</p>
 
-        <div class="gmock-shell">
+        <button type="button" class="btn btn-ink tour-open" aria-haspopup="dialog">GCC 따라 해보기 <span aria-hidden="true">→</span></button><div class="gmock-shell">
           <div class="gmock-head">
             <div class="gmock-head-l">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1778,7 +1974,7 @@
                 <path d="M10 14v3.5c0 1.33 2.46 2.4 5.5 2.4s5.5-1.07 5.5-2.4V14" />
               </svg>
               <span>Gemini 비용 계산기</span>
-              <span class="tag mono" style="margin:0;">v3.7.2</span>
+              <span class="tag mono" style="margin:0;">v3.7.3</span>
             </div>
             <div class="gmock-head-r">
               <button type="button" id="pToggleExtBtn" class="p-chip-act">⚙ 확장 설정</button>
@@ -1790,7 +1986,7 @@
               <span class="gmock-conn-dot"></span>
               <span>Vertex AI (비글로벌 +10% · 보수적 +2%) · Carbon</span>
             </span>
-            <span class="mono" style="font-size:11px;">입력 $4.488 · 캐시 $0.2244 · 출력 $22.44</span>
+            <span class="mono" style="font-size:11px;">입력 $4.49 · 캐시 $0.22 · 출력 $22.44</span>
           </div>
 
           <div class="preview-tabs" role="tablist">
@@ -1804,27 +2000,27 @@
             <!-- 탭 1: 현재 채팅 -->
             <div class="p-panel active" data-ppanel="chat">
               <div class="gmock-intro-row">
-                <span class="gmock-intro-txt">현재 채팅방의 예상·실측 비용과 모델별 비교를 계산해 드려요.</span>
+                <span class="gmock-intro-txt">깡통 · 첫 번째 대화　|　예상·실측 비용</span>
                 <button type="button" class="p-chip-act" style="background:var(--ink);color:var(--surface);border-color:var(--ink);opacity:0.85;cursor:default;" title="실제 확장에서 동작하는 버튼입니다 (미리보기 전용)" disabled>배지 일괄 적용 (미리보기)</button>
               </div>
               <div class="p-badge-sample">
                 <span class="tag tag-dark" style="margin:0;">Carbon</span>
-                <strong>192원 ($0.1455)</strong>
+                <strong>192원 ($0.14)</strong>
                 <span style="font-size:11px;color:var(--ink-3);">(+2%)</span>
                 <span class="tag" style="margin:0;">리롤+1 · 384원</span>
                 <span style="color:var(--ink-3);">·</span>
-                <span>누적 4,720원 ($3.5758)</span>
+                <span>누적 4,720원 ($3.37)</span>
               </div>
               <div class="kpi-grid kpi-grid-3" style="margin-bottom:12px;">
                 <div class="kpi primary" style="padding:12px;">
                   <div class="kpi-k">이번 턴 (#23)</div>
                   <div class="kpi-v num" style="font-size:18px;">192원</div>
-                  <div class="kpi-s mono">$0.1455 · 2,601t</div>
+                  <div class="kpi-s mono">$0.14 · 2,601t</div>
                 </div>
                 <div class="kpi" style="padding:12px;">
                   <div class="kpi-k">누적 예상 (Carbon)</div>
                   <div class="kpi-v num" style="font-size:18px;">약 4,720원</div>
-                  <div class="kpi-s mono">$3.5758 · 리롤+1</div>
+                  <div class="kpi-s mono">$3.37 · 리롤+1</div>
                 </div>
                 <div class="kpi" style="padding:12px;">
                   <div class="kpi-k">다음 1턴 예상</div>
@@ -1835,26 +2031,26 @@
               <div class="p-row-list">
                 <div class="p-row strong">
                   <span>Gemini 4 Carbon <span class="gmock-plat">AIS</span><span class="gmock-plat gmock-plat-v">Vertex</span></span>
-                  <span class="mono">$6.9968 · 약 9,236원</span>
+                  <span class="mono">$3.37 · 약 4,720원</span>
                 </div>
                 <div class="p-row">
                   <span>
                     Gemini 4 Argon <span class="gmock-plat gmock-plat-v">Vertex</span>
                     <button type="button" class="gmock-info-btn" data-ginfo="AI Studio(AIS) Argon은 지원이 종료되어 Carbon으로 연결됩니다." aria-label="Argon 안내">i</button>
                   </span>
-                  <span class="mono">$6.9968 · 약 9,236원</span>
+                  <span class="mono">$3.37 · 약 4,720원</span>
                 </div>
                 <div class="p-row">
                   <span>Gemini 4 Hydrogen <span class="gmock-plat">AIS</span><span class="gmock-plat gmock-plat-v">Vertex</span></span>
-                  <span class="mono">$2.6238 · 약 3,463원</span>
+                  <span class="mono">$1.26 · 약 1,770원</span>
                 </div>
                 <div class="p-row">
                   <span>Gemini Helium <span class="gmock-plat">AIS</span><span class="gmock-plat gmock-plat-v">Vertex</span></span>
-                  <span class="mono">$2.6238 · 약 3,463원</span>
+                  <span class="mono">$1.26 · 약 1,770원</span>
                 </div>
                 <div class="p-row">
                   <span>Gemini 4 Neon <span class="gmock-plat">AIS</span><span class="gmock-plat gmock-plat-v">Vertex</span></span>
-                  <span class="mono">$5.2476 · 약 6,927원</span>
+                  <span class="mono">$2.53 · 약 3,540원</span>
                 </div>
               </div>
               <div id="gmockInfoToast" class="gmock-info-toast" role="status"></div>
@@ -1864,16 +2060,16 @@
             <div class="p-panel" data-ppanel="cache">
               <div class="p-live-head">
                 <strong style="font-size:12.5px;">호출 간격별 내 실측 캐시 적중률</strong>
-                <button type="button" id="pCacheGuideBtn" class="p-chip-act" title="클릭 시 실전 가이드를 확인할 수 있어요">! 실전 가이드</button>
+                <button type="button" id="pCacheGuideBtn" class="p-chip-act" aria-label="캐싱 적중률 실전 가이드" aria-expanded="false" aria-controls="pCacheGuideBox" title="실전 가이드">!</button>
               </div>
               <div class="p-row-list">
                 <div class="p-row strong"><span>평균 실측 캐시 적중률 (최근 60턴)</span><span class="mono">84% · 14,280원 절약</span></div>
                 <div class="p-row"><span>캐시 풀 미스 (0%)</span><span class="mono">2회 (3.3%)</span></div>
-                <div class="p-row"><span>최근 타임라인 · 12/18 21:39 · Carbon</span><span class="mono" style="color:var(--accent-green);">91% 적중</span></div>
+                <div class="p-row"><span>최근 타임라인 · 12/31 21:39 · Carbon</span><span class="mono" style="color:var(--accent-green);">91% 적중</span></div>
               </div>
               <div id="pCacheGuideBox" class="p-cguide-box hidden">
                 <strong>캐싱 적중률 실전 가이드 (미리보기)</strong><br />
-                1. 배지 ‘약’ 여부 확인(스트리밍 끄고 2턴 테스트) · 2. 앞부분 4,096t 고정 · 3. Gemini 4 뒤쪽 2,050t 재계산 이해 · 4. 모델/추론/도구 변경 시 첫 턴 0% 정상 (KV 캐시) · 5. 간격·경로 유지
+                배지에 ‘약’이 붙으면 추정값이에요. 실측 기록에서 캐시가 0%라면 최소 입력 길이, 앞부분 변경과 호출 간격을 확인하세요.<div style="text-align:right;margin-top:8px"><button type="button" id="pCacheConfirm" class="p-chip-act">확인</button></div>
               </div>
               <div class="chart-bars" aria-hidden="true">
                 <div class="chart-col"><div class="chart-rect" style="height:92%;"></div><span class="chart-lbl">0~1분</span></div>
@@ -1889,7 +2085,7 @@
               <div id="pLiveMainView">
                 <div class="p-row strong" style="flex-direction:column;align-items:stretch;margin-bottom:10px;border-radius:11px;">
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-                    <span>Vertex 지갑 <span class="tag mono">D-57</span> <span class="gmock-plat">1번계정, ex-extension</span></span>
+                    <span>메인 지갑 · Vertex <span class="tag mono">D-57</span> <span class="gmock-plat">메인 키 · 메인 프로필</span></span>
                     <span class="mono">$164.52 남음</span>
                   </div>
                   <div class="bar-track"><div class="bar-fill" style="width:55%;"></div></div>
@@ -1903,19 +2099,19 @@
                 </div>
 
                 <div class="p-live-head">
-                  <strong style="font-size:12.5px;">2026년 12월 요약 · 총 100건</strong>
+                  <strong style="font-size:12.5px;">2026년 12월 요약</strong>
                   <div style="display:flex;gap:6px;">
                     <button type="button" id="pCsvBtn" class="p-chip-act" title="일별 요약 + 최근 상세 로그 100건을 CSV로 내보낼 수 있어요">CSV</button>
-                    <button type="button" id="pGoRcptBtn" class="p-chip-act">월간 영수증</button>
+                    <button type="button" id="pGoRcptBtn" class="p-chip-act">월간 리포트</button>
                   </div>
                 </div>
                 <div class="p-mini-grid">
                   <div class="p-mini-card">
-                    <span><strong>실측 캐시 적중률</strong> · <span class="gmock-saved-txt">약 4,820원 절약</span></span>
+                    <span><strong>실측 캐시 적중률</strong> · <span class="gmock-saved-txt">약 14,280원 절약</span></span>
                     <strong class="mono">84%</strong>
                   </div>
                   <div class="p-mini-card">
-                    <span><strong>추론(생각) 비용</strong> · 약 3,710원</span>
+                    <span><strong>추론(생각) 비용</strong> · 약 20,520원</span>
                     <strong class="mono">18%</strong>
                   </div>
                 </div>
@@ -1933,7 +2129,7 @@
               <div id="pLiveReceiptView" class="p-rcpt-hidden">
                 <div class="p-live-head" style="margin-bottom:10px;">
                   <strong style="font-size:12.5px;">월간 영수증 요약 미리보기 (실제 확장은 4장 인터랙티브 리캡 지원)</strong>
-                  <button type="button" id="pBackLiveBtn" class="p-chip-act">← 전체 내역으로</button>
+                  <button type="button" id="pBackLiveBtn" class="p-chip-act">닫기</button>
                 </div>
                 <div class="p-rcpt-paper">
                   <div class="p-rcpt-brand">
@@ -1957,10 +2153,10 @@
                   <div class="p-rcpt-sec">
                     <div class="p-rcpt-head-bar">
                       <span id="pRcptDayTitle" style="font-size:11.5px;font-weight:800;color:var(--ink-2);">일자별 비용 정리</span>
-                      <button type="button" id="pRcptToggle" class="p-rcpt-toggle active">목록으로 보기</button>
+                      <button type="button" id="pRcptToggle" class="p-rcpt-toggle">달력으로 보기</button>
                     </div>
-                    <div id="pRcptList" class="p-rcpt-hidden" style="display:flex;flex-direction:column;gap:4px;max-height:190px;overflow-y:auto;padding-right:2px;"></div>
-                    <div id="pRcptCal">
+                    <div id="pRcptList" style="display:flex;flex-direction:column;gap:4px;max-height:190px;overflow-y:auto;padding-right:2px;"></div>
+                    <div id="pRcptCal" class="p-rcpt-hidden">
                       <div id="pCalGrid" class="p-cal-grid"></div>
                       <div id="pCalDetail" class="p-cal-detail mono">날짜 칸을 클릭해 일자별 상세를 확인해 보세요</div>
                     </div>
@@ -1978,11 +2174,11 @@
                 </div>
                 <div class="p-row-list">
                   <div class="p-row strong">
-                    <span>1번 Vertex 지갑 <span class="gmock-plat">계정1키, ex-extension</span></span>
+                    <span>메인 지갑 · Vertex <span class="gmock-plat">메인 키 · 메인 프로필</span></span>
                     <span class="mono">$164.52 남음</span>
                   </div>
                   <div class="p-row">
-                    <span>엔화 크레딧 지갑 <span class="gmock-plat">계정2키</span></span>
+                    <span>엔화 지갑 <span class="gmock-plat">엔화 키</span></span>
                     <span class="mono">¥25,592 남음</span>
                   </div>
                 </div>
@@ -2097,7 +2293,7 @@
             <div class="p-panel" data-ppanel="extset">
               <div class="gmock-intro-row">
                 <strong style="font-size:13px;">⚙ 확장 설정 (표시 · 알림 · 데이터 관리)</strong>
-                <button type="button" id="pCloseExtBtn" class="p-chip-act">← 탭으로 돌아가기</button>
+                <button type="button" id="pCloseExtBtn" class="p-chip-act" aria-label="닫기">✕</button>
               </div>
               <div class="gmock-set-box">
                 <div class="gmock-set-head"><span>표시</span></div>
@@ -2208,7 +2404,7 @@
               <tr><td><strong>Gemini 4 Hydrogen</strong></td><td>$1.50</td><td>$0.075</td><td>$7.50</td></tr>
               <tr><td><strong>Gemini Helium</strong></td><td>$1.50</td><td>$0.075</td><td>$7.50</td></tr>
               <tr><td><strong>Gemini 4 Neon</strong></td><td>$3.00</td><td>$0.15</td><td>$15.00</td></tr>
-              <tr id="priceRowFlash38"><td><strong>Gemini 3.8 Flash</strong> (~12/31)</td><td>$0.75</td><td>$0.075</td><td>$3.75</td></tr>
+              <tr id="priceRowFlash38"><td><strong>Gemini 3.8 Flash</strong></td><td>$1.50</td><td>$0.15</td><td>$7.50</td></tr>
               <tr><td><strong>Gemini 3.5 Flash-Lite</strong></td><td>$0.30</td><td>$0.03</td><td>$2.50</td></tr>
               <tr><td><strong>Gemini 3.1 Pro Preview</strong> (200k 초과 시 상승)</td><td>$2.00 / $4.00</td><td>$0.20 / $0.40</td><td>$12.00 / $18.00</td></tr>
               <tr><td><strong>Gemini 3.1 Flash-Lite</strong></td><td>$0.25</td><td>$0.025</td><td>$1.50</td></tr>
@@ -2469,8 +2665,20 @@
         <div class="log-timeline">
           <div class="log-card latest">
             <div class="log-head">
-              <div><span class="tag tag-dark mono">v3.7.2</span><strong>마이너 · 긴급 핫픽스 · 지갑별 소진 예상 · 크레딧 만료 계획 · 중계 주소 매칭 · QR 수정 &amp; 최적화</strong></div>
+              <div><span class="tag tag-dark mono">v3.7.3</span><strong>마이너 업데이트 · 장문 단가 구간 진입 사전 안내 · 3.8 Flash 정가 확정 · 키 라벨 표기 명확화</strong></div>
               <span class="tag mono" style="margin:0;">최신</span>
+            </div>
+            <button type="button" class="btn" data-open-update aria-haspopup="dialog" aria-controls="walk">v3.7.3 새 기능 따라 해보기 →</button>
+            <ul>
+              <li><strong>장문 단가 구간 진입 사전 안내 &amp; 선택형 임계 알림:</strong> 장문 단가 상승이 있는 모델(<code>200k</code> · <code>272k</code> · <code>100k</code>)에서 <code>[현재 채팅]</code> 탭에 임계값까지 남은 토큰과 진입 시 구간별 1턴 예상 비용 차이를 조용히 안내합니다(선택 프리셋/실측 모델 기준 구분). <code>⚙ 확장 설정</code>에서 선택형 1회 임계 알림(<code>끄기</code>·<code>80%</code>·<code>90%</code>)도 켤 수 있습니다.</li>
+              <li><strong><code>Gemini 3.8 Flash</code> 정가 확정 (2027-01-01 09:00 KST):</strong> 프로모션 종료에 맞춰 기본 단가를 정가(<code>$1.50 / $0.15 / $7.50</code>)로 확정하고 <code>(~12/31)</code> 표기를 정리했습니다.</li>
+              <li><strong>지갑 <code>키 라벨</code> 명확화 · 단가표/UI <code>00.XX</code> 통일 &amp; 튜토리얼 바로가기:</strong> 지갑 추가·편집 화면을 <code>+키 라벨</code> · <code>+프로필</code> · <code>+주소</code>로 다듬고 단가표·화면 달러 표기를 <code>00.XX</code> 반올림으로 통일했습니다. 공식 홈페이지 9개 주제·62단계 <strong>GCC 따라 해보기</strong> 튜토리얼을 공개했으며, GCC 창 상단 <code>튜토리얼 확인하기</code> 버튼으로 바로 열 수 있습니다.</li>
+            </ul>
+          </div>
+
+          <div class="log-card">
+            <div class="log-head">
+              <div><span class="tag mono">v3.7.2</span><strong>마이너 · 긴급 핫픽스 · 지갑별 소진 예상 · 크레딧 만료 계획 · 중계 주소 매칭 · QR 수정 &amp; 최적화</strong></div>
             </div>
             <ul>
               <li><strong>지갑별 예상 턴 · 잔여일 완전 분리:</strong> 선택한 지갑에 실제 차감된 유료 메인 호출만으로 남은 턴(<code>메인만</code>)을 계산하고, 해당 지갑의 일별 차감(<code>byWallet</code>)만으로 잔여일을 예측해 타 지갑 사용량의 간섭을 제거했습니다. 표본이 2일 미만일 때는 섣부른 일수 외삽 대신 <code>지갑별 속도 집계 중</code>을 표시합니다.</li>
@@ -2505,16 +2713,16 @@
           <details class="log-card" style="background:var(--surface-2);cursor:pointer;">
             <summary class="log-head" style="list-style:none;margin:0;cursor:pointer;">
               <div><span class="tag mono">ROADMAP</span><strong>집중 검수 및 순차 업데이트 전체 로드맵 (1~5단계 · 정가/정책)</strong></div>
-              <span class="tag tag-dark mono" style="margin:0;">2단계 진행 중 · v3.7.2 반영 ▾</span>
+              <span class="tag tag-dark mono" style="margin:0;">2단계 완료 · v3.7.3 반영 ▾</span>
             </summary>
             <div style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--line);cursor:default;">
               <ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.7;color:var(--ink-2);">
                 <li><strong>1단계 · 데이터 보호 · 성능 · 호환성 (완료):</strong> 월간 리포트 1클릭 전환·<code>4,000건 LRU</code>(<code>v3.6.3</code>), 탭 지연 렌더링·선택형 백업·손상 격리·다중 탭 동기화·429 배지 보존(<code>v3.6.4</code>), 타사 확장 이중 집계 차단·캐시 미제공 통일·삭제/모바일 보강(<code>v3.6.5</code>) 완료.</li>
-                <li><strong>2단계 · 비용 투명성 &amp; 지갑 예측 (v3.7.x 진행 중):</strong> 잔액 보정 미리보기·이력 및 보정 이전 로그 보호(<code>v3.7.0 완료</code>) → 보수적 계산 여유분 분리 표시·로컬 통계 확장(<code>v3.7.1 완료</code>) → 지갑별 예상 턴/소진일 분리·크레딧 만료 계획(<code>v3.7.2 완료</code>) → 장문 단가 구간 진입 사전 안내.</li>
+                <li><strong>2단계 · 비용 투명성 &amp; 지갑 예측 (완료):</strong> 잔액 보정 미리보기·이력 및 보정 이전 로그 보호(<code>v3.7.0</code>) → 보수적 계산 여유분 분리 표시·로컬 통계 확장(<code>v3.7.1</code>) → 지갑별 예상 턴/소진일 분리·크레딧 만료 계획·중계 주소 매칭·QR 수정(<code>v3.7.2</code>) → 장문 단가 구간 진입 사전 안내(<code>v3.7.3 완료</code>).</li>
                 <li><strong>3단계 · 지출 분석 &amp; 리포트 (v3.8.x 예정):</strong> 이번 응답 비용 상승 원인 로컬 분석 · 캐시 순절약 효과 요약 · 사용 패턴 월간 리포트 강화 · 모델 변경 예상 비용 비교 고도화.</li>
                 <li><strong>4단계 · 실사용 추적 &amp; 안심 진단 (v3.9.x 예정):</strong> 호출별 지갑 차감 경로 확인 · ‘여기부터 얼마 썼지?’ 임시 구간 집계 · 백업 범위 구분/복원 미리보기 · 최초 1줄 설정 진단 및 제보용 요약 복사.</li>
-                <li><strong>5단계 · 중장기 구조 정비 (v4.0.0+ 장기) &amp; 정가·정책:</strong> 장기 누적 통계 월별 분리 저장 · 내부 코드/CSS 점진 정비 · <code>2027-01-01</code> 3.8 Flash 정가 확정(<code>v3.7.3 예정</code> · 자동 전환 내장) · <code>2027-01-12</code> Hydrogen 캐시 쓰기(1.25x)·모델별 배율/1시간 TTL 검토.</li>
-                <li><strong>GCC 튜토리얼 (Coming Soon):</strong> 현재 많은 기능이 추가되어, 조만간 누구나 쉽게 따라올 수 있는 GCC 튜토리얼을 추가할 예정입니다.</li>
+                <li><strong>5단계 · 중장기 구조 정비 (v4.0.0+ 장기) &amp; 정가·정책:</strong> 장기 누적 통계 월별 분리 저장 · 내부 코드/CSS 점진 정비 · <code>2027-01-01</code> 3.8 Flash 정가 확정(<code>v3.7.3 완료</code>) · <code>2027-01-12</code> Hydrogen 캐시 쓰기(1.25x)·모델별 배율/1시간 TTL 검토.</li>
+                <li><strong>GCC 인터랙티브 튜토리얼 (완료):</strong> 공식 홈페이지에서 9개 주제·62단계로 직접 눌러 보며 익히는 <strong>GCC 따라 해보기</strong> 튜토리얼을 추가했습니다(<code>v3.7.3 완료</code>).</li>
               </ul>
             </div>
           </details>
@@ -2621,7 +2829,7 @@
             </div>
             <ul>
               <li><strong>일일·월간 예산 통화 단위 선택 (<code>원화 ₩</code> · <code>달러 $</code> · <code>엔화 ¥</code>):</strong> <code>[비용 설정]</code> 탭에서 하루 <code>$10</code>·<code>¥1,500</code>처럼 원하는 통화로 일일·월간 한도를 설정할 수 있으며, 80% 경고·100% 초과 알림과 <code>[전체 내역]</code> 진행률 바가 선택한 통화 기준으로 동작합니다.</li>
-              <li><strong>래퍼 확장 호환성 보강 &amp; Gemini Helium 정식 표기 정리:</strong> 호출 스택을 감싸는 일부 서드파티 래퍼 확장(<code>ex-extension</code> 등) 병행 시 메인 채팅이 확장으로 오분류되어 이중 집계되거나 캐싱 실측이 누락되던 문제를 해결하고, 정식 출시된 <code>Gemini Helium</code>(<code>gemini-helium</code>)의 출시 전 안내 문구를 정리했습니다.</li>
+              <li><strong>래퍼 확장 호환성 보강 &amp; Gemini Helium 정식 표기 정리:</strong> 호출 스택을 감싸는 일부 서드파티 래퍼 확장(<code>예시확장</code> 등) 병행 시 메인 채팅이 확장으로 오분류되어 이중 집계되거나 캐싱 실측이 누락되던 문제를 해결하고, 정식 출시된 <code>Gemini Helium</code>(<code>gemini-helium</code>)의 출시 전 안내 문구를 정리했습니다.</li>
             </ul>
           </div>
 
@@ -2632,7 +2840,7 @@
             <ul>
               <li><strong><code>Gemini Helium</code> (<code>gemini-helium</code>) 선제 추가:</strong> <code>4</code>가 붙지 않는 모델명을 자동 인식(<code>AIS / Vertex</code> · Hydrogen 동일 예측 단가 $1.50/$0.075/$7.50)하며, 모델 옆 ⓘ 안내 버튼으로 정식 출시 전 예측 기준임을 표시합니다.</li>
               <li><strong>리롤(재생성) 집중 개선 &amp; 429 빈 응답 유령 과금 차단:</strong> <code>1/1</code> Regenerate 시 메시지 객체가 교체되어도 리롤 비용을 보존하고, 429 실패 후 재시도 시 이전 턴 비용 섞임과 프록시 keep-alive 공백(<code>→ 1</code>) 유령 과금을 원천 차단했습니다.</li>
-              <li><strong>다계정 프로필·확장 지갑 분리 &amp; QA 버그 7건 수정:</strong> 요청 시점 스냅샷 + 요청 본문(<code>secret_id</code>/<code>custom_url</code>) 역추적, 확장명(<code>ex-extension</code> 등) 보조 지정, 충전·보정 후 임박 알림 재무장, <code>¥</code>/<code>엔</code>/<code>JPY</code> 금액 입력 지원, 백업 <code>proxyMult</code> 보존 등을 반영했습니다.</li>
+              <li><strong>다계정 프로필·확장 지갑 분리 &amp; QA 버그 7건 수정:</strong> 요청 시점 스냅샷 + 요청 본문(<code>secret_id</code>/<code>custom_url</code>) 역추적, 확장명(<code>예시확장</code> 등) 보조 지정, 충전·보정 후 임박 알림 재무장, <code>¥</code>/<code>엔</code>/<code>JPY</code> 금액 입력 지원, 백업 <code>proxyMult</code> 보존 등을 반영했습니다.</li>
             </ul>
           </div>
 
@@ -2934,7 +3142,48 @@
     </main>
   </div>
 
-  <script>
+  <dialog id="walk" aria-label="GCC 따라 해보기">
+  <div class="walk-grid">
+    <aside>
+      <div class="walk-brand">GCC <span>따라 해보기</span></div>
+      <nav aria-label="연습 주제"></nav>
+      <small>예시 데이터로만 연습해요.<br>실제 설정과 잔액은 그대로예요.</small>
+    </aside>
+    <main>
+      <div class="walk-tools">
+        <select aria-label="연습 주제"></select>
+        <b><span></span><span></span></b>
+        <div class="walk-search" role="search">
+          <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
+          <input type="search" aria-label="튜토리얼 단계 검색" placeholder="기능 검색" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="walkResults" aria-expanded="false">
+          <div id="walkResults" role="listbox" aria-label="검색 결과" hidden></div>
+        </div>
+        <button type="button" data-back><span aria-hidden="true">← </span>이전</button>
+        <button type="button" data-forward>다음<span aria-hidden="true"> →</span></button>
+        <button type="button" data-close aria-label="따라 하기 닫기">✕</button>
+      </div>
+      <div class="walk-courses" role="group" aria-label="튜토리얼 코스">
+        <button type="button" data-course="quick">빠른 시작</button>
+        <button type="button" data-course="all">전체</button>
+        <button type="button" data-course="update">v3.7.3 업데이트</button>
+        <output aria-label="전체 완료 단계"></output>
+      </div>
+      <div class="walk-track"><i></i></div>
+      <div id="walkHint" aria-live="polite" aria-atomic="true">
+        <h2></h2><p></p>
+      </div>
+      <div class="walk-frame">
+        <div class="walk-scroll"></div>
+        <div class="walk-ring" aria-hidden="true">
+          <svg width="29" height="33" viewBox="0 0 29 33" fill="#0b0f17" stroke="white" stroke-width="2" stroke-linejoin="round"><path d="M3 2L26 17L16 18L22 28L16 31L10 20L3 27Z"/></svg>
+        </div>
+      </div>
+      <p class="walk-sample"></p>
+    </main>
+  </div>
+</dialog>
+
+<script>
     (function () {
       const REPO_URL = "https://github.com/kkangtong0814/Gemini-Cost-Calculator";
       const root = document.documentElement;
@@ -2983,9 +3232,7 @@
         hydrogen:   { i: 1.50, c: 0.075, o: 7.50,  ih: 1.50, ch: 0.075, oh: 7.50,  isGemini: true },
         helium:     { i: 1.50, c: 0.075, o: 7.50,  ih: 1.50, ch: 0.075, oh: 7.50,  isGemini: true },
         neon:       { i: 3.00, c: 0.15,  o: 15.00, ih: 3.00, ch: 0.15,  oh: 15.00, isGemini: true },
-        flash38:    Date.now() >= Date.parse("2027-01-01T00:00:00Z")
-          ? { i: 1.50, c: 0.15,  o: 7.50,  ih: 1.50, ch: 0.15,  oh: 7.50,  isGemini: true }
-          : { i: 0.75, c: 0.075, o: 3.75,  ih: 0.75, ch: 0.075, oh: 3.75,  isGemini: true },
+        flash38:    { i: 1.50, c: 0.15,  o: 7.50,  ih: 1.50, ch: 0.15,  oh: 7.50,  isGemini: true },
         flash35:    { i: 0.30, c: 0.03,  o: 2.50,  ih: 0.30, ch: 0.03,  oh: 2.50,  isGemini: true },
         pro31:      { i: 2.00, c: 0.20,  o: 12.00, ih: 4.00, ch: 0.40,  oh: 18.00, th: 200000, isGemini: true },
         flash31:    { i: 0.25, c: 0.025, o: 1.50,  ih: 0.25, ch: 0.025, oh: 1.50,  isGemini: true },
@@ -3004,12 +3251,6 @@
       };
 
       const simIds = ["simModel", "simIn", "simOut", "simRate", "simCache", "simReg", "simFlex"];
-      if (Date.now() >= Date.parse("2027-01-01T00:00:00Z")) {
-        const f38Opt = document.querySelector('#simModel option[value="flash38"]');
-        if (f38Opt) f38Opt.textContent = "Gemini 3.8 Flash";
-        const f38Row = document.getElementById("priceRowFlash38");
-        if (f38Row) f38Row.innerHTML = "<td><strong>Gemini 3.8 Flash</strong></td><td>$1.50</td><td>$0.15</td><td>$7.50</td>";
-      }
       function fmtRate(v) {
         const clean = Math.round((Number(v) || 0) * 10000) / 10000;
         if (Number.isInteger(clean)) return "$" + clean;
@@ -3083,9 +3324,11 @@
       });
       runSim();
 
-      // 4. GCC 화면 미리보기 탭 전환
-      const pTabs = document.querySelectorAll(".p-tab");
-      const pPanels = document.querySelectorAll(".p-panel");
+      function initPreview(root){
+const byId=id=>root.querySelector("#"+id);
+// 4. GCC 화면 미리보기 탭 전환
+      const pTabs = root.querySelectorAll(".p-tab");
+      const pPanels = root.querySelectorAll(".p-panel");
       const activatePreviewTab = (target) => {
         pTabs.forEach(t => t.classList.toggle("active", t.getAttribute("data-ptab") === target));
         pPanels.forEach(p => p.classList.toggle("active", p.getAttribute("data-ppanel") === target));
@@ -3095,35 +3338,43 @@
       });
 
       // 4-0. v3.4.0 [전체 내역] 5종 세그먼트 탭 & 캐싱 가이드 미리보기 체험
+      const DEC_DEMO = [
+        [1, 18, 2840], [2, 14, 2190], [3, 9, 1420], [4, 22, 3680], [5, 29, 5120], [6, 34, 6810],
+        [7, 18, 3240], [8, 16, 2540], [10, 19, 3110], [11, 15, 2410], [12, 38, 6540], [13, 31, 5210],
+        [14, 12, 1890], [15, 17, 2730], [16, 13, 2080], [18, 24, 3960], [19, 46, 8420], [20, 35, 6120],
+        [21, 14, 2240], [22, 19, 3050], [24, 27, 4580], [25, 41, 7180], [26, 33, 5640], [27, 28, 4790],
+        [28, 15, 2360], [29, 18, 2910], [30, 21, 3420], [31, 30, 7520]
+      ];
+      // 월간 영수증과 미리보기는 같은 날짜별 예시와 환율을 사용한다.
+      const EX=1400;
+      const totalKrw=DEC_DEMO.reduce((a,x)=>a+x[2],0);
+      const totalCalls=DEC_DEMO.reduce((a,x)=>a+x[1],0);
+      const mainCalls=totalCalls-92, mainKrw=totalKrw-10260;
+      const cost=(label,count,krw)=>({left:label+' ('+count+'회)',right:'$'+(krw/EX).toFixed(2)+' · '+krw.toLocaleString('ko-KR')+'원'});
+      root.querySelector('#pLiveMainView .p-live-head strong').textContent='12월 · '+totalCalls+'건 · '+totalKrw.toLocaleString('ko-KR')+'원';
       const LIVE_SEG_DEMO = {
         logs: [
-          { left: '<span class="tag tag-dark">메인</span>Carbon · kkangtong', right: '21:39 · 192원' },
-          { left: '<span class="tag">QR</span>Carbon · qrsample', right: '21:35 · 166원' },
-          { left: '<span class="tag">확장</span>my-proxy-model <span class="tag">+단가</span> · ex-extension', right: '21:30 · 17원' }
+          {left:'<span class="tag tag-dark">메인</span>Carbon · 깡통',right:'21:39 · 192원'},
+          {left:'<span class="tag">QR</span>Hydrogen · 예시QR',right:'21:35 · 166원'},
+          {left:'<span class="tag">확장</span>3.8 Flash · 예시확장',right:'21:32 · 28원'},
+          {left:'<span class="tag">미등록</span>example-model <span class="tag">+단가</span>',right:'21:30 · 17원'}
         ],
         model: [
-          { left: 'Carbon (72회)', right: '$12.4800 · 16,474원' },
-          { left: '3.8 Flash (41회)', right: '$1.8200 · 2,402원' },
-          { left: 'Hydrogen (12회)', right: '$1.3060 · 1,724원' }
+          cost('Carbon',mainCalls-6,mainKrw-996),cost('3.8 Flash',91,10243),
+          cost('Hydrogen',6,996),cost('example-model',1,17)
         ],
         cat: [
-          { left: '<span class="tag tag-dark">메인</span>94회 호출 (중 qrsample 6회)', right: '$13.9545 · 18,420원' },
-          { left: '<span class="tag">확장</span>ex-extension (26회)', right: '$1.3100 · 1,729원' },
-          { left: '<span class="tag">요약</span>자동 요약 (5회)', right: '$0.3415 · 451원' }
+          cost('메인 · 예시QR 6회 포함',mainCalls,mainKrw),
+          cost('예시확장',86,9800),cost('자동 요약',5,443),cost('기타 · 미등록',1,17)
         ],
-        daily: [
-          { left: '오늘 (2026-12-07) · 18회', right: '3,240원' },
-          { left: '어제 (2026-12-06) · 34회', right: '6,810원' },
-          { left: '12-05 (2026-12-05) · 29회', right: '5,120원' }
-        ],
+        daily: DEC_DEMO.slice(-3).reverse().map(([d,c,k])=>({left:'12월 '+d+'일 · '+c+'회',right:k.toLocaleString('ko-KR')+'원'})),
         chat: [
-          { left: 'kkangtong (38회)', right: '$6.4200 · 8,474원' },
-          { left: 'kkangtong · kkang 에피소드 (21회)', right: '$3.8100 · 5,029원' },
-          { left: 'kkang 테스트 방 (9회)', right: '$0.9200 · 1,214원' }
+          cost('깡통 · 첫 번째 대화',24,4720),cost('깡통 · 두 번째 대화',320,60000),
+          cost('깡통 · 세 번째 대화',mainCalls-344,mainKrw-64720),cost('확장 · 부가기능',92,10260)
         ]
       };
-      const pLiveSegList = document.getElementById("pLiveSegList");
-      const pSegBtns = document.querySelectorAll(".p-seg-btn");
+      const pLiveSegList = byId("pLiveSegList");
+      const pSegBtns = root.querySelectorAll(".p-seg-btn");
       const renderPreviewSeg = (seg) => {
         if (!pLiveSegList) return;
         const rows = LIVE_SEG_DEMO[seg] || LIVE_SEG_DEMO.logs;
@@ -3138,17 +3389,17 @@
           renderPreviewSeg(btn.getAttribute("data-pseg"));
         });
       });
-      const pGoRcptBtn = document.getElementById("pGoRcptBtn");
-      const pBackLiveBtn = document.getElementById("pBackLiveBtn");
-      const pLiveMainView = document.getElementById("pLiveMainView");
-      const pLiveReceiptView = document.getElementById("pLiveReceiptView");
+      const pGoRcptBtn = byId("pGoRcptBtn");
+      const pBackLiveBtn = byId("pBackLiveBtn");
+      const pLiveMainView = byId("pLiveMainView");
+      const pLiveReceiptView = byId("pLiveReceiptView");
       if (pGoRcptBtn && pLiveMainView && pLiveReceiptView) {
         pGoRcptBtn.addEventListener("click", () => {
           pLiveMainView.classList.add("p-rcpt-hidden");
           pLiveReceiptView.classList.remove("p-rcpt-hidden");
         });
       }
-      const pCsvBtn = document.getElementById("pCsvBtn");
+      const pCsvBtn = byId("pCsvBtn");
       if (pCsvBtn) {
         pCsvBtn.addEventListener("click", () => {
           const orig = pCsvBtn.textContent;
@@ -3162,22 +3413,22 @@
           pLiveMainView.classList.remove("p-rcpt-hidden");
         });
       }
-      document.querySelectorAll("[data-ptab-jump]").forEach(btn => {
+      root.querySelectorAll("[data-ptab-jump]").forEach(btn => {
         btn.addEventListener("click", () => activatePreviewTab(btn.getAttribute("data-ptab-jump")));
       });
 
       // 4-0-1. 모달 미리보기 내 인포(i) 버튼, 환율 탭, 알림 칩 체험
-      const gmockInfoToast = document.getElementById("gmockInfoToast");
-      document.querySelectorAll(".gmock-info-btn").forEach(btn => {
+      const gmockInfoToast = byId("gmockInfoToast");
+      root.querySelectorAll(".gmock-info-btn").forEach(btn => {
         btn.addEventListener("click", () => {
           if (!gmockInfoToast) return;
           gmockInfoToast.textContent = btn.getAttribute("data-ginfo") || "";
           gmockInfoToast.classList.add("show");
         });
       });
-      const gRateBtns = document.querySelectorAll("[data-grate]");
-      const gRateUsd = document.getElementById("gmockRateUsd");
-      const gRateJpy = document.getElementById("gmockRateJpy");
+      const gRateBtns = root.querySelectorAll("[data-grate]");
+      const gRateUsd = byId("gmockRateUsd");
+      const gRateJpy = byId("gmockRateJpy");
       gRateBtns.forEach(btn => {
         btn.addEventListener("click", () => {
           const t = btn.getAttribute("data-grate");
@@ -3186,66 +3437,59 @@
           if (gRateJpy) gRateJpy.style.display = t === "jpy" ? "block" : "none";
         });
       });
-      document.querySelectorAll("[data-rchip]").forEach(chip => {
+      root.querySelectorAll("[data-rchip]").forEach(chip => {
         chip.addEventListener("click", () => {
           const grp = chip.getAttribute("data-rchip");
-          document.querySelectorAll('[data-rchip="' + grp + '"]').forEach(c => c.classList.toggle("active", c === chip));
+          root.querySelectorAll('[data-rchip="' + grp + '"]').forEach(c => c.classList.toggle("active", c === chip));
         });
       });
-      const gAlertDesc = document.getElementById("gmockAlertDesc");
-      document.querySelectorAll("[data-galert]").forEach(chip => {
+      const gAlertDesc = byId("gmockAlertDesc");
+      root.querySelectorAll("[data-galert]").forEach(chip => {
         chip.addEventListener("click", () => {
           const v = chip.getAttribute("data-galert");
-          document.querySelectorAll("[data-galert]").forEach(c => c.classList.toggle("active", c === chip));
+          root.querySelectorAll("[data-galert]").forEach(c => c.classList.toggle("active", c === chip));
           if (gAlertDesc) gAlertDesc.textContent = v === "off" ? "알림 끄기" : (v + "% 이하 시 콘솔 확인 안내");
         });
       });
-      const pCacheGuideBtn = document.getElementById("pCacheGuideBtn");
-      const pCacheGuideBox = document.getElementById("pCacheGuideBox");
+      const pCacheGuideBtn = byId("pCacheGuideBtn");
+      const pCacheGuideBox = byId("pCacheGuideBox");
       if (pCacheGuideBtn && pCacheGuideBox) {
-        pCacheGuideBtn.addEventListener("click", () => pCacheGuideBox.classList.toggle("hidden"));
+        const showGuide=open=>{
+          pCacheGuideBox.classList.toggle("hidden",!open);
+          pCacheGuideBtn.setAttribute("aria-expanded",String(open));
+        };
+        pCacheGuideBtn.addEventListener("click",()=>showGuide(pCacheGuideBox.classList.contains("hidden")));
+        byId("pCacheConfirm").addEventListener("click",()=>showGuide(false));
       }
 
       // 4-1. 미리보기 2026년 12월(한 달 풀 샘플) 영수증 · 달력 렌더링 및 전환
-      const DEC_DEMO = [
-        [1, 18, 2840], [2, 14, 2190], [3, 9, 1420], [4, 22, 3680], [5, 29, 5120], [6, 34, 6810],
-        [7, 18, 3240], [8, 16, 2540], [10, 19, 3110], [11, 15, 2410], [12, 38, 6540], [13, 31, 5210],
-        [14, 12, 1890], [15, 17, 2730], [16, 13, 2080], [18, 24, 3960], [19, 46, 8420], [20, 35, 6120],
-        [21, 14, 2240], [22, 19, 3050], [24, 27, 4580], [25, 41, 7180], [26, 33, 5640], [27, 28, 4790],
-        [28, 15, 2360], [29, 18, 2910], [30, 21, 3420], [31, 30, 5140]
-      ];
-      const pRcptToggle = document.getElementById("pRcptToggle");
-      const pRcptList = document.getElementById("pRcptList");
-      const pRcptCal = document.getElementById("pRcptCal");
-      const pCalGrid = document.getElementById("pCalGrid");
-      const pCalDetail = document.getElementById("pCalDetail");
+      const pRcptToggle = byId("pRcptToggle");
+      const pRcptList = byId("pRcptList");
+      const pRcptCal = byId("pRcptCal");
+      const pCalGrid = byId("pCalGrid");
+      const pCalDetail = byId("pCalDetail");
 
       if (pCalGrid && pRcptList) {
-        const EX = 1400;
         const dows = ["일", "월", "화", "수", "목", "금", "토"];
         const byDay = new Map(DEC_DEMO.map(([d, c, k]) => [d, { day: d, calls: c, krw: k, usd: k / EX }]));
-        const totalKrw = DEC_DEMO.reduce((a, x) => a + x[2], 0);
         const totalUsd = totalKrw / EX;
-        const totalCalls = DEC_DEMO.reduce((a, x) => a + x[1], 0);
         const maxKrw = Math.max(...DEC_DEMO.map(x => x[2]));
-        const mainKrw = Math.round(totalKrw * 0.91);
         const auxKrw = totalKrw - mainKrw;
-        const thinkKrw = Math.round(totalKrw * 0.34);
-        const mainCalls = Math.round(totalCalls * 0.86);
+        const thinkKrw = Math.round(totalKrw * 0.18);
         const auxCalls = totalCalls - mainCalls;
         const dailyAvg = Math.round(totalKrw / 31);
 
-        document.getElementById("pRcptSub").textContent = "2026년 12월 이용 명세서 · 활동 " + DEC_DEMO.length + "일 / " + totalCalls + "회 (체험 샘플)";
-        document.getElementById("pRcptTotalKrw").textContent = totalKrw.toLocaleString() + "원";
-        document.getElementById("pRcptTotalUsd").textContent = "$" + totalUsd.toFixed(2) + " · 일평균 " + dailyAvg.toLocaleString() + "원";
-        document.getElementById("pRcptMainLbl").textContent = "메인 채팅 (" + mainCalls + "회)";
-        document.getElementById("pRcptMainVal").textContent = mainKrw.toLocaleString() + "원 ($" + (mainKrw / EX).toFixed(2) + ")";
-        document.getElementById("pRcptAuxLbl").textContent = "확장 · 부가기능 (" + auxCalls + "회)";
-        document.getElementById("pRcptAuxVal").textContent = auxKrw.toLocaleString() + "원 ($" + (auxKrw / EX).toFixed(2) + ")";
-        document.getElementById("pRcptThinkVal").textContent = "약 " + thinkKrw.toLocaleString() + "원 ($" + (thinkKrw / EX).toFixed(2) + ")";
-        document.getElementById("pRcptNextVal").textContent = "약 " + totalKrw.toLocaleString() + "원 ($" + totalUsd.toFixed(2) + ")";
-        document.getElementById("pRcptNextSub").textContent = "31일 경과 · 일평균 " + dailyAvg.toLocaleString() + "원 기준";
-        document.getElementById("pRcptDayTitle").textContent = "일자별 비용 정리 (" + DEC_DEMO.length + "일)";
+        byId("pRcptSub").textContent = "2026년 12월 이용 명세서 · 활동 " + DEC_DEMO.length + "일 / " + totalCalls + "회 (체험 샘플)";
+        byId("pRcptTotalKrw").textContent = totalKrw.toLocaleString() + "원";
+        byId("pRcptTotalUsd").textContent = "$" + totalUsd.toFixed(2) + " · 일평균 " + dailyAvg.toLocaleString() + "원";
+        byId("pRcptMainLbl").textContent = "메인 채팅 (" + mainCalls + "회)";
+        byId("pRcptMainVal").textContent = mainKrw.toLocaleString() + "원 ($" + (mainKrw / EX).toFixed(2) + ")";
+        byId("pRcptAuxLbl").textContent = "확장 · 부가기능 (" + auxCalls + "회)";
+        byId("pRcptAuxVal").textContent = auxKrw.toLocaleString() + "원 ($" + (auxKrw / EX).toFixed(2) + ")";
+        byId("pRcptThinkVal").textContent = "약 " + thinkKrw.toLocaleString() + "원 ($" + (thinkKrw / EX).toFixed(2) + ")";
+        byId("pRcptNextVal").textContent = "약 " + totalKrw.toLocaleString() + "원 ($" + totalUsd.toFixed(2) + ")";
+        byId("pRcptNextSub").textContent = "31일 경과 · 일평균 " + dailyAvg.toLocaleString() + "원 기준";
+        byId("pRcptDayTitle").textContent = "일자별 비용 정리 (" + DEC_DEMO.length + "일)";
 
         pRcptList.innerHTML = DEC_DEMO.map(([d, c, k]) => {
           const dow = dows[new Date(2026, 11, d).getDay()];
@@ -3293,16 +3537,48 @@
         });
       }
 
-      // 5. 히어로 라이브 프리뷰 통화 전환 (원·달러 / 원·엔화 / 3통화 — data-hwcur 전용 스코프)
+      // v3.6.0 미리보기 토글 · 세그먼트 · 확장 설정 패널 전환
+      root.querySelectorAll("[data-gtoggle]").forEach(btn => {
+        btn.addEventListener("click", () => btn.classList.toggle("on"));
+      });
+      root.querySelectorAll("[data-gseg]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const grp = btn.getAttribute("data-gseg");
+          root.querySelectorAll('[data-gseg="' + grp + '"]').forEach(b => b.classList.toggle("active", b === btn));
+        });
+      });
+      const pToggleExtBtn = byId("pToggleExtBtn");
+      const pCloseExtBtn = byId("pCloseExtBtn");
+      let lastPreviewTab = "chat";
+      const showExtPreview = (open) => {
+        if (open) {
+          const cur = root.querySelector(".p-tab.active");
+          if (cur) lastPreviewTab = cur.getAttribute("data-ptab") || "chat";
+          root.querySelectorAll(".p-tab").forEach(t => t.classList.remove("active"));
+          root.querySelectorAll(".p-panel").forEach(p => p.classList.toggle("active", p.getAttribute("data-ppanel") === "extset"));
+        } else {
+          root.querySelectorAll(".p-tab").forEach(t => t.classList.toggle("active", t.getAttribute("data-ptab") === lastPreviewTab));
+          root.querySelectorAll(".p-panel").forEach(p => p.classList.toggle("active", p.getAttribute("data-ppanel") === lastPreviewTab));
+        }
+      };
+      if (pToggleExtBtn) pToggleExtBtn.addEventListener("click", () => showExtPreview(true));
+      if (pCloseExtBtn) pCloseExtBtn.addEventListener("click", () => showExtPreview(false));
+
+      
+}
+const original=document.querySelector(".gmock-shell");
+const template=original.cloneNode(true);
+initPreview(original);
+// 5. 히어로 라이브 프리뷰 통화 전환 (원·달러 / 원·엔화 / 3통화 — data-hwcur 전용 스코프)
       const hwBtns = document.querySelectorAll("[data-hwcur]");
       const hwTurnText = document.getElementById("hwTurnText");
       const hwTotalText = document.getElementById("hwTotalText");
       const hwWalletBal = document.getElementById("hwWalletBal");
       const hwWalletKrw = document.getElementById("hwWalletKrw");
       const HW_MODES = {
-        both: { turn: "184원 ($0.1314)", total: "· 누적 1,840원 ($1.3143)", bal: "$164.52 남음", krw: "약 230,328원" },
-        krw_jpy: { turn: "184원 (¥20)", total: "· 누적 1,840원 (¥204)", bal: "¥25,592 남음", krw: "약 230,328원 (100¥=900원)" },
-        all: { turn: "184원 ($0.1314 · ¥20)", total: "· 누적 1,840원 ($1.3143 · ¥204)", bal: "$164.52 남음", krw: "약 230,328원 · ¥25,592" }
+        both: { turn: "192원 ($0.14)", total: "· 누적 4,720원 ($3.37)", bal: "$164.52 남음", krw: "약 230,328원" },
+        krw_jpy: { turn: "192원 (¥21)", total: "· 누적 4,720원 (¥524)", bal: "¥25,592 남음", krw: "약 230,328원 (100¥=900원)" },
+        all: { turn: "192원 ($0.14 · ¥21)", total: "· 누적 4,720원 ($3.37 · ¥524)", bal: "$164.52 남음", krw: "약 230,328원 · ¥25,592" }
       };
       hwBtns.forEach(btn => {
         btn.addEventListener("click", () => {
@@ -3316,34 +3592,517 @@
         });
       });
 
-      // v3.6.0 미리보기 토글 · 세그먼트 · 확장 설정 패널 전환
-      document.querySelectorAll("[data-gtoggle]").forEach(btn => {
-        btn.addEventListener("click", () => btn.classList.toggle("on"));
-      });
-      document.querySelectorAll("[data-gseg]").forEach(btn => {
-        btn.addEventListener("click", () => {
-          const grp = btn.getAttribute("data-gseg");
-          document.querySelectorAll('[data-gseg="' + grp + '"]').forEach(b => b.classList.toggle("active", b === btn));
-        });
-      });
-      const pToggleExtBtn = document.getElementById("pToggleExtBtn");
-      const pCloseExtBtn = document.getElementById("pCloseExtBtn");
-      let lastPreviewTab = "chat";
-      const showExtPreview = (open) => {
-        if (open) {
-          const cur = document.querySelector(".p-tab.active");
-          if (cur) lastPreviewTab = cur.getAttribute("data-ptab") || "chat";
-          document.querySelectorAll(".p-tab").forEach(t => t.classList.remove("active"));
-          document.querySelectorAll(".p-panel").forEach(p => p.classList.toggle("active", p.getAttribute("data-ppanel") === "extset"));
-        } else {
-          document.querySelectorAll(".p-tab").forEach(t => t.classList.toggle("active", t.getAttribute("data-ptab") === lastPreviewTab));
-          document.querySelectorAll(".p-panel").forEach(p => p.classList.toggle("active", p.getAttribute("data-ppanel") === lastPreviewTab));
+            // Guided practice uses the same preview initializer, with a fresh DOM per chapter.
+      (() => {
+        const dialog = document.getElementById('walk');
+        const ui = s => dialog.querySelector(s);
+        const scroller = ui('.walk-scroll'), ring = ui('.walk-ring');
+        const marker = document.createComment('preview');
+        const topics = [];
+        const button = (id, label) => '<button type="button" class="p-chip-act" data-demo="'+id+'">'+label+'</button>';
+        const row = (title, content) => '<div class="walk-row"><strong>'+title+'</strong>'+content+'</div>';
+        const box = content => '<div class="walk-box">'+content+'</div>';
+        const note = text => '<div class="walk-note">'+text+'</div>';
+        let shell, chapter=0, index=0, target, rebuilding=false, opener;
+        const trail=[];
+        const back=ui('[data-back]'), forward=ui('[data-forward]');
+        const hint=ui('#walkHint');
+        hint.onanimationend=()=>hint.classList.remove('walk-change');
+        const q = s => shell.querySelector(s);
+        const tab = name => '[data-ptab="'+name+'"]';
+        const panel = name => '[data-ppanel="'+name+'"]';
+        const demo = id => '[data-demo="'+id+'"]';
+        const add = (s, html, where='beforeend') => q(s).insertAdjacentHTML(where,html);
+        const set = (s, text) => q(s).textContent=text;
+        function enable(s,label) {
+          const el=q(s);
+          el.disabled=false;
+          el.removeAttribute('title');
+          if(label) el.textContent=label;
         }
-      };
-      if (pToggleExtBtn) pToggleExtBtn.addEventListener("click", () => showExtPreview(true));
-      if (pCloseExtBtn) pCloseExtBtn.addEventListener("click", () => showExtPreview(false));
+        const showTab = name => q(tab(name)).click();
+        function topic(name,setup,steps) { topics.push({name,setup,steps}); }
+        const live = tab('live'), settings = tab('settings'), ext='#pToggleExtBtn';
+        const chatPanel=panel('chat'), prefs=panel('settings'), more=panel('extset');
+        const wallet=prefs+' .gmock-set-box';
+        const dataBox=more+' .gmock-set-box:has(.gmock-ext-grid)';
+        topic('채팅 비용과 배지', () => {
+          const badge = q('.p-badge-sample');
+          add('.gmock-head','<div class="walk-intro"><div class="walk-box"><div class="dialogue">어제 얘기하던 그 섬, 기억나?</div><b>깡통</b><time>21:39</time><p>물론이지. 썰물 때만 걸어서 갈 수 있는 섬이잖아. 내일 아침에 같이 가 볼까?</p>'+badge.outerHTML+'<div class="walk-meta">첫 번째 대화 · 23번째 답변　/　메인 지갑 · Vertex</div></div></div>','beforebegin');
+          shell.classList.add('intro-only');
+          add(chatPanel+' .p-row-list',row('모델별 비용 비교',button('price','?')),'beforebegin');
+          add(chatPanel+' .p-row-list','<details class="walk-box"><summary>타사 모델 비교 펼쳐보기</summary>'+row('Claude Sonnet 5.6','예상 5,240원')+row('GPT-6.3','예상 6,480원')+'</details>','afterend');
+          enable(chatPanel+' .gmock-intro-row button','배지 일괄 적용');
+        },[
+          ['.walk-intro .p-badge-sample','답변 아래의 비용 배지를 눌러보세요','깡통의 이번 답변은 192원이에요. 리롤(답변 재생성) +1은 이전 시도까지 합쳐 384원을 썼다는 뜻이에요.',()=>{
+            shell.classList.remove('intro-only'); q('.walk-intro').remove();
+          }],
+          [chatPanel+' .gmock-intro-row button','이전 메시지에도 배지를 붙여보세요','‘약’은 추정치예요. 다음 턴은 약 168원, 캐시가 빗나가면 약 420원이에요. 배지를 일괄 적용해도 AI를 호출하지 않아요.',()=>add('.p-badge-sample',note('추정 배지를 적용했어요. 기존 실측 배지는 유지돼요.'),'afterend')],
+          [demo('price'),'모델별 비용 비교 옆의 ?를 눌러보세요','같은 대화의 모델별 예상 금액을 비교해 보세요. 단가표에서 3.8 Flash의 입력·캐시·출력 가격을 확인할 수 있어요.',()=>add(chatPanel+' .p-row-list',box('<b>100만 토큰당 USD · 예시</b>'+row('3.8 Flash','입력 $1.50 · 캐시 $0.15 · 출력 $7.50')+row('3.1 Pro Preview','입력 $2.00 → 200k 초과 시 $4.00')),'beforebegin')],
+          [demo('price'),'물음표(?)를 다시 눌러 단가표를 닫으세요','3.8 Flash는 100만 입력 토큰에 $1.50입니다. 실제 확장에서는 단가표 바깥을 눌러도 닫혀요.',()=>q(demo('price')).closest('.walk-row').nextElementSibling.remove()],
+          [chatPanel+' summary','타사 모델 비교를 펼쳐보세요','Claude·GPT 등은 기본으로 접혀 있어요. 선택하거나 최근에 감지한 모델은 위에 표시돼요.'],
+          [live,'전체 내역으로 이동하세요','현재 채팅의 예상액과 여러 채팅방에서 실제로 기록한 지출을 구분해 보세요.']
+        ]);
+        topic('호출별 지출',()=>{showTab('live');set('#pGoRcptBtn','월간 리포트')},[
+          ['[data-pseg=model]','모델별 지출을 확인하세요','최근 로그에는 호출별 비용이 쌓여요. 제공사에서 사용량이나 청구액을 보내면 우선 반영하고, 없으면 추정해요.'],
+          ['[data-pseg=cat]','용도·확장을 눌러보세요','깡통과 대화할 때는 Carbon, 예시QR(빠른 답변)에는 Hydrogen을 썼어요. 예시확장은 3.8 Flash를 사용했어요.'],
+          ['[data-pseg=daily]','일자별 지출을 열어보세요','메인 호출 564회 중 예시QR이 6회예요. 예시확장과 요약은 별도로 집계돼요. 날짜별로 지출이 많았던 날을 찾아보세요.'],
+          ['[data-pseg=chat]','채팅방별로 비교하세요','날짜별 합계에서 많이 쓴 날을 찾았다면, 이번에는 어느 방에서 많이 썼는지 확인하세요.'],
+          ['[data-pseg=logs]','최근 로그로 돌아가세요','채팅방별 사용액을 확인했어요. 개별 요청은 최근 로그에서 살펴볼 수 있어요.'],
+          ['#pCsvBtn','CSV 내보내기를 체험하세요','일별 요약과 최근 상세 로그를 표로 저장할 때 사용해요. 연습에서는 파일을 다운로드하지 않아요.',()=>add('.p-live-head',note('CSV 체험 완료 · 일별 요약과 최근 호출 기록'),'afterend')],
+          ['#pGoRcptBtn','월간 리포트를 열어보세요','CSV로 정리할 수 있는 항목을 확인했어요. 이번에는 한 달 지출을 네 장의 리캡으로 살펴보세요.']
+        ]);
+        const receipt='#pLiveReceiptView';
+        function recap(n) {
+          const pages=[
+            ['총 지출 요약',q('#pRcptTotalKrw').textContent,'메인 채팅과 확장 비용을 합산해요. 보수적 계산을 쓰면 여유분도 구분해 보여줘요.'],
+            ['최다 지출 분석','Gemini 4 Carbon','모델과 용도별 지출을 비교해요. 추론 비용은 총액에 이미 포함돼요.'],
+            ['소비 페이스 · 예상',q('#pRcptNextVal').textContent,q('#pRcptNextSub').textContent],
+            ['일자별 · 달력','12월 19일 · 8,420원','달력에서 지출이 큰 날을 골라보세요.']
+          ];
+          const [label,amount,desc]=pages[n];
+          q('.walk-recap').innerHTML=box(row('월간 리포트',button('classic','기존 영수증'))+'<p>0'+(n+1)+' / 04　'+label+'</p><strong style="font-size:22px">'+amount+'</strong><p>'+desc+'</p>'+(n<3?button('slide','다음 ›'):''));
+        }
+        topic('월간 리포트',()=>{
+          showTab('live'); set('#pGoRcptBtn','월간 리포트');
+          add(receipt,'<div class="walk-recap"></div>','afterbegin');
+          q('#pGoRcptBtn').click();
+          q(receipt).classList.add('recapping');recap(0);
+        },[
+          [demo('slide'),'총액 아래의 다음을 눌러보세요','기준 비용에 보수적 여유분을 더한 값이 GCC 반영액이에요. 어떤 모델에 가장 많이 썼는지 볼까요?',()=>recap(1)],
+          [demo('slide'),'다음 장에서 소비 페이스를 확인하세요','모델·용도·추론 비용을 본 뒤 다음 달 예상으로 넘어가세요.',()=>recap(2)],
+          [demo('slide'),'일자별 달력으로 넘겨보세요','다음 달 예상은 지금까지의 지출 속도를 기준으로 계산한 값이에요.',()=>recap(3)],
+          [demo('classic'),'기존 영수증으로 전환하세요','기존 영수증을 누르면 한 장으로 볼 수 있어요. 이미 영수증이 열려 있으면 ‘리캡 보기’로 전환할 수 있어요.',()=>{q(receipt).classList.remove('recapping');q('.walk-recap').remove()}],
+          ['#pRcptToggle','달력으로 보기를 눌러보세요','처음에는 일자별 목록이 열려요. 달력으로 바꾸면 지출이 큰 날을 한눈에 확인할 수 있어요.'],
+          ['#pCalGrid .spend','달력에서 1일을 선택하세요','날짜 칸을 누르면 그날의 금액과 호출 횟수가 달력 아래에 표시돼요.'],
+          ['#pBackLiveBtn','닫기를 눌러 전체 내역으로 돌아가세요','1일은 18회 호출에 2,840원이에요. 실제 확장은 마지막으로 선택한 리캡 또는 기존 영수증 형식을 기억해요.']
+        ]);
+        topic('캐싱 분석',()=>showTab('live'),[
+          [tab('cache'),'캐싱 분석 탭을 열어보세요','전체 내역의 절약액을 보고 어떤 조건에서 캐시가 잘 적용됐는지 확인해 보세요.'],
+          ['#pCacheGuideBtn','느낌표(!)를 눌러 가이드를 열어보세요','캐시 적중률은 입력 토큰 중 재사용된 비율이에요. 예시 평균은 84%예요. 실측 기록이 부족하면 분석 대신 안내가 나와요.'],
+          ['#pCacheConfirm','가이드를 읽고 확인을 누르세요','입력이 짧거나 앞부분이 바뀌면 캐시가 적용되지 않을 수 있어요. 실제 확장에서는 별도 창에서 자세한 가이드를 볼 수 있어요.'],
+          [settings,'비용 설정으로 이동하세요','실측 정보가 없는 환경에서는 계산 보정의 추정 캐시 적중률과 고정 프롬프트 설정을 사용할 수 있어요.']
+        ]);
+        topic('지갑과 잔액 보정',()=> {
+          showTab('settings');
+          add(wallet,row('크레딧 관리',button('wallet','+ 지갑 추가하기')));
+        },[
+          [demo('wallet'),'지갑 추가하기를 눌러보세요','달러·원화·엔화로 계정별 지갑을 만들 수 있어요. 예시로 Vertex 계정의 이름, 잔액과 만료일을 채워뒀어요.',()=>add(wallet,box('<b>보조 지갑 · Vertex</b>'+row('초기 잔액','$100.00 · 만료 D-30')+row('자동 매칭',button('key','+키 라벨')+button('profile','+프로필')+button('host','+주소'))+'<div class="walk-match"></div>'+button('add','+ 지갑 추가')))],
+          [demo('key'),'+키 라벨을 눌러보세요','현재 키 라벨을 찾을 때만 이 버튼이 보여요. 없으면 자동 매칭 칸에 라벨을 직접 적으세요. API 키 원문은 넣지 마세요.',()=>add('.walk-match',note('보조 키 · Vertex'))],
+          [demo('add'),'예시 지갑을 추가하세요','여기서는 미리 채운 보조 지갑을 사용해요. 실제 확장에서는 계정명, 통화, 잔액과 만료일을 직접 설정하세요.',()=>{
+            q(demo('add')).closest('.walk-box').remove();
+            add(wallet,box('<b>보조 지갑 · Vertex　D-30</b>'+row('보조 키','$100.00')+'<div>잔액 예측은 사용 기록이 쌓이면 표시돼요.</div>'+row('잔액 관리',button('edit','편집')+button('adjust','보정'))));
+          }],
+          [demo('edit'),'지갑 편집을 열어보세요','이미 등록한 지갑의 이름, 제공사, 매칭 조건과 만료일은 여기서 바꿔요.',()=>add(wallet,box('<b>지갑 편집 · 보조 지갑</b>'+row('제공사','Vertex')+row('자동 매칭','보조 키 '+button('addProfile','+프로필')+button('addHost','+주소'))+'<div class="walk-keys"></div>'+button('saveEdit','저장')))],
+          [demo('addProfile'),'연결 프로필을 추가하세요','활성 연결 프로필이 있어야 +프로필이 보여요. 여기서는 보조 프로필을 연결할게요.',()=>add('.walk-keys',note('보조 프로필'))],
+          [demo('addHost'),'중계 주소를 불러오세요','현재 중계 도메인을 확인할 수 있을 때만 +주소가 보여요. 같은 키를 여러 중계에서 쓸 때 주소로 구별할 수 있어요.',()=>add('.walk-keys',note('proxy.example'))],
+          [demo('saveEdit'),'편집한 내용을 저장하세요','연습용 프로필과 도메인을 확인해 보세요. 실제 연결 정보는 읽지 않아요.',()=>{q(demo('saveEdit')).closest('.walk-box').remove();add(wallet+' .walk-box',note('보조 프로필 · proxy.example'))}],
+          [demo('adjust'),'지갑 보정으로 실제 잔액과 맞춰보세요','제공사 콘솔에서 확인한 잔액을 입력하는 기능이에요. 여기서는 보조 지갑만 연습하며, 메인 지갑의 $164.52는 그대로예요.',()=>add(wallet,box('<b>크레딧 잔액 보정</b>'+row('GCC 예상 잔액','$100.00')+row('실제 콘솔 잔액','$98.50')+note('차이 −$1.50 · 다른 환경에서 사용')+button('record','보정 및 기록')))],
+          [demo('record'),'차이를 확인하고 보정 및 기록을 누르세요','차액에는 청구 지연이나 다른 환경의 사용도 포함될 수 있어요. 실제 계산 오차로 단정하지 말고 사유를 함께 남겨두세요.',()=>{q(demo('record')).closest('.walk-box').remove();q(wallet+' .walk-box').innerHTML='<b>보조 지갑 · $98.50</b>'+note('최근 잔액 보정 이력　$100.00 → $98.50')}],
+          [live,'전체 내역에서 지갑을 확인하세요','보조 지갑의 잔액이 98.50달러로 바뀌었어요. 남은 턴은 해당 지갑의 유료 메인 호출, 잔여일은 지갑별 사용 기록으로 계산해요.',()=>add('#pLiveMainView',note('보조 지갑 · $98.50 남음 · D-30'),'afterbegin')]
+        ]);
+        topic('모델과 요금',()=>{
+          showTab('live');
+          add('#pLiveMainView',note('보조 지갑 · $98.50 남음 · D-30'),'afterbegin');
+          q('#pLiveSegList .p-row:last-child .tag:last-child').outerHTML=button('register','+단가');
+        },[
+          [demo('register'),'미등록 모델 옆의 +단가를 눌러보세요','자동으로 알아보지 못한 모델은 임시 단가로 기록돼요. +단가로 이름과 인식 키워드를 비용 설정에 가져오세요.',()=>{
+            showTab('settings');
+            add(prefs+' .gmock-set-box:nth-child(3)',box('<b>직접 입력 (Custom) · example-model</b>'+row('자동 인식 키워드','example-model')+row('예시 단가 · 1M당 USD','입력 2 · 캐시 0.2 · 출력 8')+button('preset','+ 프리셋 추가')));
+          }],
+          [demo('preset'),'예시 프리셋을 추가하세요','프리셋은 모델별 단가를 저장해 두는 설정이에요. 실제 확장에서는 단가를 등록하고 임시 계산한 기록을 다시 계산할 수 있어요.',()=>q(demo('preset')).closest('.walk-box').innerHTML=note('example-model 등록 완료 · 예시 단가 적용')],
+          [prefs+' [data-gtoggle]','Vertex 비글로벌 할증을 꺼보세요','단일 리전에서 적용하는 10% 할증이에요. 여기서는 글로벌 경로로 바꾸는 상황을 연습해요.'],
+          ['[data-gseg=tier]:last-child','Flex 티어를 선택해 보세요','이번에는 Flex를 지원하는 AI Studio 경로 예시예요. Vertex에는 적용하지 않아요. 자동을 쓰면 감지한 티어로 계산해요.'],
+          ['.gmock-calib summary','계산 보정을 펼쳐보세요','중계 요금이 다르면 위의 배수 메뉴를 사용하세요. 계산 보정에는 여유분과 추정 캐시 설정이 있어요.'],
+          ['.gmock-calib [data-gtoggle]','보수적 계산 모드를 꺼보세요','보수적 계산은 예상 비용에 여유분을 더하는 기능이에요. 1~50%를 정할 수 있고, 이 예시에서는 2%를 더했어요.',()=>set('.gmock-calib summary','계산 보정 · 여유분 끔')],
+          ['.gmock-calib summary','계산 보정을 접으세요','보정 상태를 확인했어요. 실제 설정을 바꾼 뒤에는 설정 저장 및 다시 계산을 눌러주세요.']
+        ]);
+        topic('환율과 예산',()=>{
+          showTab('settings');
+          enable('.gmock-save-btn','설정 저장 및 다시 계산');
+          add('.gmock-save-row',row('일일 예산 · 월간 예산','1,500원 · 30,000원'),'beforebegin');
+        },[
+          ['[data-grate=jpy]','엔화 환율 탭을 선택하세요','실제 탭에는 현재 환율이 표시돼요. 달러는 1달러, 엔화는 100엔 기준이에요.'],
+          ['[data-rchip=jpy]:last-child','100엔에 950원을 선택하세요','표시할 원화 금액을 계산할 때 쓰는 예시 환율이에요. 지갑 통화와 예산 통화는 따로 지정할 수 있어요.'],
+          ['[data-gseg=bcur]:last-child','예산 통화를 엔화로 바꿔보세요','예산을 달러나 엔화로 관리할 수 있어요. 엔화를 선택하면 연습용 한도를 채워드릴게요.',()=>q('.gmock-save-row').previousElementSibling.innerHTML='<strong>일일 예산 ¥1,500 · 월간 예산 ¥15,000</strong>'],
+          ['.gmock-save-btn','설정 저장 및 다시 계산을 눌러보세요','예산의 80%에서 경고를 받고 100%에서 초과 여부를 확인해요. 실제 확장에서는 한도를 비워 해제할 수 있어요.',()=>{add('.gmock-save-row',note('예시 설정 적용 완료'));add('#pLiveMainView',note('월간 예산　¥12,000 / ¥15,000 · 80% 경고'),'afterbegin')}],
+          [live,'전체 내역에서 예산을 확인하세요','12월 지출 114,000원은 100엔에 950원으로 환산하면 12,000엔이에요. 월간 예산 15,000엔의 80%죠.']
+        ]);
+        topic('표시와 알림',()=>{
+          showTab('live');
+          add('#pLiveMainView',note('월간 예산　¥12,000 / ¥15,000 · 80% 경고'),'afterbegin');
+          const display=more+' .gmock-set-box';
+          add(more,button('done','완료'));
+          add(display,row('진입 메뉴 버튼 위치','마법봉 · 햄버거 '+button('both','둘 다'))+
+            row('말풍선 하단 비용 배지 표시','켜짐')+row('배지 표시 형식','☑ 원화　☑ 달러 '+button('yen','☐ 엔화')));
+          add(more+' .gmock-set-box:has(#gmockAlertDesc)',row('캐시 풀 미스(0%) 실시간 알림','<button type="button" class="gmock-toggle" data-demo="miss" role="switch" aria-checked="false" aria-label="캐시 풀 미스 알림"></button>'),'beforebegin');
+          add(dataBox,row('크레딧 만료 임박 알림','끄기　'+button('expiry','7일 전')+' 3일 전')+
+            row('장문 단가 진입 임박 알림','끄기　80% '+button('tier','90%')),'beforebegin');
+        },[
+          [ext,'상단의 확장 설정을 열어보세요','비용 설정에서는 계산 기준을, 톱니바퀴에서는 화면 표시와 알림을 관리해요.'],
+          ['[data-gseg=theme]:last-child','다크 테마를 선택하세요','자동·라이트·다크 중 고를 수 있어요. 연습 화면에만 어두운 테마를 적용할게요.',()=>shell.dataset.theme='dark'],
+          [demo('both'),'진입 메뉴에서 둘 다를 선택하세요','마법봉과 햄버거 메뉴 양쪽에 계산기 바로가기를 둘 수 있어요. 배지를 꺼도 계산과 지갑 차감은 유지돼요.',()=>set(demo('both'),'✓ 둘 다')],
+          [demo('yen'),'배지에 엔화를 추가하세요','배지 표시 형식에서 엔화를 체크하세요. 배지 통화는 지갑 통화와 별개예요.',()=>{set(demo('yen'),'☑ 엔화');add(demo('yen'),note('192원 · $0.14 · ¥20'),'afterend')}],
+          ['[data-galert="5"]','지갑 소진 임박 기준을 5%로 바꿔보세요','예상 잔액이 기준 이하로 내려가면 실제 콘솔을 확인하라는 안내가 떠요. 직접 비율을 정할 수도 있어요.'],
+          [demo('miss'),'캐시 풀 미스(미적중) 알림을 켜보세요','알림 맨 위의 스위치를 누르세요. 일정 길이 이상의 요청에서 캐시 적중률이 0%이면 알려줘요.',()=>{q(demo('miss')).classList.add('on');q(demo('miss')).setAttribute('aria-checked','true')}],
+          [demo('expiry'),'지갑 만료 7일 전 알림을 선택하세요','잔액이 남은 지갑의 만료일이 다가오면 한 번 알려줘요.',()=>set(demo('expiry'),'✓ 7일 전')],
+          [demo('tier'),'장문 단가 알림을 90%로 설정하세요','장문 요금 기준이 200k인 모델이라면 180k부터 진입 임박을 알려줘요. 모델에 따라 100k·272k 구간도 있어요.',()=>add(demo('tier'),note('예시 · 180,000 / 200,000 토큰　90%'),'afterend')],
+          [demo('done'),'완료를 눌러 설정 창을 닫으세요','현재 채팅에서도 장문 단가 진입까지 남은 토큰과 구간별 예상 비용을 확인할 수 있어요.']
+        ]);
+        topic('백업과 데이터 관리',()=>{
+          q(ext).click();
+          const exportBtn=q('.gmock-ext-grid button');
+          exportBtn.dataset.demo='export';
+          enable(demo('export'));
+          add('.gmock-ext-grid',box('<b>저장 상태 · 정상</b><br>누적 기록 28일 · 240 KB · 마지막 백업 없음<hr><details><summary data-demo="options">백업 항목 선택 (기본: 데이터 4종 · 설정 선택 포함)</summary>✓ 일별 사용 통계　✓ 최근 호출 기록<br>✓ 크레딧 지갑　✓ 커스텀 모델 단가<br>환율 · 표시 통화'+row('선택 항목',button('include','□ 예산 · 알림 설정'))+'계산 보정 설정 / 화면 표시 설정</details>'),'beforebegin');
+          q('.gmock-danger-btn').hidden=true;
+          add(dataBox,row('확장 오류 확인 및 제보',button('error','오류 확인'))+row('통계 관리',button('prune','90일 이전 정리')));
+          enable('.gmock-ext-grid button:last-child');
+        },[
+          [demo('options'),'백업 항목 선택을 펼쳐보세요','톱니바퀴 → 확장 설정 → 데이터 관리로 들어왔어요. 저장 상태와 마지막 백업 시점을 확인한 뒤 항목을 펼치세요.'],
+          [demo('include'),'예산 · 알림 설정을 백업에 포함하세요','통계·호출 기록·지갑·커스텀 단가가 기본 선택돼요. 환율과 표시, 계산 보정 설정도 추가할 수 있어요.',()=>set(demo('include'),'✓ 예산 · 알림 설정')],
+          [demo('export'),'백업 내보내기를 눌러보세요','실제 JSON 백업에는 지갑 이름과 연결 라벨이 포함될 수 있어요. 채팅 본문과 API 키 원문은 제외돼요. 연습 파일은 저장하지 않아요.',()=>add('.gmock-ext-grid',note('연습용 백업 · 5개 항목 선택 완료'),'afterend')],
+          ['.gmock-ext-grid button:last-child','백업 복원 위치를 확인하세요','실제 복원은 파일을 골라 내용을 확인해야 해요. 여기서는 예시만 보여드려요.',()=>add('.gmock-ext-grid',note('연습용 JSON · 통계, 호출 기록, 지갑, 단가, 예산 및 알림 · 실제 복원 없음'),'afterend')],
+          [demo('error'),'오류 확인을 눌러보세요','비용이 기록되지 않을 때는 먼저 오류 내용을 확인해 보세요.',()=>add(demo('error'),note('최근 오류 없음 · 연습 화면'),'afterend')],
+          [demo('prune'),'90일 이전 정리의 범위를 확인하세요','실제 기능은 오래된 일별 통계만 정리해요. 지갑과 최근 90일 통계는 유지돼요. 이 연습에서는 삭제하지 않아요.',()=>add(dataBox,box('90일 이전 일별 통계를 정리할까요? '+button('cancel','취소')))],
+          [demo('cancel'),'취소를 눌러 마무리하세요','전체 통계 초기화와 오래된 통계 정리는 범위가 달라요. 실제로 정리하기 전에는 백업을 보관해 주세요.']
+        ]);
+        const completed = new Set();
+        const practiced = topics.map(()=>new Set());
+        const search=ui('.walk-search input'), results=ui('#walkResults');
+        const normalize=text=>text.toLowerCase().replace(/[^가-힣a-z0-9+%]/g,'');
+        const entries=topics.flatMap(({name,steps},i)=>steps.map(([,title,copy],j)=>({
+          i,j,name,title,heading:normalize(title),body:normalize(copy),topic:normalize(name)
+        })));
+        // Short courses reference the original steps. Only actions actually taken count.
+        const courses={
+          quick:[[0,0],[0,1],[0,5],[1,0],[1,1],[1,2],[3,0],[3,1],[3,2]],
+          update:[[0,2],[0,3],[4,0],[4,1],[4,2],[7,0],[7,7],[7,8]]
+        };
+        const labels={all:'전체',quick:'빠른 시작',update:'v3.7.3 업데이트'};
+        const courseButtons=dialog.querySelectorAll('[data-course]');
+        const sample=ui('.walk-sample');
+        const notes=[
+          '예시 환율은 1달러에 1,400원이에요. 실제 확장에서는 설정한 환율을 사용해요.',
+          '12월 예시 기록이에요. CSV 버튼은 다운로드 없이 동작만 보여줘요.',
+          '한 달치 샘플이에요. 실제 리포트에서는 다른 달을 선택하고 영수증을 복사할 수 있어요.',
+          '실제 적중률과 절약액은 제공사가 보내는 사용량 정보에 따라 달라져요.',
+          '실제 키나 잔액을 읽지 않아요. 연습용 보조 지갑만 바뀌어요.',
+          '단가와 옵션을 미리 채웠어요. 이 화면에서는 과거 기록을 다시 계산하지 않아요.',
+          '예산은 미리 채운 값으로 연습해요. 실제 알림이나 설정 저장은 발생하지 않아요.',
+          '변경 사항은 연습 화면에서만 보여요. 실제 알림은 보내지 않아요.',
+          '파일 선택과 저장, 복원, 삭제는 실행하지 않아요.'
+        ];
+        const defaultCourse='quick';
+        let course=defaultCourse;
+        const routeIndex=()=>courses[course]?.findIndex(([i,j])=>i===chapter&&j===index)??-1;
+        function updateProgress(){
+          const done=practiced.reduce((sum,set)=>sum+set.size,0);
+          ui('.walk-courses output').textContent='전체 '+done+'/'+entries.length;
+          ui('.walk-track i').style.width=done/entries.length*100+'%';
+          courseButtons.forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.course===course)));
+        }
+        courseButtons.forEach(btn=>btn.onclick=()=>{
+          const next=btn.dataset.course;
+          if(next===course && target) return;
+          const [i,j]=courses[next]?.[0]??[chapter,Math.min(index,topics[chapter].steps.length-1)];
+          jump(i,j,next);
+        });
+        const aliases=new Map([
+          ['지갑','잔돈 돈 크레딧 잔액 잔고 충전 선불 월렛 wallet'],
+          ['캐시','캐싱 적중률 절약 cache caching'],['리롤','재생성 스와이프 reroll'],
+          ['QR','퀵리플라이 빠른답변 예시QR'],['예산','지출한도 한도 budget'],
+          ['백업','내보내기 복원 json backup'],['리포트','영수증 리캡 월간 report'],
+          ['프리셋','커스텀 custom 단가등록'],['장문','긴대화 200k 272k 100k'],
+          ['지갑 보정','잔액보정 잔액맞추기'],['알림','경고 알람']
+        ].flatMap(([key,values])=>values.split(' ').map(v=>[normalize(v),normalize(key)])));
+        let selected=0;
+        function closeSearch(){
+          results.hidden=true;
+          search.setAttribute('aria-expanded','false');
+          search.removeAttribute('aria-activedescendant');
+        }
+        function choose(n){
+          const list=results.querySelectorAll('button');
+          if(!list.length) return;
+          selected=(n+list.length)%list.length;
+          list.forEach((el,k)=>el.setAttribute('aria-selected',String(k===selected)));
+          const item=list[selected];
+          search.setAttribute('aria-activedescendant',item.id);
+          if(item.offsetTop<results.scrollTop) results.scrollTop=item.offsetTop;
+          else if(item.offsetTop+item.offsetHeight>results.scrollTop+results.clientHeight)
+            results.scrollTop=item.offsetTop+item.offsetHeight-results.clientHeight;
+        }
+        function findSteps(){
+          const terms=search.value.trim().toLowerCase().split(/\s+/).map(normalize).filter(Boolean);
+          if(!terms.length) return closeSearch();
+          const hits=[];
+          for(const entry of entries){
+            const weights=terms.map(t=>{
+              const rank=k=>entry.heading.includes(k)?10:entry.body.includes(k)?3:entry.topic.includes(k)?1:0;
+              return Math.max(rank(t),aliases.has(t)?rank(aliases.get(t))*.8:0);
+            });
+            const phraseBonus=entry.heading.includes(terms.join(''))?12:0;
+            if(weights.every(Boolean)) hits.push({...entry,score:phraseBonus+weights.reduce((a,b)=>a+b,0)});
+          }
+          results.replaceChildren();
+          for(const {i,j,name,title} of hits.sort((a,b)=>b.score-a.score)){
+            const item=document.createElement('button');
+            item.type='button';item.tabIndex=-1;item.id='step-'+i+'-'+j;
+            item.setAttribute('role','option');
+            const label=document.createElement('small');
+            label.textContent=name+' · '+(j+1)+'단계';
+            item.append(label,title);
+            item.onclick=()=>jump(i,j);
+            results.append(item);
+          }
+          if(!hits.length) results.innerHTML='<p role="status">일치하는 단계가 없어요. 다른 단어로 검색해 보세요.</p>';
+          results.hidden=false;
+          results.scrollTop=0;
+          search.setAttribute('aria-expanded','true');
+          choose(0);
+        }
+        search.oninput=findSteps;
+        search.onfocus=findSteps;
+        search.onkeydown=e=>{
+          if(e.isComposing||e.keyCode===229) return;
+          if(e.key==='Escape' && (search.value||!results.hidden)){
+            e.preventDefault();search.value='';closeSearch();return;
+          }
+          if(results.hidden) return;
+          if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+            e.preventDefault();choose(selected+(e.key==='ArrowDown'?1:-1));
+          } else if(e.key==='Enter'){
+            e.preventDefault();results.querySelector('[aria-selected=true]')?.click();
+          }
+        };
+        function dismiss(e){if(!e.target.closest('.walk-search')) closeSearch()}
+        dialog.addEventListener('pointerdown',dismiss);
+        dialog.addEventListener('focusin',dismiss);
+        const links = topics.map(({name},i)=>{
+          const label=String(i+1).padStart(2,'0');
+          const link=document.createElement('button');
+          link.innerHTML='<span>'+label+'</span>'+name;
+          link.onclick=()=>jump(i);
+          ui('nav').append(link);
+          ui('select').add(new Option(name,i));
+          return link;
+        });
+        function jump(i,j=0,nextCourse='all'){
+          search.value='';
+          closeSearch();
+          if(target && chapter===i && index===j && course===nextCourse){
+            target.focus({preventScroll:true});
+            position(true);
+            return;
+          }
+          if(target) trail.push([chapter,index,course]);
+          course=nextCourse;
+          enter(i,j);
+        }
+        let markedChapter=-1, markedCount=-1;
+        function mark() {
+          if(markedChapter===chapter && markedCount===completed.size) return;
+          markedChapter=chapter;
+          markedCount=completed.size;
+          links.forEach((link,i)=>{
+            if(i===chapter) link.setAttribute('aria-current','step');
+            else link.removeAttribute('aria-current');
+            link.toggleAttribute('data-done',completed.has(i));
+            link.firstChild.textContent=completed.has(i)?'✓':String(i+1).padStart(2,'0');
+            ui('select').options[i].textContent=(completed.has(i)?'✓ ':'')+topics[i].name;
+          });
+          ui('select').value=chapter;
+        }
+        function position(center=false) {
+          if(!target || !dialog.open) return;
+          const frame=ui('.walk-frame').getBoundingClientRect();
+          if(center) {
+            const rect=target.getBoundingClientRect();
+            if(rect.top<frame.top+16||rect.bottom>frame.bottom-42)
+              scroller.scrollTop+=rect.top+rect.height/2-frame.top-frame.height*.45;
+            for(let el=target.parentElement;el&&el!==scroller;el=el.parentElement){
+              if(el.scrollWidth>el.clientWidth && getComputedStyle(el).overflowX==='auto'){
+                el.scrollLeft+=target.getBoundingClientRect().left-el.getBoundingClientRect().left+(rect.width-el.clientWidth)/2;
+              }
+            }
+          }
+          const r=target.getBoundingClientRect();
+          const pad=4;
+          Object.assign(ring.style,{left:r.left-frame.left-pad+'px',top:r.top-frame.top-pad-1+'px',width:r.width+pad*2+'px',height:r.height+pad*2+'px'});
+          ring.classList.toggle('flip',r.right>frame.right-24);
+          ring.classList.toggle('above',r.bottom>frame.bottom-38);
+          ring.hidden=r.bottom<frame.top||r.top>frame.bottom;
+        }
+        function render(){
+          const {steps,name}=topics[chapter];
+          const [selector,title,copy]=steps[index];
+          mark();
+          updateProgress();
+          const route=courses[course];
+          ui('.walk-tools b span:first-child').textContent=name+'　';
+          ui('.walk-tools b span:last-child').textContent=route?(routeIndex()+1)+' / '+route.length:(index+1)+' / '+steps.length;
+          sample.textContent=notes[chapter];
+          sample.hidden=false;
+          forward.hidden=false;
+          back.disabled=!trail.length;
+          ui('h2').textContent=title;
+          ui('#walkHint p').textContent=course==='update' && chapter===0 && index===2
+            ? 'v3.7.3에서 3.8 Flash 정가를 반영했어요. 단가표를 열어 입력·캐시·출력 가격을 확인해 보세요.'
+            : course==='update' && chapter===7 && index===0
+              ? '장문 단가가 오르기 전에 알림을 받을 수 있어요. 확장 설정에서 기준을 선택해 볼게요.'
+              : copy;
+          hint.classList.add('walk-change');
+          target=q(selector);
+          shell.querySelectorAll('button,select,summary,[tabindex]').forEach(el=>{
+            if(el!==target && !el.inert){
+              el.tabIndex=-1;
+              el.inert=true;
+            }
+          });
+          target.inert=false;
+          if(!target.matches('button,summary')) target.setAttribute('role','button');
+          target.tabIndex=0;
+          target.classList.add('walk-target');
+          target.setAttribute('aria-describedby','walkHint');
+          position(true);
+          if(document.activeElement!==forward && (document.activeElement!==back || back.disabled))
+            target.focus({preventScroll:true});
+        }
+        function enter(i,n=0,mode=course){
+          course=mode;
+          chapter=i; index=n;
+          rebuilding=true;
+          shell=template.cloneNode(true);
+          scroller.replaceChildren(shell);
+          scroller.scrollTop=0;
+          initPreview(shell);
+          topics[i].setup();
+          for(const [k,[s,,,apply]] of topics[i].steps.slice(0,n).entries()){
+            if(course==='quick' && i===0 && k>=2) continue;
+            if(course==='update' && ((i===7 && k>0 && k<7)||(i===0 && k===1))) continue;
+            q(s).click();
+            if(apply) apply();
+          }
+          rebuilding=false;
+          render();
+        }
+        function finish(){
+          target=null;
+          ring.hidden=true;
+          mark();
+          updateProgress();
+          sample.hidden=true;
+          ui('h2').textContent=completed.size===topics.length?'모든 주제를 연습했어요':'마지막 단계까지 왔어요';
+          ui('#walkHint p').textContent='실제 설정이나 기록은 바뀌지 않았어요. 목차에서 다시 연습할 수 있어요.';
+          ui('.walk-tools b span:first-child').textContent='';
+          ui('.walk-tools b span:last-child').textContent=completed.size+' / '+topics.length+' 완료';
+          forward.hidden=true;
+          scroller.innerHTML='<div class="walk-end"><h3>'+completed.size+'개 주제 완료</h3><button class="btn" data-restart>처음부터</button><button class="btn btn-ink" data-exit>연습 마치기</button></div>';
+          ui('[data-exit]').onclick=()=>dialog.close();
+          if(courses[course]){
+            ui('h2').textContent=labels[course]+' 코스를 마쳤어요';
+            ui('.walk-end h3').textContent=courses[course].length+'단계 완료';
+            ui('.walk-tools b span:last-child').textContent=courses[course].length+' / '+courses[course].length;
+            ui('[data-restart]').textContent='코스 다시 보기';
+          }
+          const remaining=entries.find(e=>!practiced[e.i].has(e.j));
+          if(remaining){
+            ui('[data-exit]').insertAdjacentHTML('beforebegin','<button class="btn" data-continue>남은 단계 이어보기</button>');
+            ui('[data-continue]').onclick=()=>jump(remaining.i,remaining.j);
+          }
+          ui('[data-restart]').onclick=()=>{
+            trail.length=0;
+            if(course==='all'){completed.clear();practiced.forEach(set=>set.clear())}
+            enter(...(courses[course]?.[0]??[0,0]));
+          };
+          ui('[data-exit]').focus();
+        }
+        scroller.addEventListener('click',e=>{
+          if(rebuilding||!target||target.contains(e.target)) return;
+          e.preventDefault();e.stopPropagation();position(true);
+        },true);
+        scroller.addEventListener('click',e=>{
+          if(rebuilding||!target||!target.contains(e.target)) return;
+          const old=target;
+          old.classList.remove('walk-target');
+          old.removeAttribute('aria-describedby');
+          target=null;
+          // Native details toggling runs after click propagation.
+          const advance=()=>{
+            if(!dialog.open||!shell.contains(old)) return;
+            const steps=topics[chapter].steps;
+            trail.push([chapter,index,course]);
+            steps[index][3]?.();
+            practiced[chapter].add(index);
+            if(practiced[chapter].size===steps.length) completed.add(chapter);
+            if(courses[course]){
+              const next=courses[course][routeIndex()+1];
+              if(!next) return finish();
+              if(next[0]!==chapter) return enter(...next);
+              index=next[1];
+              return render();
+            }
+            if(++index<steps.length) return render();
+            if(chapter+1<topics.length) enter(chapter+1);
+            else finish();
+          };
+          if(old.matches('summary')) {
+            e.preventDefault();
+            old.parentElement.open=!old.parentElement.open;
+          }
+          advance();
+        });
+        scroller.addEventListener('keydown',e=>{
+          if(target && target===e.target && target.matches('[role=button]') && ['Enter',' '].includes(e.key)){
+            e.preventDefault();target.click();
+          }
+        });
+        ui('select').onchange=e=>jump(Number(e.target.value));
+        back.onclick=()=>{
+          const previous=trail.pop();
+          if(previous) enter(...previous);
+        };
+        forward.onclick=()=>target?.click();
+        dialog.onkeydown=e=>{
+          if(e.isComposing||e.repeat||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.target.closest('input,select,textarea')) return;
+          if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+            e.preventDefault();
+            (e.key==='ArrowLeft'?back:forward).click();
+          }
+        };
+        ui('[data-close]').onclick=()=>dialog.close();
+        dialog.onclick=e=>{if(e.target===dialog)dialog.close()};
+        dialog.onclose=()=>{
+          if(dialog.open) return;
+          closeSearch();search.value='';
+          if(!target){chapter=0;index=0;course=defaultCourse;trail.length=0}
+          target=null; scroller.replaceChildren(); marker.replaceWith(original);
+          opener?.focus({preventScroll:true});
+        };
+        let scrollFrame=0;
+        scroller.addEventListener('scroll',()=>{
+          if(!scrollFrame) scrollFrame=requestAnimationFrame(()=>{scrollFrame=0;position()});
+        },true);
+        new ResizeObserver(()=>position(true)).observe(scroller);
+        const openWalkModal = event => {
+          if (dialog.open) return;
+          opener=event?.currentTarget;
+          original.replaceWith(marker);
+          dialog.showModal();
+          if(opener?.hasAttribute('data-open-update')){
+            if(trail.length && index<topics[chapter].steps.length && !(course==='update' && routeIndex()===0)) trail.push([chapter,index,course]);
+            enter(...courses.update[0],'update');
+          } else enter(chapter,index);
+        };
+        document.querySelectorAll('.tour-open,[data-open-update]').forEach(btn => btn.onclick = openWalkModal);
+        if (location.hash === '#tutorial' || new URLSearchParams(location.search).get('tutorial') === '1') {
+          openWalkModal();
+        }
+      })();
 
-      // 6. Scroll Spy (상단 목차 실시간 활성 표시)
+
+// 6. Scroll Spy (상단 목차 실시간 활성 표시)
       const tocLinks = Array.from(document.querySelectorAll("#tocNav a"));
       const sections = tocLinks
         .map(a => document.querySelector(a.getAttribute("href")))

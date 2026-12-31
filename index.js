@@ -3,30 +3,31 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.7.2";
+const EXT_VERSION = "3.7.3";
 // 버전 업데이트 시 기존 사용자에게 1회 표시할 새 기능 안내 설정
 // type: "minor" (마이너 업데이트) | "hotfix" (긴급 업데이트) | "major" (메이저 업데이트)
 const WHATS_NEW_RELEASE = {
-    type: "hotfix",
-    typeLabel: "긴급 핫픽스",
-    headline: "QR 배지 누락 수정 · 중계 주소 지갑 매칭 · 지갑별 소진 예상 & 만료 계획을 반영했어요",
+    type: "minor",
+    typeLabel: "마이너 업데이트",
+    headline: "장문 단가 사전 안내 · 3.8 Flash 정가 확정 · 00.XX 표기 통일 · 62단계 튜토리얼을 반영했어요",
     footerNote: `Gemini Cost Calculator v${EXT_VERSION}에서 확인해보세요!`,
 };
 const WHATS_NEW_ITEMS = [
     {
-        title: "지갑별 예상 턴 · 잔여일 완전 분리 (타 지갑 간섭 제거)",
-        desc: "선택한 지갑에 실제 차감된 유료 메인 호출로 남은 턴(메인만)을 계산하고, 해당 지갑의 일별 차감 기록만으로 잔여일을 예측해요. 표본이 2일 미만일 때는 섣부른 일수 예측 대신 집계 중 안내를 표시합니다.",
+        title: "장문 단가 구간 진입 사전 안내 & 선택형 임계 알림",
+        desc: "장문 단가 상승이 있는 모델(200k · 272k · 100k)에서 [현재 채팅] 탭에 임계값까지 남은 토큰과 경계 기준 1턴 예상 비용 차이를 조용히 안내해요(최신 실측 모델 기준 우선 · 단일 구간 모델 숨김). ⚙ 확장 설정에서 선택형 임계 알림(끄기·80%·90%)도 켤 수 있습니다.",
     },
     {
-        title: "크레딧 만료일 사용 계획 확장 & 만료 임박 알림 (선택형)",
-        desc: "만료일이 설정된 지갑의 D-Day 배지를 누르면 오늘 포함 일일 권장 목표, 달력일/활동일 평균, 만료 시 예상 잔여액·조기 소진일을 바로 확인할 수 있어요. ⚙ 확장 설정에서 만료 임박 알림(끄기·7일·3일 전)도 선택할 수 있습니다.",
+        title: "Gemini 3.8 Flash 정가($1.50 / $0.15 / $7.50) 확정 & 단가표·UI 00.XX 통일",
+        desc: "2027-01-01 09:00 KST 프로모션 종료에 맞춰 Gemini 3.8 Flash 기본 단가를 정가로 확정하고 (~12/31) 표기를 정리했습니다. 단가표와 전체 화면 달러 표기도 소수점 둘째 자리(00.XX)로 깔끔하게 통일했어요.",
     },
     {
-        title: "중계 주소(도메인)·프로필 지갑 자동 매칭 & QR 배지 누락 수정",
-        desc: "API 키를 통일한 다중 Vercel·Custom OpenAI 중계 환경에서도 주소(도메인)별로 지갑을 구분하고, 지갑 추가·편집에서 +키 · +프로필 · +주소 버튼으로 바로 불러올 수 있어요. Quick Reply(QR) 배지 누락 수정과 확장 성능 최적화도 함께 반영했습니다.",
+        title: "지갑 '키 라벨' 표기 명확화 & 62단계 인터랙티브 튜토리얼 오픈",
+        desc: "지갑 추가·편집 화면을 '+키 라벨 · +프로필 · +주소'로 다듬어 API 키 원문 미수집 원칙을 명확히 했어요. GCC 창 상단의 '튜토리얼 확인하기'를 누르면 공식 홈페이지에서 9개 주제·62단계를 직접 따라 해볼 수 있어요.",
     },
 ];
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
+const GCC_TUTORIAL_URL = "https://kkangtong0814.github.io/Gemini-Cost-Calculator/#tutorial";
 const STATS_STORAGE_KEY = "gemini_cost_daily_stats_v2";
 const RECENT_LOGS_KEY = "gemini_cost_recent_logs_v2";
 const ERROR_LOGS_KEY = "gemini_cost_error_logs_v1";
@@ -91,14 +92,14 @@ const PRESETS = {
         inHigh: 3.00, cacheHigh: 0.15, outHigh: 15.00,
     },
     "gemini-3.8-flash": {
-        label: "Gemini 3.8 Flash (~12/31)",
+        label: "Gemini 3.8 Flash",
         shortLabel: "3.8 Flash",
         group: "gemini",
         provider: "Gemini",
         platforms: "AIS / Vertex",
         tierThreshold: 200000,
-        inBase: 0.75, cacheBase: 0.075, outBase: 3.75,
-        inHigh: 0.75, cacheHigh: 0.075, outHigh: 3.75,
+        inBase: 1.50, cacheBase: 0.15, outBase: 7.50,
+        inHigh: 1.50, cacheHigh: 0.15, outHigh: 7.50,
     },
     "gemini-3.5-flash-lite": {
         label: "Gemini 3.5 Flash-Lite",
@@ -336,6 +337,7 @@ const DEFAULT_SETTINGS = {
     walletAlertMode: "10",
     walletAlertCustomPct: 15,
     walletExpiryAlertDays: "7",
+    tierAlertPct: "off",
     budgetCurrency: "KRW",
     dailyBudgetKrw: 0,
     monthlyBudgetKrw: 0,
@@ -1583,7 +1585,7 @@ function getActiveSecretLabelsFromSnapshot(snapshotSecretState, preferredSource 
  * 현재 API 호출에 적용할 크레딧 지갑 결정
  * - 사용자가 명시적으로 '차감 안 함(paused)' 선택 시 자동 매칭도 일시 중지
  * 1순위: 요청 본문(reqBody)에서 역추적된 명시적 API 키 라벨 / 프로필명
- * 2순위: 확장/부가 호출자명(예: ex-extension)이 지갑 연동 이름에 직접 등록된 경우
+ * 2순위: 확장/부가 호출자명(예: 예시확장)이 지갑 연동 이름에 직접 등록된 경우
  * 3순위: 요청 시점 스냅샷(또는 현재 활성) API 키 이름(label) 매칭
  * 4순위: 요청 시점 스냅샷(또는 현재 활성) SillyTavern 연결 프로필 이름 매칭
  * 5순위: 사용자가 선택한 기본 활성 지갑
@@ -2144,19 +2146,17 @@ async function copyTextToClipboard(text) {
     }
 }
 
-// Gemini 3.8 Flash 인트로 단가($0.75/$0.075/$3.75) 종료 후 정가($1.50/$0.15/$7.50) 자동 전환 (UTC 2027-01-01 00:00)
-const FLASH_38_INTRO_END_TS = Date.parse("2027-01-01T00:00:00Z");
-
-function getEffectivePresetPricing(key, basePricing) {
-    if (key === "gemini-3.8-flash" && Date.now() >= FLASH_38_INTRO_END_TS) {
-        return {
-            ...basePricing,
-            label: "Gemini 3.8 Flash",
-            inBase: 1.50, cacheBase: 0.15, outBase: 7.50,
-            inHigh: 1.50, cacheHigh: 0.15, outHigh: 7.50,
-        };
-    }
+function getEffectivePresetPricing(_key, basePricing) {
     return basePricing;
+}
+
+function hasHigherTierPricing(pricing) {
+    if (!pricing || typeof pricing !== "object") return false;
+    const inBase = Number(pricing.inBase) || 0;
+    const outBase = Number(pricing.outBase) || 0;
+    const inHigh = Number(pricing.inHigh ?? inBase) || 0;
+    const outHigh = Number(pricing.outHigh ?? outBase) || 0;
+    return inHigh > inBase || outHigh > outBase;
 }
 
 function findPresetByKey(key, settings) {
@@ -3124,6 +3124,14 @@ function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, r
     try {
         if (alertTarget) checkWalletAlert(alertTarget);
         checkBudgetAlerts(stats, today);
+        checkLongContextTierAlert({
+            category,
+            modelKey,
+            modelLabel: modelLabel || rawModel || "",
+            totalInput: (normalInput || 0) + (cacheTokens || 0) + (cacheWriteTokens || 0),
+            chatId: chatId || getCurrentChatId(),
+            isEstimated,
+        });
     } catch (alertErr) {
         try { recordErrorLog("GCOST-ALERT", "지갑·예산 알림", alertErr); } catch { /* ignore */ }
     }
@@ -3216,6 +3224,121 @@ function getBudgetState(period, stats, today, settings = null) {
         spentText: currency === "USD" ? `$${spent.toFixed(2)}` : formatBudgetAmountText(spent, currency),
         limitText: formatBudgetAmountText(limit, currency),
     };
+}
+
+const warnedLongTierStages = new Set();
+
+/**
+ * [v3.7.3] 장문 단가 구간(200k · 272k · 100k) 진입 사전 안내 계산
+ * - 실제 장문 단가 상승(inHigh > inBase 또는 outHigh > outBase)이 있는 모델에서만 반환
+ * - 현재 컨텍스트 대비 남은 토큰과 기본 구간 vs 장문 구간 진입 시 1턴 예상 비용을 산출
+ */
+function computeLongContextTierNotice(runningContext, nextAvgOut, settings, pricing, mult = 1, opts = {}) {
+    if (!hasHigherTierPricing(pricing)) return null;
+
+    const threshold = Math.max(1, Math.round(Number(pricing.tierThreshold) || 200000));
+    const currentTokens = Math.max(0, Math.round(Number(runningContext) || 0));
+    const nextTokens = Number.isFinite(Number(opts?.nextTokens))
+        ? Math.max(0, Math.round(Number(opts.nextTokens)))
+        : currentTokens;
+    const remainingTokens = Math.max(0, threshold - currentTokens);
+    const pct = currentTokens > threshold
+        ? Math.round((currentTokens / threshold) * 100)
+        : Math.floor((currentTokens * 100) / threshold);
+    const willEnterNextTurn = currentTokens <= threshold && nextTokens > threshold;
+    const status = currentTokens > threshold
+        ? "entered"
+        : ((currentTokens * 100 >= threshold * 80 || willEnterNextTurn) ? "imminent" : "safe");
+
+    const cachePct = Math.min(100, Math.max(0, Number(settings?.cacheRate) || 0));
+    const estOut = Math.max(1, Math.round(Number(nextAvgOut) || 500));
+    const exRate = Math.max(1, Number(settings?.exchangeRate) || 1400);
+    const safeMult = (Number.isFinite(Number(mult)) && Number(mult) > 0) ? Number(mult) : 1;
+
+    // [v3.7.3 QA-D] 두 금액(baseTurn vs highTurn)과 증가율(diffPct)을 동일 경계/동일 컨텍스트 기준으로 100% 통일
+    // - 진입 전: 임계 직전(threshold) 기본 단가 vs 임계 직후(threshold+1) 장문 단가 비교
+    // - 진입 후: 현재 컨텍스트(currentTokens)의 기본 단가 가정 vs 장문 단가 비교
+    const baseCtx = status === "entered" ? currentTokens : threshold;
+    const baseCache = Math.floor(baseCtx * (cachePct / 100));
+    const baseNorm = Math.max(0, baseCtx - baseCache);
+    const baseTurnUsd = calcTurnCostUsd(baseNorm, baseCache, estOut, 0, Math.min(baseCtx, threshold), pricing, safeMult).costUsd;
+
+    const highCtx = status === "entered" ? currentTokens : (threshold + 1);
+    const highCache = Math.floor(highCtx * (cachePct / 100));
+    const highNorm = Math.max(0, highCtx - highCache);
+    const highTurnUsd = calcTurnCostUsd(highNorm, highCache, estOut, 0, highCtx, pricing, safeMult).costUsd;
+
+    const diffPct = baseTurnUsd > 0 ? Math.max(0, Math.round(((highTurnUsd - baseTurnUsd) / baseTurnUsd) * 100)) : 0;
+
+    return {
+        threshold,
+        currentTokens,
+        nextTokens,
+        willEnterNextTurn,
+        remainingTokens,
+        pct,
+        status,
+        baseTurnUsd,
+        baseTurnKrw: baseTurnUsd * exRate,
+        highTurnUsd,
+        highTurnKrw: highTurnUsd * exRate,
+        diffPct,
+        modelLabel: String(opts?.modelLabel || pricing.shortLabel || pricing.label || "").trim(),
+        isMeasured: Boolean(opts?.isMeasured),
+        basisLabel: opts?.isMeasured ? "실측 모델 기준" : "선택 프리셋 기준 · 추정",
+    };
+}
+
+function checkLongContextTierAlert(record, settingsOverride = null) {
+    try {
+        if (!record || record.category !== "main") return false;
+        const s = settingsOverride || getSettings();
+        const mode = String(s?.tierAlertPct ?? "off");
+        if (mode !== "80" && mode !== "90") return false;
+        const alertPct = Number(mode);
+        const totalIn = Math.max(0, Math.round(Number(record.totalInput) || 0));
+        if (totalIn <= 0) return false;
+
+        const presetObj = record.modelKey ? findPresetByKey(record.modelKey, s) : null;
+        const pricing = presetObj || s;
+        if (!hasHigherTierPricing(pricing)) return false;
+
+        const threshold = Math.max(1, Math.round(Number(pricing.tierThreshold) || 200000));
+        // [v3.7.3 QA-C] 반올림 조기 발송 방지: 실제 입력 × 100 >= 임계값 × 비율로 정확히 판정
+        if (totalIn * 100 < threshold * alertPct) return false;
+        const pct = totalIn > threshold
+            ? Math.round((totalIn / threshold) * 100)
+            : Math.floor((totalIn * 100) / threshold);
+
+        const stage = totalIn > threshold ? "entered" : `imminent_${alertPct}`;
+        const chatKey = String(record.chatId || "global");
+        const modelId = String(record.modelKey || record.modelLabel || s.preset || "model").toLowerCase();
+        const dedupeKey = `${chatKey}|${modelId}|${stage}`;
+        if (warnedLongTierStages.has(dedupeKey)) return false;
+        warnedLongTierStages.add(dedupeKey);
+
+        if (window.toastr) {
+            const mLabel = toastText(record.modelLabel || pricing.shortLabel || "현재 모델");
+            const basisNote = record.isEstimated ? "추정" : "실측";
+            if (stage === "entered") {
+                window.toastr.warning(
+                    `${mLabel} 입력이 ${fmtK(totalIn)}t로 장문 구간(${fmtK(threshold)}+)에 진입했어요 (${basisNote} 기준).`,
+                    "장문 단가 구간 진입",
+                    { timeOut: 6500 }
+                );
+            } else {
+                const remain = Math.max(0, threshold - totalIn);
+                window.toastr.info(
+                    `${mLabel} 장문 구간(${fmtK(threshold)})까지 약 ${fmtK(remain)}t 남았어요 (${pct}% · ${basisNote} 기준).`,
+                    "장문 단가 진입 임박",
+                    { timeOut: 6500 }
+                );
+            }
+        }
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 function checkBudgetAlerts(stats, today, settingsOverride = null) {
@@ -4147,6 +4270,7 @@ function buildExportBackupPayload(options = null) {
         settingsExport.walletAlertMode = s.walletAlertMode;
         settingsExport.walletAlertCustomPct = s.walletAlertCustomPct;
         settingsExport.walletExpiryAlertDays = s.walletExpiryAlertDays;
+        settingsExport.tierAlertPct = s.tierAlertPct;
         settingsExport.notifyCacheMiss = Boolean(s.notifyCacheMiss);
         settingsExport.longChatToastThreshold = s.longChatToastThreshold;
     }
@@ -4523,6 +4647,9 @@ function normalizeImportedBackup(parsed) {
         }
         if (["off", "7", "3"].includes(String(rs.walletExpiryAlertDays ?? ""))) {
             cleanS.walletExpiryAlertDays = String(rs.walletExpiryAlertDays);
+        }
+        if (["off", "80", "90"].includes(String(rs.tierAlertPct ?? ""))) {
+            cleanS.tierAlertPct = String(rs.tierAlertPct);
         }
         if (typeof rs.notifyCacheMiss === "boolean") cleanS.notifyCacheMiss = rs.notifyCacheMiss;
         if (rs.longChatToastThreshold !== undefined && Number.isFinite(Number(rs.longChatToastThreshold))) {
@@ -6445,6 +6572,7 @@ function attachCostToMessage(message, newRecord) {
             merged.costUsd = prev.costUsd + (Number(newRecord.costUsd) || 0);
             merged.costKrw = (prev.costKrw || 0) + (Number(newRecord.costKrw) || 0);
             merged.lastTurnInput = Number(newRecord.totalInput) || 0;
+            merged.lastTurnOutTokens = Math.max(0, Number(newRecord.outTokens) || 0);
             merged.totalInput = (prev.totalInput || 0) + (Number(newRecord.totalInput) || 0);
             merged.cacheTokens = (prev.cacheTokens || 0) + (Number(newRecord.cacheTokens) || 0);
             merged.cacheWriteTokens = (prev.cacheWriteTokens || 0) + (Number(newRecord.cacheWriteTokens) || 0);
@@ -7101,6 +7229,11 @@ async function computeChatCostResult(settings, upToIndex, basePromptInfo, silent
         let contextCapped = false;
         const turnRecords = [];
 
+        let hasAnyMeasured = false;
+        let latestMeasuredInput = 0;
+        let postMeasuredTokens = 0;
+        let latestMeasuredContinueUncertain = false;
+
         for (let i = 0; i <= maxIdx; i++) {
             if (reqSeq !== modalOpenSeq) return null;
             const msg = chat[i];
@@ -7117,6 +7250,7 @@ async function computeChatCostResult(settings, upToIndex, basePromptInfo, silent
             const msgTokens = msg.extra?.token_count || (hasMeasuredOut ? prevCost.outTokens : await getCachedTokenCount(msg.mes || ""));
             if (msg.is_user) {
                 runningContext += msgTokens;
+                if (hasAnyMeasured) postMeasuredTokens += msgTokens;
                 continue;
             }
 
@@ -7146,6 +7280,23 @@ async function computeChatCostResult(settings, upToIndex, basePromptInfo, silent
                 outTokens = prevCost.outTokens ?? msgTokens;
                 thinkTokens = prevCost.thinkTokens || 0;
                 runningContext = Math.max(runningContext, ctxInput);
+                // [v3.7.3 R1/R2] 최신 실측 기준 다음 턴 예측용 별도 추적 (이어쓰기 누적 출력 중복 방지)
+                const hasExplicitLastOut = prevCost.lastTurnOutTokens !== undefined
+                    && prevCost.lastTurnOutTokens !== null
+                    && Number.isFinite(Number(prevCost.lastTurnOutTokens))
+                    && Number(prevCost.lastTurnOutTokens) >= 0;
+                const isLegacyContinueAmbiguous = Boolean(
+                    !hasExplicitLastOut
+                    && Number(prevCost.lastTurnInput) > 0
+                    && Number(prevCost.totalInput) > Number(prevCost.lastTurnInput)
+                );
+                const turnLastOut = hasExplicitLastOut
+                    ? Number(prevCost.lastTurnOutTokens)
+                    : (isLegacyContinueAmbiguous ? 0 : outTokens);
+                hasAnyMeasured = true;
+                latestMeasuredInput = ctxInput;
+                latestMeasuredContinueUncertain = isLegacyContinueAmbiguous;
+                postMeasuredTokens = turnLastOut;
             } else {
                 thinkTokens = msg.extra?.reasoning ? await getCachedTokenCount(msg.extra.reasoning) : 0;
                 totalInput = runningContext;
@@ -7160,6 +7311,7 @@ async function computeChatCostResult(settings, upToIndex, basePromptInfo, silent
                     cacheTokens = Math.min(Math.floor(prevContextForCache * (safeCacheRate / 100)), totalInput);
                 }
                 normalInput = Math.max(0, totalInput - cacheTokens);
+                if (hasAnyMeasured) postMeasuredTokens += outTokens;
             }
 
             const { costUsd, thinkCostUsd, isHighTier } = calcTurnCostUsd(
@@ -7175,7 +7327,10 @@ async function computeChatCostResult(settings, upToIndex, basePromptInfo, silent
 
             turnRecords.push({
                 index: i, normalInput, cacheTokens, cacheWriteTokens, outTokens, thinkTokens,
-                totalInput, ctxInput, isHighTier, hasMeasured, costUsd, costKrw: costUsd * settings.exchangeRate,
+                totalInput, ctxInput, isHighTier, hasMeasured,
+                modelKey: hasMeasured ? String(prevCost.modelKey || "") : "",
+                modelLabel: hasMeasured ? String(prevCost.modelLabel || "") : "",
+                costUsd, costKrw: costUsd * settings.exchangeRate,
                 thinkCostUsd, thinkCostKrw: thinkCostUsd * settings.exchangeRate,
             });
 
@@ -7184,7 +7339,11 @@ async function computeChatCostResult(settings, upToIndex, basePromptInfo, silent
         }
 
         const safeNextCacheRate = Math.min(99, Math.max(0, Number(settings.cacheRate) || 0));
-        const effectiveNextContext = maxContextLimit > 0 ? Math.min(runningContext, maxContextLimit) : runningContext;
+        // [v3.7.3 R3] 최신 실측이 있는 채팅은 다음 1턴 예상·현재 컨텍스트·장문 안내 모두 동일한 최신 실측 기준(latestMeasuredInput + postMeasuredTokens)으로 통일
+        const hasReliableMeasuredNext = hasAnyMeasured && latestMeasuredInput > 0;
+        const rawNextContext = hasReliableMeasuredNext ? (latestMeasuredInput + postMeasuredTokens) : runningContext;
+        const effectiveNextContext = maxContextLimit > 0 ? Math.min(rawNextContext, maxContextLimit) : rawNextContext;
+        if (maxContextLimit > 0 && rawNextContext > maxContextLimit) contextCapped = true;
         const nextCache = effectiveNextContext >= minCacheTokens
             ? Math.floor(effectiveNextContext * (safeNextCacheRate / 100))
             : 0;
@@ -7200,6 +7359,7 @@ async function computeChatCostResult(settings, upToIndex, basePromptInfo, silent
         return {
             maxIdx, aiTurnCount, measuredTurnCount,
             runningContext: effectiveNextContext,
+            latestMeasuredInput, latestMeasuredNextContext: effectiveNextContext, latestMeasuredContinueUncertain,
             maxContextLimit, contextCapped,
             sumNormalIn, sumCacheIn, sumOut, sumThink,
             sumUsd, sumKrw: sumUsd * settings.exchangeRate,
@@ -7458,7 +7618,7 @@ function buildWalletCardHtml(settings, preloaded = null) {
         }
     }
     const estTurnPart = (forecast && bal > 0 && forecast.estTurns !== null)
-        ? `이 지갑 평균 ${formatPreciseWalletAmount(forecast.avgTurnAmount, current.currency)}/턴 · <strong>약 ${forecast.estTurns.toLocaleString()}턴</strong> <small>(메인만)</small>`
+        ? `이 지갑 평균 ${formatWalletAmount(forecast.avgTurnAmount, current.currency)}/턴 · <strong>약 ${forecast.estTurns.toLocaleString()}턴</strong> <small>(메인만)</small>`
         : "";
     const estPieces = [estTurnPart, estDaysPart].filter(Boolean);
     const estTurnsHtml = estPieces.length > 0
@@ -7716,8 +7876,8 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs", pr
             if (l.pricingTier === "high") detailMultParts.push("장문 구간");
             const detailMultStr = detailMultParts.length > 0 ? ` · ${detailMultParts.join(", ")}` : "";
             const detailCostLine = splitRes.marginUsd > 1e-9
-                ? `기준 <strong>${dispBaseLogKrw.toLocaleString()}원</strong> ($${splitRes.baseUsd.toFixed(4)}) + 보수적 여유분 <strong>${dispMarginLogKrw.toLocaleString()}원</strong> (+${consPctLog}%) = GCC 반영 <strong>${dispTotalLogKrw.toLocaleString()}원</strong>`
-                : `기준 비용 <strong>${dispTotalLogKrw.toLocaleString()}원</strong> ($${(Number(l.costUsd) || 0).toFixed(4)}) · 보수적 여유분 없음`;
+                ? `기준 <strong>${dispBaseLogKrw.toLocaleString()}원</strong> ($${splitRes.baseUsd.toFixed(2)}) + 보수적 여유분 <strong>${dispMarginLogKrw.toLocaleString()}원</strong> (+${consPctLog}%) = GCC 반영 <strong>${dispTotalLogKrw.toLocaleString()}원</strong>`
+                : `기준 비용 <strong>${dispTotalLogKrw.toLocaleString()}원</strong> ($${(Number(l.costUsd) || 0).toFixed(2)}) · 보수적 여유분 없음`;
             const detailMetaLine = `근거: ${escapeHtml(priceBasisLabel)}${escapeHtml(detailMultStr)} · 지갑·예산은 GCC 반영액 기준`;
             return `
                 <div class="gcost-compare-row gcost-log-row" data-log-expand="1" title="${escapeHtml(logTip)}">
@@ -7764,7 +7924,7 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs", pr
             .map(([m, v]) => `
                 <div class="gcost-compare-row">
                     <span class="gcost-model-name"><span class="gcost-model-label">${escapeHtml(m)}</span><span class="gcost-compare-note">(${v.calls}회)</span></span>
-                    <span class="gcost-model-usd">$${v.usd.toFixed(4)}</span>
+                    <span class="gcost-model-usd">$${v.usd.toFixed(2)}</span>
                     <span class="gcost-model-krw">${Math.round(v.krw).toLocaleString()}원</span>
                 </div>
             `).join("") || `<div class="gcost-empty-msg">모델별 집계 내역이 없습니다.</div>`;
@@ -7780,7 +7940,7 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs", pr
                             <span class="gcost-caller-tag">QR</span>
                             <span class="gcost-model-label">중 QR 생성 (${qrMainStats.calls}회)</span>
                         </span>
-                        <span class="gcost-model-usd">$${qrMainStats.usd.toFixed(4)}</span>
+                        <span class="gcost-model-usd">$${qrMainStats.usd.toFixed(2)}</span>
                         <span class="gcost-model-krw">${Math.round(qrMainStats.krw).toLocaleString()}원</span>
                     </div>
                 ` : "";
@@ -7790,7 +7950,7 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs", pr
                             <span class="gcost-cat-badge cat-${escapeHtml(cat)}">${escapeHtml(CATEGORY_LABELS[cat] || cat)}</span>
                             <span class="gcost-model-label">${v.calls}회 호출</span>
                         </span>
-                        <span class="gcost-model-usd">$${v.usd.toFixed(4)}</span>
+                        <span class="gcost-model-usd">$${v.usd.toFixed(2)}</span>
                         <span class="gcost-model-krw">${Math.round(v.krw).toLocaleString()}원</span>
                     </div>
                     ${subQrRow}
@@ -7811,7 +7971,7 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs", pr
                                 <span class="gcost-cat-badge cat-${escapeHtml(v.category || "ext")}">${escapeHtml(CATEGORY_LABELS[v.category] || "확장")}</span>
                                 <span class="gcost-model-label" title="${escapeHtml(name)}">${escapeHtml(name)}</span><span class="gcost-compare-note">(${v.calls}회)</span>
                             </span>
-                            <span class="gcost-model-usd">$${v.usd.toFixed(4)}</span>
+                            <span class="gcost-model-usd">$${v.usd.toFixed(2)}</span>
                             <span class="gcost-model-krw">${Math.round(v.krw).toLocaleString()}원</span>
                         </div>
                     `).join("")}
@@ -7863,7 +8023,7 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs", pr
             ? topChats.map(([cid, v]) => `
                 <div class="gcost-compare-row" title="${escapeHtml(cid)} · ${v.calls}회">
                     <span class="gcost-model-name"><span class="gcost-model-label">${escapeHtml(formatChatRoomLabel(cid))}</span><span class="gcost-compare-note">(${v.calls}회)</span></span>
-                    <span class="gcost-model-usd">$${v.usd.toFixed(4)}</span>
+                    <span class="gcost-model-usd">$${v.usd.toFixed(2)}</span>
                     <span class="gcost-model-krw">${Math.round(v.krw).toLocaleString()}원</span>
                 </div>
             `).join("")
@@ -7964,7 +8124,7 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs", pr
             <div class="gcost-card">
                 <div class="gcost-card-title">이번 달 확장·부가기능</div>
                 <div class="gcost-card-main">${Math.round(auxKrw).toLocaleString()}원</div>
-                <div class="gcost-card-sub">전체 합계 ${Math.round(monthTotalKrw).toLocaleString()}원 ($${monthTotalUsd.toFixed(3)})</div>
+                <div class="gcost-card-sub">전체 합계 ${Math.round(monthTotalKrw).toLocaleString()}원 ($${monthTotalUsd.toFixed(2)})</div>
             </div>
         </div>
 
@@ -8320,10 +8480,9 @@ function openCacheGuideModal() {
 }
 
 function formatUsdRate(val) {
-    const clean = Math.round((Number(val) || 0) * 10000) / 10000;
+    const clean = Math.round((Number(val) || 0) * 100) / 100;
     if (Number.isInteger(clean)) return `$${clean}`;
-    if (Math.abs(Math.round(clean * 100) - clean * 100) < 1e-6) return `$${clean.toFixed(2)}`;
-    return `$${Number(clean.toFixed(4))}`;
+    return `$${clean.toFixed(2)}`;
 }
 
 function buildPresetMetaHtml(presetKey, settings) {
@@ -8490,7 +8649,7 @@ function buildModalSettingsHtml(settings, basePromptInfo = null, cacheRateInfo =
     const buildQuickFillBtnsHtml = (targetMode) => {
         const btns = [];
         if (activeSecretLabels.length > 0) {
-            btns.push(`<button type="button" class="gcost-inline-auto-btn gcost-w-quick-fill" data-fill-kind="key" data-fill-target="${targetMode}" title="현재 활성 API 키 이름(${escapeHtml(activeSecretLabels[0])}) 추가 · 키 원문 미수집">+키</button>`);
+            btns.push(`<button type="button" class="gcost-inline-auto-btn gcost-w-quick-fill" data-fill-kind="key" data-fill-target="${targetMode}" title="현재 활성 API 키 라벨(${escapeHtml(activeSecretLabels[0])}) 추가 · 키 원문 미수집">+키 라벨</button>`);
         }
         if (activeProfileName) {
             btns.push(`<button type="button" class="gcost-inline-auto-btn gcost-w-quick-fill" data-fill-kind="profile" data-fill-target="${targetMode}" title="현재 연결 프로필(${escapeHtml(activeProfileName)}) 추가">+프로필</button>`);
@@ -8551,7 +8710,7 @@ function buildModalSettingsHtml(settings, basePromptInfo = null, cacheRateInfo =
                         <div class="gcost-mset-grid2" style="margin-top:6px;">
                             <div class="gcost-mset-row">
                                 <label class="gcost-mset-label">
-                                    <span>자동 매칭 (키 · 프로필 · 주소)</span>
+                                    <span>자동 매칭 (키 라벨 · 프로필 · 주소)</span>
                                     ${editQuickFillBtnsHtml}
                                 </label>
                                 <input type="text" maxlength="120" class="gcost-mset-input gcost-we-keys" placeholder="예: 버텍스1, 프로필명, proxy.vercel.app" value="${escapeHtml(w.profileName || "")}" />
@@ -8619,14 +8778,14 @@ function buildModalSettingsHtml(settings, basePromptInfo = null, cacheRateInfo =
                         </div>
                         <div class="gcost-mset-row">
                             <label class="gcost-mset-label" for="gcost_w_profile">
-                                <span>자동 매칭 (키 · 프로필 · 주소)</span>
+                                <span>자동 매칭 (키 라벨 · 프로필 · 주소)</span>
                                 ${addQuickFillBtnsHtml}
                             </label>
                             <input id="gcost_w_profile" type="text" maxlength="120" class="gcost-mset-input" placeholder="예: 버텍스1, 프로필명, proxy.vercel.app" />
                         </div>
                     </div>
                     <div class="gcost-custom-add-row">
-                        <span class="gcost-mset-hint">API 키 이름·연결 프로필·중계 주소(도메인)·확장명을 쉼표로 넣으면 자동 분리 차감합니다</span>
+                        <span class="gcost-mset-hint">API 키 라벨·연결 프로필·중계 주소(도메인)·확장명을 쉼표로 넣으면 자동 분리 차감합니다</span>
                         <button type="button" id="gcost_w_add_btn" class="gcost-btn gcost-btn-primary gcost-btn-xs">+ 지갑 추가</button>
                     </div>
                 </div>
@@ -9104,7 +9263,7 @@ function openMonthlyReportModal(targetMonth = null, initialView = "list", initia
 
     const receiptPlainText = [
         `[Gemini Cost Calculator · ${r.year}년 ${r.mon}월 월간 영수증]`,
-        `총 지출: ${Math.round(r.totalKrw).toLocaleString()}원 ($${r.totalUsd.toFixed(3)}) · 총 ${r.totalTurns}회`,
+        `총 지출: ${Math.round(r.totalKrw).toLocaleString()}원 ($${r.totalUsd.toFixed(2)}) · 총 ${r.totalTurns}회`,
         `- 메인 채팅: ${Math.round(r.mainKrw).toLocaleString()}원 ($${r.mainUsd.toFixed(2)} · ${r.mainCalls}회)`,
         `- 확장·부가: ${Math.round(r.auxKrw).toLocaleString()}원 ($${r.auxUsd.toFixed(2)} · ${r.auxCalls}회)`,
         r.thinkKrw >= 1 ? `- 추론(생각): 약 ${Math.round(r.thinkKrw).toLocaleString()}원 ($${r.thinkUsd.toFixed(2)})` : "",
@@ -9169,7 +9328,7 @@ function openMonthlyReportModal(targetMonth = null, initialView = "list", initia
                     <div class="gcost-rcpt-total-box">
                         <span class="gcost-rcpt-total-label">${r.isCurrentMonth ? "이번 달 총 비용" : `${r.mon}월 총 비용`}</span>
                         <strong class="gcost-rcpt-total-krw">${Math.round(r.totalKrw).toLocaleString()}원</strong>
-                        <span class="gcost-rcpt-total-usd">$${r.totalUsd.toFixed(3)}${momText ? ` · ${escapeHtml(momText)}` : ""}</span>
+                        <span class="gcost-rcpt-total-usd">$${r.totalUsd.toFixed(2)}${momText ? ` · ${escapeHtml(momText)}` : ""}</span>
                         ${classicMarginHtml}
                     </div>
 
@@ -9248,7 +9407,7 @@ function openMonthlyReportModal(targetMonth = null, initialView = "list", initia
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg>` : ""}
                     <div><small>${r.mon}월 ${r.isCurrentMonth ? "누적" : "총"} 지출</small><b>${Math.round(r.totalKrw).toLocaleString()}원</b></div>
                 </div>
-                <div class="gcost-ticket-note">$${r.totalUsd.toFixed(3)}${momText ? " · " + escapeHtml(momText) : ""}</div>
+                <div class="gcost-ticket-note">$${r.totalUsd.toFixed(2)}${momText ? " · " + escapeHtml(momText) : ""}</div>
                 ${(r.trackedMarginUsd > 1e-9 || r.trackedMarginKrw >= 0.01) ? (() => {
                     const dtTot = Math.round(r.trackedTotalKrw || 0);
                     const dtMar = Math.round(r.trackedMarginKrw || 0);
@@ -9896,6 +10055,18 @@ function openExtensionSettingsModal(onChanged) {
 
                         <div class="gcost-extset-toggle-row">
                             <div>
+                                <div class="gcost-extset-title">장문 단가 진입 임박 알림</div>
+                                <div class="gcost-extset-sub">200k·272k·100k 단가 상승 모델 진입 전 채팅방당 1회 안내해요.</div>
+                            </div>
+                            <div class="gcost-seg-control">
+                                <button type="button" class="gcost-seg-btn gcost-tier-alert-chip ${String(s.tierAlertPct ?? "off") === "off" ? "active" : ""}" data-tier-alert="off">끄기</button>
+                                <button type="button" class="gcost-seg-btn gcost-tier-alert-chip ${String(s.tierAlertPct ?? "off") === "80" ? "active" : ""}" data-tier-alert="80">80%</button>
+                                <button type="button" class="gcost-seg-btn gcost-tier-alert-chip ${String(s.tierAlertPct ?? "off") === "90" ? "active" : ""}" data-tier-alert="90">90%</button>
+                            </div>
+                        </div>
+
+                        <div class="gcost-extset-toggle-row">
+                            <div>
                                 <div class="gcost-extset-title">장기 채팅 계산 알림 기준</div>
                                 <div class="gcost-extset-sub">메시지 수 기준 (0 입력 시 알림 끔)</div>
                             </div>
@@ -10119,6 +10290,19 @@ function openExtensionSettingsModal(onChanged) {
             toastr.info(nextDays === "off"
                 ? "크레딧 만료 임박 알림을 껐습니다."
                 : `크레딧 만료 임박 알림을 만료 ${nextDays}일 전으로 설정했습니다.`);
+        }
+    });
+
+    extModal.find(".gcost-tier-alert-chip").on("click", function () {
+        const rawPct = String($(this).data("tier-alert") || "off");
+        const nextPct = ["off", "80", "90"].includes(rawPct) ? rawPct : "off";
+        updateSettings({ tierAlertPct: nextPct });
+        extModal.find(".gcost-tier-alert-chip").removeClass("active");
+        $(this).addClass("active");
+        if (window.toastr) {
+            toastr.info(nextPct === "off"
+                ? "장문 단가 진입 임박 알림을 껐습니다."
+                : `장문 단가 진입 임박 알림을 ${nextPct}% 이상으로 설정했습니다.`);
         }
     });
 
@@ -10614,7 +10798,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
             return `
                 <div class="gcost-compare-row ${activeClass}">
                     <span class="gcost-model-name">${otherTag}<span class="gcost-model-label">${escapeHtml(label)}</span>${platformBadge}${infoBtnHtml}</span>
-                    <span class="gcost-model-usd">$${modelUsd.toFixed(4)}</span>
+                    <span class="gcost-model-usd">$${modelUsd.toFixed(2)}</span>
                     <span class="gcost-model-krw">약 ${modelKrw}원</span>
                 </div>
             `;
@@ -10635,20 +10819,92 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
             ? result.turnRecords[result.turnRecords.length - 1]
             : null;
         const thisTurnKrw = thisTurn ? Math.round(thisTurn.costKrw).toLocaleString() : "0";
-        const thisTurnUsd = thisTurn ? thisTurn.costUsd.toFixed(4) : "0.0000";
+        const thisTurnUsd = thisTurn ? thisTurn.costUsd.toFixed(2) : "0.00";
         const thisTurnOut = thisTurn ? (thisTurn.outTokens + (thisTurn.thinkTokens || 0)).toLocaleString() : "0";
         const thisTurnTitle = thisTurn ? `이번 턴 (#${thisTurn.index})` : "이번 턴 예상";
 
-        // 고용량 구간(예: 200k) 단가 점프 임박/초과 경고 배너
+        // [v3.7.3] 장문 단가 구간(200k · 272k · 100k) 진입 사전 안내 및 구간별 1턴 예상 비용
         let tierWarnHtml = "";
-        const hasHigherTier = (settings.inHigh > settings.inBase) || (settings.outHigh > settings.outBase);
-        const threshold = Number(settings.tierThreshold) || 200000;
-        if (hasHigherTier && threshold > 0) {
-            const pct = Math.round((result.runningContext / threshold) * 100);
-            if (result.runningContext > threshold) {
-                tierWarnHtml = `<div class="gcost-tier-warn over">고용량 구간(${fmtK(threshold)}+) 진입 · 단가 상승 적용 중 (${fmtK(result.runningContext)}t)</div>`;
-            } else if (pct >= 85) {
-                tierWarnHtml = `<div class="gcost-tier-warn">고용량 구간(${fmtK(threshold)}) 임박 (${pct}%) · 요약 또는 새 채팅 권장</div>`;
+        let lastMeasuredTurn = null;
+        for (let i = result.turnRecords.length - 1; i >= 0; i--) {
+            const t = result.turnRecords[i];
+            if (t?.hasMeasured) {
+                lastMeasuredTurn = t;
+                break;
+            }
+        }
+        const tierMeasuredPreset = lastMeasuredTurn?.modelKey ? findPresetByKey(lastMeasuredTurn.modelKey, settings) : null;
+        // [v3.7.3 QA-A] 최신 실측 모델이 단일 구간이면 선택 프리셋으로 폴백하지 않고 숨김 유지
+        const suppressForSingleTierMeasured = Boolean(tierMeasuredPreset && !hasHigherTierPricing(tierMeasuredPreset));
+        const useMeasuredTier = Boolean(tierMeasuredPreset && hasHigherTierPricing(tierMeasuredPreset));
+        const tierTargetPricing = useMeasuredTier ? tierMeasuredPreset : settings;
+        const tierTargetIsGemini = useMeasuredTier
+            ? isGeminiPresetKey(lastMeasuredTurn.modelKey)
+            : isGeminiPresetKey(settings.preset);
+        const tierTargetMult = getEstimateTierState(settings, !useMeasuredTier && settings.preset === "custom", tierTargetIsGemini, compareWallet).effectiveMult;
+
+        // [v3.7.3 QA-B / R1 / R2] 실측 턴이 있으면 최근 실측 입력(ctxInput)으로 현재 적용 여부를 판정하고,
+        // 이후 사용자 입력·마지막 출력·미측정 AI 출력을 순서대로 합산한 값을 다음 턴 예상으로 분리
+        let tierCurrentInput = result.runningContext;
+        let tierNextInput = result.runningContext;
+        if (lastMeasuredTurn && Number(result.latestMeasuredInput) > 0) {
+            tierCurrentInput = Math.round(Number(result.latestMeasuredInput));
+            tierNextInput = Math.round(Number(result.latestMeasuredNextContext) || tierCurrentInput);
+        }
+
+        const tierNotice = suppressForSingleTierMeasured
+            ? null
+            : computeLongContextTierNotice(
+                tierCurrentInput,
+                result.nextAvgOut,
+                settings,
+                tierTargetPricing,
+                tierTargetMult,
+                {
+                    nextTokens: tierNextInput,
+                    isMeasured: useMeasuredTier,
+                    modelLabel: useMeasuredTier ? (tierMeasuredPreset.shortLabel || tierMeasuredPreset.label || lastMeasuredTurn.modelLabel) : activeShort,
+                }
+            );
+        if (tierNotice && tierNotice.currentTokens > 0) {
+            const baseKrwText = `약 ${Math.round(tierNotice.baseTurnKrw).toLocaleString()}원`;
+            const highKrwText = `약 ${Math.round(tierNotice.highTurnKrw).toLocaleString()}원`;
+            const pctBoost = tierNotice.diffPct > 0 ? ` (+${tierNotice.diffPct}%)` : "";
+            const legacyNote = result.latestMeasuredContinueUncertain ? " · 구형 이어쓰기 출력 미분리" : "";
+            const basisMeta = `${escapeHtml(tierNotice.modelLabel)} · ${tierNotice.basisLabel}${legacyNote}`;
+            if (tierNotice.status === "entered") {
+                tierWarnHtml = `
+                    <div class="gcost-tier-warn over">
+                        <div>장문 구간(${fmtK(tierNotice.threshold)}+) 적용 중 · 최근 입력 ${fmtK(tierNotice.currentTokens)}t</div>
+                        <div class="gcost-tier-warn-sub">장문 1턴 예상 ${highKrwText} (기본 구간 대비${pctBoost}) · ${basisMeta}</div>
+                    </div>
+                `;
+            } else if (tierNotice.willEnterNextTurn) {
+                const curFmt = fmtK(tierNotice.currentTokens);
+                const nxtFmt = fmtK(tierNotice.nextTokens);
+                const sameK = curFmt === nxtFmt && tierNotice.nextTokens !== tierNotice.currentTokens;
+                const curTxt = sameK ? `${tierNotice.currentTokens.toLocaleString()}t` : `${curFmt}t`;
+                const nxtTxt = sameK ? `${tierNotice.nextTokens.toLocaleString()}t` : `${nxtFmt}t`;
+                tierWarnHtml = `
+                    <div class="gcost-tier-warn">
+                        <div>다음 턴부터 장문 구간(${fmtK(tierNotice.threshold)}+) 진입 예상 · 직전 ${curTxt} → 다음 약 ${nxtTxt}</div>
+                        <div class="gcost-tier-warn-sub">경계(${fmtK(tierNotice.threshold)}) 기준 1턴 예상 ${baseKrwText} → ${highKrwText}${pctBoost} · ${basisMeta}</div>
+                    </div>
+                `;
+            } else if (tierNotice.status === "imminent") {
+                tierWarnHtml = `
+                    <div class="gcost-tier-warn">
+                        <div>장문 구간(${fmtK(tierNotice.threshold)}) 진입 임박 · 약 ${fmtK(tierNotice.remainingTokens)}t 남음 (${tierNotice.pct}%)</div>
+                        <div class="gcost-tier-warn-sub">경계(${fmtK(tierNotice.threshold)}) 기준 1턴 예상 ${baseKrwText} → ${highKrwText}${pctBoost} · ${basisMeta}</div>
+                    </div>
+                `;
+            } else {
+                tierWarnHtml = `
+                    <div class="gcost-tier-warn gcost-tier-guide">
+                        <div>장문 구간(${fmtK(tierNotice.threshold)})까지 약 ${fmtK(tierNotice.remainingTokens)}t 남음 (${tierNotice.pct}%)</div>
+                        <div class="gcost-tier-warn-sub">경계(${fmtK(tierNotice.threshold)}) 기준 1턴 예상 ${baseKrwText} → ${highKrwText}${pctBoost} · ${basisMeta}</div>
+                    </div>
+                `;
             }
         }
 
@@ -10688,9 +10944,9 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
                 <div class="gcost-card">
                     <div class="gcost-card-title">누적 예상 (${activeShort})</div>
                     <div class="gcost-card-main">약 ${Math.round(result.sumKrw).toLocaleString()}원</div>
-                    <div class="gcost-card-sub" title="환율 ${settings.exchangeRate.toLocaleString()}원${measuredNote}">$${result.sumUsd.toFixed(4)}${sumJpyPart}${rerollSub}</div>
+                    <div class="gcost-card-sub" title="환율 ${settings.exchangeRate.toLocaleString()}원${measuredNote}">$${result.sumUsd.toFixed(2)}${sumJpyPart}${rerollSub}</div>
                 </div>
-                <div class="gcost-card" title="캐시 적중 시 약 ${Math.round(result.nextTurnKrw).toLocaleString()}원 ($${result.nextTurnUsd.toFixed(4)}) / 캐시 0% 실패 시 약 ${Math.round(result.nextTurnMissKrw).toLocaleString()}원 ($${result.nextTurnMissUsd.toFixed(4)}) · 평균 출력 ${result.nextAvgOut.toLocaleString()}t">
+                <div class="gcost-card" title="캐시 적중 시 약 ${Math.round(result.nextTurnKrw).toLocaleString()}원 ($${result.nextTurnUsd.toFixed(2)}) / 캐시 0% 실패 시 약 ${Math.round(result.nextTurnMissKrw).toLocaleString()}원 ($${result.nextTurnMissUsd.toFixed(2)}) · 평균 출력 ${result.nextAvgOut.toLocaleString()}t">
                     <div class="gcost-card-title">다음 1턴 예상</div>
                     <div class="gcost-card-main">약 ${Math.round(result.nextTurnKrw).toLocaleString()}원</div>
                     <div class="gcost-card-sub">미적중 시 약 ${Math.round(result.nextTurnMissKrw).toLocaleString()}원${nextTurnJpyPart}</div>
@@ -10763,6 +11019,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
                     <div class="gcost-modal-title-wrap">
                         <h3>Gemini 비용 계산기</h3>
                         <span class="gcost-pill-tag">${rangePill}</span>
+                        <a href="${GCC_TUTORIAL_URL}" target="_blank" rel="noopener noreferrer" class="gcost-tutorial-link" title="공식 홈페이지에서 62단계 GCC 튜토리얼 확인하기 (새 창)">튜토리얼 확인하기</a>
                     </div>
                     <div class="gcost-modal-header-right">
                         <button type="button" id="gcost_toggle_conn_btn" class="gcost-conn-toggle-btn" title="현재 연결 상태 및 적용 단가 확인" aria-expanded="false">
@@ -12490,12 +12747,12 @@ function formatCost(usd, krw, mode, jpyRate100 = null) {
     const safeUsd = Number.isFinite(Number(usd)) ? Number(usd) : 0;
     const safeKrw = Number.isFinite(Number(krw)) ? Number(krw) : 0;
     if (mode === "krw") return `${Math.round(safeKrw).toLocaleString()}원`;
-    if (mode === "usd") return `$${safeUsd.toFixed(4)}`;
+    if (mode === "usd") return `$${safeUsd.toFixed(2)}`;
     if (mode !== "jpy" && mode !== "krw_jpy" && mode !== "usd_jpy" && mode !== "all") {
-        return `${Math.round(safeKrw).toLocaleString()}원 ($${safeUsd.toFixed(4)})`;
+        return `${Math.round(safeKrw).toLocaleString()}원 ($${safeUsd.toFixed(2)})`;
     }
     const krwStr = `${Math.round(safeKrw).toLocaleString()}원`;
-    const usdStr = `$${safeUsd.toFixed(4)}`;
+    const usdStr = `$${safeUsd.toFixed(2)}`;
     const rate100 = (Number.isFinite(Number(jpyRate100)) && Number(jpyRate100) > 0)
         ? Number(jpyRate100)
         : getJpyRate100();
