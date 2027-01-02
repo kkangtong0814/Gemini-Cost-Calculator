@@ -3,27 +3,27 @@ import { saveSettingsDebounced, eventSource, event_types, chat, saveChatConditio
 import { getTokenCountAsync } from "../../../tokenizers.js";
 
 const MODULE_NAME = "gemini_cost_calculator";
-const EXT_VERSION = "3.7.3";
+const EXT_VERSION = "3.8.0";
 // 버전 업데이트 시 기존 사용자에게 1회 표시할 새 기능 안내 설정
 // type: "minor" (마이너 업데이트) | "hotfix" (긴급 업데이트) | "major" (메이저 업데이트)
 const WHATS_NEW_RELEASE = {
-    type: "minor",
-    typeLabel: "마이너 업데이트",
-    headline: "장문 단가 사전 안내 · 3.8 Flash 정가 확정 · 00.XX 표기 통일 · 62단계 튜토리얼을 반영했어요",
+    type: "major",
+    typeLabel: "메이저 업데이트",
+    headline: "3단계 지출 분석 시작 · '이번 응답은 왜 비쌌을까?' 로컬 원인 분석 & 캐시 순절약 효과 요약을 추가했어요",
     footerNote: `Gemini Cost Calculator v${EXT_VERSION}에서 확인해보세요!`,
 };
 const WHATS_NEW_ITEMS = [
     {
-        title: "장문 단가 구간 진입 사전 안내 & 선택형 임계 알림",
-        desc: "장문 단가 상승이 있는 모델(200k · 272k · 100k)에서 [현재 채팅] 탭에 임계값까지 남은 토큰과 경계 기준 1턴 예상 비용 차이를 조용히 안내해요(최신 실측 모델 기준 우선 · 단일 구간 모델 숨김). ⚙ 확장 설정에서 선택형 임계 알림(끄기·80%·90%)도 켤 수 있습니다.",
+        title: "이번 응답은 왜 비쌌을까? (100% 로컬 비용 상승 원인 분석)",
+        desc: "같은 채팅방·같은 모델의 직전 유료 메인 중앙값보다 비용이 +35% 이상 높을 때, 캐시 미적중·장문 구간 진입·생각 토큰 급증·컨텍스트 증가 등 주요 변화 최대 2개를 [현재 채팅] 탭과 [전체 내역] 최근 로그 상세에 요약해요(별도 AI 호출 없음 · 리롤 분리).",
     },
     {
-        title: "Gemini 3.8 Flash 정가($1.50 / $0.15 / $7.50) 확정 & 단가표·UI 00.XX 통일",
-        desc: "2027-01-01 09:00 KST 프로모션 종료에 맞춰 Gemini 3.8 Flash 기본 단가를 정가로 확정하고 (~12/31) 표기를 정리했습니다. 단가표와 전체 화면 달러 표기도 소수점 둘째 자리(00.XX)로 깔끔하게 통일했어요.",
+        title: "이번 달 캐시 순절약 효과 직관 요약 (읽기 할인 − 쓰기 추가비)",
+        desc: "[캐싱 분석] 최상단 카드에서 이번 달 순절약액(원화·달러)·절감률·추가 대화 가능 턴을, [전체 내역] 인사이트에서 원화 순액과 추가 턴을 요약해 보여줘요(보수적 배율 미혼합 · 집계 시작일 명시).",
     },
     {
-        title: "지갑 '키 라벨' 표기 명확화 & 62단계 인터랙티브 튜토리얼 오픈",
-        desc: "지갑 추가·편집 화면을 '+키 라벨 · +프로필 · +주소'로 다듬어 API 키 원문 미수집 원칙을 명확히 했어요. GCC 창 상단의 '튜토리얼 확인하기'를 누르면 공식 홈페이지에서 9개 주제·62단계를 직접 따라 해볼 수 있어요.",
+        title: "공식 홈페이지 66단계 튜토리얼 · 상단 바로가기 유지",
+        desc: "GCC 창 상단의 '튜토리얼 확인하기'를 누르면 공식 홈페이지에서 9개 주제·66단계를 직접 따라 해볼 수 있어요.",
     },
 ];
 const SETTINGS_HTML_URL = new URL("./settings.html", import.meta.url).href;
@@ -2521,6 +2521,193 @@ function calcCacheSaved(cacheTokens, totalInput, pricing, exchangeRate, multipli
     return { savedUsd, savedKrw };
 }
 
+function calcMedianNumber(values) {
+    if (!Array.isArray(values) || values.length === 0) return 0;
+    const sorted = values.filter(v => Number.isFinite(v)).sort((a, b) => a - b);
+    if (sorted.length === 0) return 0;
+    const mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/**
+ * [v3.8.0] 이번 응답은 왜 비쌌을까? — 100% 로컬 비용 상승 원인 분석
+ * - 동일 채팅방·동일 모델의 직전 유료 메인 호출 2~10건의 중앙값(기준 비용, 보수적 배율 분리)과 비교
+ * - 상승률이 +35% 이상일 때만 상위 관측 원인 최대 2개를 반환 (표본 부족·정상 변동 시 null)
+ */
+function analyzeTurnCostSpike(targetLog, priorLogs = []) {
+    if (!targetLog || typeof targetLog !== "object") return null;
+    if (targetLog.category && targetLog.category !== "main") return null;
+    if (targetLog.isEstimated === true) return null;
+    const curSplit = splitConservativeCost(targetLog.costUsd, targetLog.costKrw, targetLog.conservativeMult || 1);
+    if (!(curSplit.baseUsd > 0)) return null;
+
+    const targetChatId = String(targetLog.chatId || "").trim();
+    if (!targetChatId) return null;
+    const targetModelId = String(targetLog.modelKey || targetLog.modelLabel || "").trim().toLowerCase();
+    if (!targetModelId) return null;
+
+    const matched = [];
+    for (const p of (Array.isArray(priorLogs) ? priorLogs : [])) {
+        if (!p || p === targetLog) continue;
+        if (p.category && p.category !== "main") continue;
+        if (p.isEstimated === true) continue;
+        const pModelId = String(p.modelKey || p.modelLabel || "").trim().toLowerCase();
+        if (pModelId !== targetModelId) continue;
+        const pChatId = String(p.chatId || "").trim();
+        if (pChatId !== targetChatId) continue;
+        const pSplit = splitConservativeCost(p.costUsd, p.costKrw, p.conservativeMult || 1);
+        if (!(pSplit.baseUsd > 0)) continue;
+        matched.push({ log: p, baseUsd: pSplit.baseUsd, baseKrw: pSplit.baseKrw });
+        if (matched.length >= 10) break;
+    }
+    if (matched.length < 2) return null;
+
+    const medianUsd = calcMedianNumber(matched.map(m => m.baseUsd));
+    const medianKrw = calcMedianNumber(matched.map(m => m.baseKrw));
+    if (!(medianUsd > 0)) return null;
+
+    const rawRiseRatio = (curSplit.baseUsd - medianUsd) / medianUsd;
+    if (rawRiseRatio < 0.35 - 1e-9) return null;
+    const risePct = Math.round(rawRiseRatio * 100);
+
+    const curIn = Math.max(0, Number(targetLog.totalInput) || 0);
+    const curCache = Math.max(0, Number(targetLog.cacheTokens) || 0);
+    const curThink = Math.max(0, Number(targetLog.thinkTokens) || 0);
+    const curOut = Math.max(0, Number(targetLog.outTokens) || 0);
+    const curCachePct = curIn > 0 ? Math.round((curCache / curIn) * 100) : 0;
+    const curIsHigh = targetLog.pricingTier === "high" || targetLog.isHighTier === true;
+
+    const medIn = calcMedianNumber(matched.map(m => Math.max(0, Number(m.log.totalInput) || 0)));
+    const medThink = calcMedianNumber(matched.map(m => Math.max(0, Number(m.log.thinkTokens) || 0)));
+    const medOut = calcMedianNumber(matched.map(m => Math.max(0, Number(m.log.outTokens) || 0)));
+    const reportedPriorCachePcts = matched
+        .filter(m => classifyLogCacheStatus(m.log).isCacheReported && (Number(m.log.totalInput) || 0) > 0)
+        .map(m => Math.round(((Number(m.log.cacheTokens) || 0) / Number(m.log.totalInput)) * 100));
+    const medCachePct = reportedPriorCachePcts.length > 0 ? Math.round(calcMedianNumber(reportedPriorCachePcts)) : null;
+    const priorHighRatio = matched.filter(m => m.log.pricingTier === "high" || m.log.isHighTier === true).length / matched.length;
+
+    const candidates = [];
+    if (curIsHigh && priorHighRatio < 0.5) {
+        candidates.push({ score: 95, label: "장문 구간 진입" });
+    }
+    if (classifyLogCacheStatus(targetLog).isCacheReported && medCachePct !== null && medCachePct >= 25) {
+        if (curCachePct === 0) {
+            candidates.push({ score: 90, label: "캐시 미적중(0%)" });
+        } else if (medCachePct - curCachePct >= 20) {
+            candidates.push({ score: 80, label: `캐시 적중률 하락(${medCachePct}%→${curCachePct}%)` });
+        }
+    }
+    if (curThink - medThink >= 500 && (medThink === 0 || curThink >= medThink * 1.4)) {
+        candidates.push({ score: 75, label: `추론(생각) +${fmtK(Math.round(curThink - medThink))}t` });
+    }
+    if (curIn - medIn >= 3000 && (medIn === 0 || curIn >= medIn * 1.2)) {
+        candidates.push({ score: 65, label: `입력 컨텍스트 +${fmtK(Math.round(curIn - medIn))}t` });
+    }
+    if (curOut - medOut >= 500 && (medOut === 0 || curOut >= medOut * 1.4)) {
+        candidates.push({ score: 60, label: `출력 분량 +${fmtK(Math.round(curOut - medOut))}t` });
+    }
+
+    candidates.sort((a, b) => b.score - a.score);
+    const reasons = candidates.slice(0, 2).map(c => c.label);
+    if (reasons.length === 0) {
+        reasons.push("토큰·단가 조건 복합 증가");
+    }
+
+    return {
+        risePct,
+        medianUsd,
+        medianKrw,
+        curBaseUsd: curSplit.baseUsd,
+        curBaseKrw: curSplit.baseKrw,
+        sampleCount: matched.length,
+        reasons,
+        modelLabel: String(targetLog.modelLabel || targetLog.modelKey || "").trim(),
+        scopeLabel: "동일 채팅방",
+        rerollCount: Math.max(0, Number(targetLog.rerollCount) || 0),
+    };
+}
+
+/**
+ * [v3.8.0] 이번 달 캐시 순절약 효과 집계 (읽기 할인 − 쓰기 추가비 · 보수적 배율 미혼합)
+ */
+function computeMonthlyCacheNetSavings(dailyStats, recentLogs, monthPrefix, _settings = null) {
+    const stats = (dailyStats && typeof dailyStats === "object") ? dailyStats : {};
+    const logs = Array.isArray(recentLogs) ? recentLogs : [];
+    const prefix = String(monthPrefix || getTodayKey().slice(0, 7));
+
+    let readSavedUsd = 0, readSavedKrw = 0;
+    let writeExtraUsd = 0, writeExtraKrw = 0;
+    let reportedCalls = 0, unreportedCalls = 0;
+    let reportedInput = 0, cacheHitTokens = 0;
+    let trackedStartDate = "";
+    let hasUntrackedDays = false;
+    let trackedBaseKrw = 0;
+
+    const sortedDates = Object.keys(stats).filter(dk => dk.startsWith(prefix)).sort();
+    for (const dk of sortedDates) {
+        const d = stats[dk];
+        if (!d || typeof d !== "object") continue;
+        const cs = (d.cacheStats && typeof d.cacheStats === "object") ? d.cacheStats : null;
+        const dayReported = Math.max(0, Number(cs?.reportedCalls) || 0);
+        const dayUnreported = Math.max(0, Number(cs?.unreportedCalls) || 0);
+        if (cs && (dayReported > 0 || dayUnreported > 0)) {
+            if (!trackedStartDate) trackedStartDate = dk;
+            readSavedUsd += Math.max(0, Number(cs.readSavedUsd) || 0);
+            readSavedKrw += Math.max(0, Number(cs.readSavedKrw) || 0);
+            writeExtraUsd += Math.max(0, Number(cs.writeExtraUsd) || 0);
+            writeExtraKrw += Math.max(0, Number(cs.writeExtraKrw) || 0);
+            reportedCalls += dayReported;
+            unreportedCalls += dayUnreported;
+            reportedInput += Math.max(0, Number(cs.reportedInput) || 0);
+            cacheHitTokens += Math.max(0, Number(cs.cacheHitTokens) || 0);
+            trackedBaseKrw += Math.max(0, Number(d.marginTracked ? d.baseKrw : d.krw) || 0);
+        } else if ((Number(d.turns) || 0) > 0 || (Number(d.krw) || 0) > 0) {
+            hasUntrackedDays = true;
+        }
+    }
+
+    let avgMainTurnKrw = 0;
+    const paidMainLogs = logs.filter(l =>
+        l && l.category === "main"
+        && !l.statsDetached
+        && String(l.date || "").startsWith(prefix)
+        && (Number(l.costKrw) || 0) > 0
+    );
+    if (paidMainLogs.length >= 1) {
+        const sumBase = paidMainLogs.reduce((acc, l) => acc + splitConservativeCost(l.costUsd, l.costKrw, l.conservativeMult || 1).baseKrw, 0);
+        avgMainTurnKrw = sumBase / paidMainLogs.length;
+    }
+
+    const netSavedUsd = readSavedUsd - writeExtraUsd;
+    const netSavedKrw = readSavedKrw - writeExtraKrw;
+    const denomKrw = trackedBaseKrw + Math.max(0, netSavedKrw);
+    const savingRatePct = (denomKrw > 0 && netSavedKrw > 0)
+        ? Math.min(99, Math.round((netSavedKrw / denomKrw) * 100))
+        : 0;
+    const extraTurns = (netSavedKrw > 0 && avgMainTurnKrw > 0)
+        ? Math.floor(netSavedKrw / avgMainTurnKrw)
+        : 0;
+
+    return {
+        hasData: reportedCalls > 0,
+        readSavedUsd,
+        readSavedKrw,
+        writeExtraUsd,
+        writeExtraKrw,
+        netSavedUsd,
+        netSavedKrw,
+        savingRatePct,
+        extraTurns,
+        avgMainTurnKrw,
+        reportedCalls,
+        unreportedCalls,
+        reportedInput,
+        cacheHitTokens,
+        trackedStartDate,
+        hasUntrackedDays,
+    };
+}
+
 function getLogSavedKrw(log, settings) {
     if (!log || !log.cacheTokens || log.cacheTokens <= 0) return 0;
     if (typeof log.savedKrw === "number" && Number.isFinite(log.savedKrw)) return log.savedKrw;
@@ -2907,7 +3094,7 @@ function calcCacheWriteExtra(cacheWriteTokens, totalInput, pricing, rate, baseMu
     return { writeExtraUsd, writeExtraKrw };
 }
 
-function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, rawModel = "", chatId = "", cacheReported = true, costUsd, costKrw, thinkCostUsd = 0, thinkCostKrw = 0, savedUsd = 0, savedKrw = 0, writeExtraUsd = 0, writeExtraKrw = 0, normalInput, cacheTokens, cacheWriteTokens = 0, outTokens, thinkTokens, isHighTier = false, isEstimated, costSource = "", reqSource = "", providerLabel = "", walletHint = null, exchangeRate, jpyRate100 = null, isFlex = false, flexStatus = "", regionalMult = 1, proxyMult = 1, conservativeMult = 1, genType = "", prefixHash = "", configSig = "" }) {
+function recordApiUsage({ id = "", category, caller, callerLabel, modelKey, modelLabel, rawModel = "", chatId = "", cacheReported = true, costUsd, costKrw, thinkCostUsd = 0, thinkCostKrw = 0, savedUsd = 0, savedKrw = 0, writeExtraUsd = 0, writeExtraKrw = 0, normalInput, cacheTokens, cacheWriteTokens = 0, outTokens, thinkTokens, isHighTier = false, isEstimated, costSource = "", reqSource = "", providerLabel = "", walletHint = null, exchangeRate, jpyRate100 = null, isFlex = false, flexStatus = "", regionalMult = 1, proxyMult = 1, conservativeMult = 1, genType = "", prefixHash = "", configSig = "" }) {
     const prevStatsRead = readRawStorage(STATS_STORAGE_KEY);
     const prevWalletsRead = readRawStorage(WALLETS_STORAGE_KEY);
     const prevLogsRead = readRawStorage(RECENT_LOGS_KEY);
@@ -3055,7 +3242,7 @@ function recordApiUsage({ category, caller, callerLabel, modelKey, modelLabel, r
 
         const logs = parsedLogs.value;
         logs.unshift({
-            id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            id: String(id || "").trim() || `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
             ts: Date.now(),
             date: today,
             time: getTimeStr(),
@@ -6353,6 +6540,7 @@ function installFetchInterceptor() {
                     configSig,
                     genType: callGenType,
                     pricingMatched: Boolean(resolved.matched),
+                    id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
                     capturedAt: Date.now(),
                 };
 
@@ -6564,6 +6752,8 @@ function attachCostToMessage(message, newRecord) {
     }
     const merged = { ...newRecord };
     delete merged.walletHint;
+    const recLogId = String(newRecord.logId || newRecord.id || "").trim();
+    if (recLogId) merged.logId = recLogId;
 
     // 같은 말풍선에 스와이프/재생성으로 새 응답이 덮어씌워질 때 이전 시도 비용을 리롤 숨은 비용으로 누적 보존
     // 단, Continue(이어쓰기)는 리롤이 아니므로 같은 턴 본문 비용에 자연스럽게 합산
@@ -6770,6 +6960,7 @@ async function onMessageReceived(messageId, eventType = "") {
         proxyMult: tierState.proxyMult,
         conservativeMult: tierState.conservativeMult,
         exchangeRate: settings.exchangeRate,
+        id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     };
 
     attachCostToMessage(message, record);
@@ -7878,6 +8069,12 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs", pr
             const detailCostLine = splitRes.marginUsd > 1e-9
                 ? `기준 <strong>${dispBaseLogKrw.toLocaleString()}원</strong> ($${splitRes.baseUsd.toFixed(2)}) + 보수적 여유분 <strong>${dispMarginLogKrw.toLocaleString()}원</strong> (+${consPctLog}%) = GCC 반영 <strong>${dispTotalLogKrw.toLocaleString()}원</strong>`
                 : `기준 비용 <strong>${dispTotalLogKrw.toLocaleString()}원</strong> ($${(Number(l.costUsd) || 0).toFixed(2)}) · 보수적 여유분 없음`;
+            const spikeInfo = (l.category === "main" && l.isEstimated === false)
+                ? analyzeTurnCostSpike(l, logs.slice(origIdx + 1))
+                : null;
+            const spikeLineHtml = spikeInfo
+                ? `<div class="gcost-log-detail-sub gcost-log-spike-line">비용 상승 요인: 평소 대비 <strong>+${spikeInfo.risePct}%</strong> · ${escapeHtml(spikeInfo.reasons.join(", "))} (${spikeInfo.scopeLabel} 직전 ${spikeInfo.sampleCount}턴 중앙값 기준)</div>`
+                : "";
             const detailMetaLine = `근거: ${escapeHtml(priceBasisLabel)}${escapeHtml(detailMultStr)} · 지갑·예산은 GCC 반영액 기준`;
             return `
                 <div class="gcost-compare-row gcost-log-row" data-log-expand="1" title="${escapeHtml(logTip)}">
@@ -7895,6 +8092,7 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs", pr
                 </div>
                 <div class="gcost-log-detail gcost-hidden">
                     <div class="gcost-log-detail-line">${detailCostLine}</div>
+                    ${spikeLineHtml}
                     <div class="gcost-log-detail-sub">${detailMetaLine}</div>
                 </div>
             `;
@@ -8038,7 +8236,8 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs", pr
     const walletCardHtml = buildWalletCardHtml(settings, { stats, logs, wallets: preloaded?.wallets || null });
     const csvTooltip = getCsvExportRangeTooltip(stats, logs);
 
-    // 2열 컴팩트 인사이트 스트립 (캐시 적중률 + 추론 비용을 1줄로 통합 압축)
+    // 2열 컴팩트 인사이트 스트립 (캐시 적중률 + 추론 비용을 1줄로 통합 압축 · v3.8.0 월간 순절약 반영)
+    const monthNetCache = computeMonthlyCacheNetSavings(stats, logs, monthPrefix, settings);
     let cacheStripCard = "";
     if (measuredMainLogs.length > 0) {
         const sumIn = measuredMainLogs.reduce((acc, l) => acc + (l.totalInput || 0), 0);
@@ -8047,15 +8246,47 @@ function buildLiveStatsHtml(logFilter = "all", logLimit = 8, segTab = "logs", pr
         const hitPct = sumIn > 0 ? Math.round((sumCache / sumIn) * 100) : 0;
         const isWarn = hitPct < 50;
         const unrepSuffix = unreportedMainCount > 0 ? ` · 미제공 ${unreportedMainCount}` : "";
-        const subText = sumSavedKrw >= 1
-            ? `약 ${Math.round(sumSavedKrw).toLocaleString()}원 절약${unrepSuffix}`
-            : `보고 ${measuredMainLogs.length}회${unrepSuffix || " 평균"}`;
-        const stripTitle = `캐시 보고 ${measuredMainLogs.length}회 기준${unreportedMainCount > 0 ? ` (미제공 ${unreportedMainCount}건 제외)` : ""}${sumSavedKrw >= 1 ? ` · 약 ${Math.round(sumSavedKrw).toLocaleString()}원 절약` : ""}`;
+        const useNetMonthly = monthNetCache.hasData;
+        const rawNetKrw = monthNetCache.netSavedKrw;
+        const netIsPos = rawNetKrw > 1e-9;
+        const netIsNeg = rawNetKrw < -1e-9;
+        const netAbsRound = Math.round(Math.abs(rawNetKrw));
+        const extraTurnSuffix = (useNetMonthly && netIsPos && monthNetCache.extraTurns >= 1) ? ` (+${monthNetCache.extraTurns}턴)` : "";
+        let subText = "";
+        if (useNetMonthly) {
+            if (netIsPos) {
+                subText = netAbsRound >= 1
+                    ? `순절약 약 ${netAbsRound.toLocaleString()}원${extraTurnSuffix}`
+                    : "순절약 1원 미만";
+            } else if (netIsNeg) {
+                subText = netAbsRound >= 1
+                    ? `약 ${netAbsRound.toLocaleString()}원 순증가`
+                    : "1원 미만 순증가";
+            } else {
+                subText = "순절약 0원";
+            }
+        } else {
+            subText = sumSavedKrw >= 1
+                ? `약 ${Math.round(sumSavedKrw).toLocaleString()}원 절약${unrepSuffix}`
+                : `보고 ${measuredMainLogs.length}회${unrepSuffix || " 평균"}`;
+        }
+        const netTitleAmt = netAbsRound >= 1 ? `약 ${netAbsRound.toLocaleString()}원` : (netIsPos || netIsNeg ? "1원 미만" : "0원");
+        const stripReadAmt = monthNetCache.readSavedKrw > 1e-9
+            ? (Math.round(monthNetCache.readSavedKrw) >= 1 ? `+${Math.round(monthNetCache.readSavedKrw).toLocaleString()}원` : "+1원 미만")
+            : "0원";
+        const stripWriteAmt = monthNetCache.writeExtraKrw > 1e-9
+            ? (Math.round(monthNetCache.writeExtraKrw) >= 1 ? `-${Math.round(monthNetCache.writeExtraKrw).toLocaleString()}원` : "-1원 미만")
+            : "0원";
+        const stripTitle = useNetMonthly
+            ? `이번 달 캐시 ${netIsNeg ? `순증가 ${netTitleAmt}` : `순절약 ${netTitleAmt}`} (읽기 할인 ${stripReadAmt} · 쓰기 추가비 ${stripWriteAmt} · 기준 비용)`
+            : `캐시 보고 ${measuredMainLogs.length}회 기준${unreportedMainCount > 0 ? ` (미제공 ${unreportedMainCount}건 제외)` : ""}${sumSavedKrw >= 1 ? ` · 약 ${Math.round(sumSavedKrw).toLocaleString()}원 절약` : ""}`;
+        const showSavedAccent = useNetMonthly ? netIsPos : (sumSavedKrw >= 1);
+        const stripToneWarn = isWarn || (useNetMonthly && netIsNeg);
         cacheStripCard = `
-            <div class="gcost-mini-insight ${isWarn ? "warn" : "ok"}" title="${escapeHtml(stripTitle)}">
+            <div class="gcost-mini-insight ${stripToneWarn ? "warn" : "ok"}" title="${escapeHtml(stripTitle)}">
                 <div class="gcost-mini-insight-left">
                     <span class="gcost-mini-insight-k">실측 캐시 적중률</span>
-                    <span class="gcost-mini-insight-s${sumSavedKrw >= 1 ? " is-saved" : ""}">${subText}</span>
+                    <span class="gcost-mini-insight-s${showSavedAccent ? " is-saved" : ""}">${subText}</span>
                 </div>
                 <strong class="gcost-mini-insight-v">${hitPct}%</strong>
             </div>
@@ -8154,6 +8385,55 @@ function buildCacheAnalysisHtml() {
     const settings = getSettings();
     const logs = loadRecentLogs();
 
+    const monthPrefix = getTodayKey().slice(0, 7);
+    const monthNet = computeMonthlyCacheNetSavings(loadDailyStats(), logs, monthPrefix, settings);
+    let netSavingsCardHtml = "";
+    if (monthNet.hasData) {
+        const rawNetKrw = monthNet.netSavedKrw;
+        const isPos = rawNetKrw > 1e-9;
+        const isNeg = rawNetKrw < -1e-9;
+        const absRoundKrw = Math.round(Math.abs(rawNetKrw));
+        const readKrw = Math.round(monthNet.readSavedKrw);
+        const writeKrw = Math.round(monthNet.writeExtraKrw);
+        const readFootText = monthNet.readSavedKrw > 1e-9
+            ? (readKrw >= 1 ? `+${readKrw.toLocaleString()}원` : "+1원 미만")
+            : "0원";
+        const writeFootText = monthNet.writeExtraKrw > 1e-9
+            ? (writeKrw >= 1 ? `-${writeKrw.toLocaleString()}원` : "-1원 미만")
+            : "0원";
+        const scopeDate = (monthNet.hasUntrackedDays && monthNet.trackedStartDate)
+            ? `${monthNet.trackedStartDate.slice(5).replace("-", "/")} 이후 · `
+            : "";
+        const scopeMeta = `${scopeDate}보고 ${monthNet.reportedCalls}건${monthNet.unreportedCalls > 0 ? ` · 미제공 ${monthNet.unreportedCalls}건 제외` : ""}`;
+        const mainText = isPos
+            ? (absRoundKrw >= 1 ? `약 ${absRoundKrw.toLocaleString()}원 절약` : "1원 미만 절약")
+            : (isNeg
+                ? (absRoundKrw >= 1 ? `약 ${absRoundKrw.toLocaleString()}원 순증가` : "1원 미만 순증가")
+                : "0원 (변동 없음)");
+        const turnLine = (isPos && monthNet.extraTurns >= 1 && monthNet.avgMainTurnKrw > 0)
+            ? `평균 1턴(약 ${Math.round(monthNet.avgMainTurnKrw).toLocaleString()}원) 기준 <strong>약 ${monthNet.extraTurns.toLocaleString()}턴</strong> 더 대화할 수 있는 금액이에요.`
+            : (isNeg ? "쓰기 추가비가 읽기 할인보다 커 순비용이 늘어난 상태예요." : "읽기 할인에서 쓰기 추가비를 제외한 순수 기준 비용 절약액이에요.");
+        const rateBadge = (isPos && monthNet.savingRatePct > 0) ? ` · 약 ${monthNet.savingRatePct}% 절감` : "";
+        netSavingsCardHtml = `
+            <div class="gcost-cache-net-card ${isNeg ? "is-warn" : "is-ok"}">
+                <div class="gcost-cache-net-head">
+                    <span class="gcost-cache-net-title">이번 달 캐시 순절약 효과</span>
+                    <span class="gcost-cache-net-scope">${escapeHtml(scopeMeta)}</span>
+                </div>
+                <div class="gcost-cache-net-main">
+                    ${mainText}
+                    <span class="gcost-cache-net-usd">($${Math.abs(monthNet.netSavedUsd).toFixed(2)}${rateBadge})</span>
+                </div>
+                <div class="gcost-cache-net-sub">${turnLine}</div>
+                <div class="gcost-cache-net-foot">
+                    <span>읽기 할인 ${readFootText}</span>
+                    <span>쓰기 추가비 ${writeFootText}</span>
+                    <span>보수적 배율 미혼합 · 기준 비용</span>
+                </div>
+            </div>
+        `;
+    }
+
     const allMeasuredMain = logs.filter(l => l.category === "main" && l.isEstimated === false && (l.totalInput || 0) > 0);
     const eligibleLogs = allMeasuredMain.filter(l => (l.totalInput || 0) >= minCacheTokensOf(l));
     const excludedShortCount = allMeasuredMain.length - eligibleLogs.length;
@@ -8163,6 +8443,7 @@ function buildCacheAnalysisHtml() {
             ? `최근 실측 메인 호출 ${excludedShortCount}건이 모두 최소 캐싱 임계값(2,048~4,096t) 미만이라 분석 대상이 아직 없어요.`
             : "아직 API 실측(usage)으로 기록된 메인 채팅 호출이 없어요. 대화를 몇 턴 진행하시면 내 실측 캐시 패턴이 자동으로 분석됩니다.";
         return `
+            ${netSavingsCardHtml}
             <div class="gcost-empty-msg" style="padding:22px 14px;line-height:1.6;">
                 <span class="gcost-compare-title-wrap" style="justify-content:center;margin-bottom:4px;">
                     <strong class="gcost-empty-title" style="margin:0;">캐싱 분석 데이터 수집 대기 중</strong>
@@ -8356,6 +8637,7 @@ function buildCacheAnalysisHtml() {
         : "캐시 보고 기록 대기 중";
 
     return `
+        ${netSavingsCardHtml}
         <div class="gcost-summary-cards gcost-cards-3">
             <div class="gcost-card gcost-card-highlight">
                 <div class="gcost-card-title">실측 캐시 적중률</div>
@@ -10934,6 +11216,69 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
         const sumJpyPart = showJpyCard ? ` · ${fmtJpy(krwToJpy(result.sumKrw, cardJpyRate100))}` : "";
         const nextTurnJpyPart = showJpyCard ? ` (${fmtJpy(krwToJpy(result.nextTurnMissKrw, cardJpyRate100))})` : "";
 
+        // [v3.8.0] 이번 응답은 왜 비쌌을까? — 현재 말풍선과 정확히 일치하는 최신 로그 기준 로컬 원인 분석
+        // (특정 과거 메시지 조회 중이거나, 현재 말풍선에 비용 기록이 없거나 추정·무료·삭제된 경우 과거 기록으로 소급하지 않음)
+        let costSpikeHtml = "";
+        try {
+            const curCid = String(getCurrentChatId() || "").trim();
+            const isHistoricalView = upToIndex !== null && Array.isArray(chat) && upToIndex < chat.length - 1;
+            const latestMsgCost = (thisTurn && Array.isArray(chat) && chat[thisTurn.index]?.extra?.gemini_cost)
+                ? chat[thisTurn.index].extra.gemini_cost
+                : null;
+            const canCheckCurrentTurn = Boolean(
+                curCid
+                && !isHistoricalView
+                && latestMsgCost
+                && latestMsgCost.isEstimated === false
+                && (Number(latestMsgCost.costUsd) || 0) > 0
+            );
+            if (canCheckCurrentTurn) {
+                const recentAll = loadRecentLogs();
+                const msgLogId = String(latestMsgCost.logId || latestMsgCost.id || "").trim();
+                let matchedIdx = -1;
+                if (msgLogId) {
+                    matchedIdx = recentAll.findIndex(l =>
+                        l && l.id === msgLogId && l.category === "main" && String(l.chatId || "").trim() === curCid
+                    );
+                } else {
+                    const topRoomIdx = recentAll.findIndex(l =>
+                        l && l.category === "main" && String(l.chatId || "").trim() === curCid
+                    );
+                    const topLog = topRoomIdx >= 0 ? recentAll[topRoomIdx] : null;
+                    const msgModelId = String(latestMsgCost.modelKey || latestMsgCost.modelLabel || "").trim().toLowerCase();
+                    const topModelId = topLog ? String(topLog.modelKey || topLog.modelLabel || "").trim().toLowerCase() : "";
+                    if (
+                        topLog
+                        && topModelId && msgModelId && topModelId === msgModelId
+                        && Math.abs((Number(topLog.costUsd) || 0) - (Number(latestMsgCost.costUsd) || 0)) < 1e-6
+                        && (Number(topLog.totalInput) || 0) === (Number(latestMsgCost.totalInput) || 0)
+                        && (Number(topLog.outTokens) || 0) === (Number(latestMsgCost.outTokens) || 0)
+                    ) {
+                        matchedIdx = topRoomIdx;
+                    }
+                }
+                const targetLog = matchedIdx >= 0 ? recentAll[matchedIdx] : null;
+                if (targetLog && targetLog.isEstimated === false && (Number(targetLog.costUsd) || 0) > 0) {
+                    const spike = analyzeTurnCostSpike(targetLog, recentAll.slice(matchedIdx + 1));
+                    if (spike) {
+                        const rerollNote = (thisTurn?.rerollCount > 0 || spike.rerollCount > 0)
+                            ? ` · 리롤 +${Math.max(thisTurn?.rerollCount || 0, spike.rerollCount)}회 별도`
+                            : "";
+                        costSpikeHtml = `
+                            <div class="gcost-spike-card">
+                                <div class="gcost-spike-head">
+                                    <span>평소보다 <strong>+${spike.risePct}%</strong> 높았어요</span>
+                                    <span class="gcost-spike-nums">중앙값 약 ${Math.round(spike.medianKrw).toLocaleString()}원 → 기준 약 ${Math.round(spike.curBaseKrw).toLocaleString()}원</span>
+                                </div>
+                                <div class="gcost-spike-reasons">주요 변화: <strong>${escapeHtml(spike.reasons.join(" · "))}</strong></div>
+                                <div class="gcost-spike-meta">${escapeHtml(spike.scopeLabel)} ${escapeHtml(spike.modelLabel)} 직전 ${spike.sampleCount}턴 중앙값 기준${rerollNote} · 로컬 분석</div>
+                            </div>
+                        `;
+                    }
+                }
+            }
+        } catch { /* ignore */ }
+
         return `
             <div class="gcost-summary-cards gcost-cards-3">
                 <div class="gcost-card gcost-card-highlight">
@@ -10953,6 +11298,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
                 </div>
             </div>
 
+            ${costSpikeHtml}
             ${tierWarnHtml}
             ${chatThinkInsightHtml}
 
@@ -11019,7 +11365,7 @@ function renderCombinedModal(settings, result, defaultTab, upToIndex = null, bas
                     <div class="gcost-modal-title-wrap">
                         <h3>Gemini 비용 계산기</h3>
                         <span class="gcost-pill-tag">${rangePill}</span>
-                        <a href="${GCC_TUTORIAL_URL}" target="_blank" rel="noopener noreferrer" class="gcost-tutorial-link" title="공식 홈페이지에서 62단계 GCC 튜토리얼 확인하기 (새 창)">튜토리얼 확인하기</a>
+                        <a href="${GCC_TUTORIAL_URL}" target="_blank" rel="noopener noreferrer" class="gcost-tutorial-link" title="공식 홈페이지에서 66단계 GCC 튜토리얼 확인하기 (새 창)">튜토리얼 확인하기</a>
                     </div>
                     <div class="gcost-modal-header-right">
                         <button type="button" id="gcost_toggle_conn_btn" class="gcost-conn-toggle-btn" title="현재 연결 상태 및 적용 단가 확인" aria-expanded="false">

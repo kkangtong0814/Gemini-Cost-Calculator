@@ -1,5 +1,5 @@
 /* =========================================================
-   Gemini Cost Calculator v3.7.3 - Clean Slate UI + Dark Slate
+   Gemini Cost Calculator v3.8.0 - Clean Slate UI + Dark Slate
    ========================================================= */
 
 .gcost-row {
@@ -2131,6 +2131,126 @@ body.gcost-theme-dark .gcost-tier-warn.gcost-tier-guide {
     background: var(--gcost-d-recessed) !important;
     border-color: var(--gcost-d-border) !important;
     color: var(--gcost-d-text-2) !important;
+}
+
+/* [v3.8.0] 비용 상승 원인 카드 & 이번 달 캐시 순절약 효과 카드 */
+.gcost-spike-card {
+    padding: 9px 11px;
+    margin: 2px 0 10px 0;
+    border-radius: 9px;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    color: #78350f;
+    font-size: 11.5px;
+    line-height: 1.45;
+    box-sizing: border-box;
+    word-break: keep-all;
+}
+.gcost-spike-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 8px;
+    font-size: 12px;
+}
+.gcost-spike-nums {
+    font-size: 11px;
+    color: #92400e;
+    font-variant-numeric: tabular-nums;
+}
+.gcost-spike-reasons {
+    margin-top: 3px;
+    font-size: 11.5px;
+}
+.gcost-spike-meta {
+    margin-top: 2px;
+    font-size: 10.5px;
+    color: #92400e;
+    opacity: 0.85;
+}
+.gcost-log-spike-line {
+    color: #b45309 !important;
+}
+.gcost-cache-net-card {
+    padding: 11px 13px;
+    margin: 0 0 10px 0;
+    border-radius: 10px;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    color: #14532d;
+    box-sizing: border-box;
+    word-break: keep-all;
+}
+.gcost-cache-net-card.is-warn {
+    background: #fffbeb;
+    border-color: #fde68a;
+    color: #78350f;
+}
+.gcost-cache-net-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 8px;
+    font-size: 11.5px;
+    font-weight: 700;
+}
+.gcost-cache-net-scope {
+    font-size: 10.5px;
+    font-weight: 500;
+    opacity: 0.82;
+}
+.gcost-cache-net-main {
+    margin-top: 4px;
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+}
+.gcost-cache-net-usd {
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0.85;
+    margin-left: 4px;
+}
+.gcost-cache-net-sub {
+    margin-top: 3px;
+    font-size: 11.5px;
+    line-height: 1.45;
+}
+.gcost-cache-net-foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    margin-top: 7px;
+    padding-top: 6px;
+    border-top: 1px dashed rgba(20, 83, 45, 0.2);
+    font-size: 10.5px;
+    opacity: 0.85;
+    font-variant-numeric: tabular-nums;
+}
+.gcost-cache-net-card.is-warn .gcost-cache-net-foot {
+    border-top-color: rgba(120, 53, 15, 0.2);
+}
+body.gcost-theme-dark .gcost-spike-card,
+body.gcost-theme-dark .gcost-cache-net-card.is-warn {
+    background: #2c2417 !important;
+    border-color: #574523 !important;
+    color: #f5cf76 !important;
+}
+body.gcost-theme-dark .gcost-spike-nums,
+body.gcost-theme-dark .gcost-spike-meta,
+body.gcost-theme-dark .gcost-log-spike-line {
+    color: #f5cf76 !important;
+}
+body.gcost-theme-dark .gcost-cache-net-card.is-ok {
+    background: #172a23 !important;
+    border-color: #274c3e !important;
+    color: #86dfb2 !important;
+}
+body.gcost-theme-dark .gcost-cache-net-foot {
+    border-top-color: rgba(134, 223, 178, 0.2) !important;
 }
 
 body.gcost-theme-dark .gcost-wallet-card.over .gcost-wallet-bal {

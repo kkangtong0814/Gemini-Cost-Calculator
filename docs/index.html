@@ -1597,6 +1597,21 @@
       #walk .walk-sample { padding:3px 8px; font-size:11px }
     }
     .walk-track i { display:block; height:100%; background:var(--ink) }
+    .p-insight { display:grid; gap:4px; padding:12px 14px; margin:0 0 14px; color:var(--ink); background:var(--surface-2); border:1px solid var(--line-strong); border-radius:12px; font-size:13px; line-height:1.5; word-break:keep-all }
+    .p-insight strong { font-size:15px; letter-spacing:-.025em }
+    .p-insight small { font-size:12px; color:var(--ink-2) }
+    .p-insight b { font-variant-numeric:tabular-nums }
+    .p-log-open { width:100%; cursor:pointer; font-family:inherit; text-align:left; color:inherit }
+    .p-log-open[aria-expanded=true] { border-bottom-left-radius:0; border-bottom-right-radius:0 }
+    .p-insight[hidden] { display:none }
+    #walk .walk-tools b span:last-child { font-variant-numeric:tabular-nums; white-space:nowrap }
+    #walk .walk-read { display:inline-block; vertical-align:middle; margin-right:7px; padding:3px 7px; color:var(--ink-2); font-size:12px; letter-spacing:0; background:var(--surface-2); border:1px solid var(--line-strong); border-radius:6px }
+    #walk .walk-tip { display:flex; gap:8px; align-items:center; justify-content:center; padding:16px 10px; color:var(--ink-2); font-size:13px; text-align:center; line-height:1.5 }
+    #walk .walk-tip::before { content:""; flex:none; width:16px; height:12px; border:2px solid #00bd83; border-radius:5px }
+    @media(max-height:520px) {
+      #walk .p-insight { font-size:12px; padding:6px 9px; gap:1px; line-height:1.3 }
+      #walk .p-insight strong { font-size:13px }
+    }
     #walkHint { padding:16px 24px 20px }
     #walkHint h2 { font-size:21px; line-height:1.4; margin:0; letter-spacing:-.04em }
     #walkHint p { margin:6px 0 0; font-size:14px; line-height:1.55; color:var(--ink-2) }
@@ -1747,7 +1762,7 @@
           </svg>
         </span>
         <span>Gemini Cost Calculator</span>
-        <span class="brand-ver mono">v3.7.3</span>
+        <span class="brand-ver mono">v3.8.0</span>
       </a>
 
       <nav class="toc" id="tocNav" aria-label="섹션 이동">
@@ -1780,7 +1795,7 @@
           <div>
             <div class="hero-eyebrow mono">
               <span class="hero-eyebrow-dot"></span>
-              <span>SillyTavern Extension · v3.7.3 · 100% Local</span>
+              <span>SillyTavern Extension · v3.8.0 · 100% Local</span>
             </div>
             <h1>실리태번 API 비용을<br />가장 투명하게 계산하고 관리하세요.</h1>
             <p class="hero-desc">
@@ -1828,7 +1843,7 @@
               <div class="hw-badge num">
                 <span class="hw-pill">Carbon</span>
                 <strong id="hwTurnText">192원 ($0.14)</strong>
-                <span class="hw-pill hw-pill-save" id="hwSaveText">캐시 91% 적중</span>
+                <span class="hw-pill hw-pill-save" id="hwSaveText">캐시 20% 적중</span>
                 <span style="color:var(--ink-3);" id="hwTotalText">· 누적 4,720원 ($3.37)</span>
               </div>
             </div>
@@ -1957,11 +1972,11 @@
         </div>
       </section>
 
-      <!-- 03. GCC 화면 미리보기 체험 (실제 v3.7.3 모달 UI 재현) -->
+      <!-- 03. GCC 화면 미리보기 체험 (실제 v3.8.0 모달 UI 재현) -->
       <section id="preview" class="section-card">
         <span class="sec-eyebrow mono">03 · LIVE UI PREVIEW</span>
         <h2 class="sec-h2">GCC 화면 미리 체험해 보기</h2>
-        <p class="sec-lead">실제 GCC v3.7.3의 4개 탭(현재 채팅 · 전체 내역 · 캐싱 분석 · 비용 설정)과 개편된 확장 설정(데이터 상태·선택형 백업)·접이식 계산 보정·월간 리포트(리캡/기존 영수증 전환)를 아래에서 직접 눌러 둘러볼 수 있습니다.</p>
+        <p class="sec-lead">실제 GCC v3.8.0의 4개 탭(현재 채팅 · 전체 내역 · 캐싱 분석 · 비용 설정)과 개편된 확장 설정(데이터 상태·선택형 백업)·접이식 계산 보정·월간 리포트(리캡/기존 영수증 전환)를 아래에서 직접 눌러 둘러볼 수 있습니다.</p>
 
         <button type="button" class="btn btn-ink tour-open" aria-haspopup="dialog">GCC 따라 해보기 <span aria-hidden="true">→</span></button><div class="gmock-shell">
           <div class="gmock-head">
@@ -1974,7 +1989,7 @@
                 <path d="M10 14v3.5c0 1.33 2.46 2.4 5.5 2.4s5.5-1.07 5.5-2.4V14" />
               </svg>
               <span>Gemini 비용 계산기</span>
-              <span class="tag mono" style="margin:0;">v3.7.3</span>
+              <span class="tag mono" style="margin:0;">v3.8.0</span>
             </div>
             <div class="gmock-head-r">
               <button type="button" id="pToggleExtBtn" class="p-chip-act">⚙ 확장 설정</button>
@@ -2028,6 +2043,12 @@
                   <div class="kpi-s">미적중 시 약 420원</div>
                 </div>
               </div>
+              <div class="p-insight" data-insight="spike">
+                <strong>평소보다 +62% 높았어요</strong>
+                <span>중앙값 약 116원 → 기준 약 188원</span>
+                <span>주요 변화 · 캐시 적중률 하락(84% → 20%) · 추론(생각) +1.2kt</span>
+                <small>같은 채팅방 Carbon 직전 10턴 중앙값 기준 · 로컬 분석</small>
+              </div>
               <div class="p-row-list">
                 <div class="p-row strong">
                   <span>Gemini 4 Carbon <span class="gmock-plat">AIS</span><span class="gmock-plat gmock-plat-v">Vertex</span></span>
@@ -2058,14 +2079,21 @@
 
             <!-- 탭 2: 캐싱 분석 -->
             <div class="p-panel" data-ppanel="cache">
+              <div class="p-insight" data-insight="net">
+                <b>이번 달 캐시 순절약 효과</b>
+                <strong>약 14,280원 절약 <small>($10.20 · 약 11% 절감)</small></strong>
+                <span>평균 1턴 약 192원 기준으로 약 <b>74턴</b> 더 대화할 수 있는 금액이에요.</span>
+                <small>읽기 할인 14,280원 · 쓰기 추가비 0원</small>
+                <small>12/01 이후 · 기준 비용 · 보수적 여유분 제외</small>
+              </div>
               <div class="p-live-head">
                 <strong style="font-size:12.5px;">호출 간격별 내 실측 캐시 적중률</strong>
                 <button type="button" id="pCacheGuideBtn" class="p-chip-act" aria-label="캐싱 적중률 실전 가이드" aria-expanded="false" aria-controls="pCacheGuideBox" title="실전 가이드">!</button>
               </div>
               <div class="p-row-list">
-                <div class="p-row strong"><span>평균 실측 캐시 적중률 (최근 60턴)</span><span class="mono">84% · 14,280원 절약</span></div>
+                <div class="p-row strong"><span>평균 실측 캐시 적중률 (최근 60턴)</span><span class="mono">84%</span></div>
                 <div class="p-row"><span>캐시 풀 미스 (0%)</span><span class="mono">2회 (3.3%)</span></div>
-                <div class="p-row"><span>최근 타임라인 · 12/31 21:39 · Carbon</span><span class="mono" style="color:var(--accent-green);">91% 적중</span></div>
+                <div class="p-row"><span>최근 타임라인 · 12/31 21:39 · Carbon</span><span class="mono">20% 적중</span></div>
               </div>
               <div id="pCacheGuideBox" class="p-cguide-box hidden">
                 <strong>캐싱 적중률 실전 가이드 (미리보기)</strong><br />
@@ -2107,7 +2135,7 @@
                 </div>
                 <div class="p-mini-grid">
                   <div class="p-mini-card">
-                    <span><strong>실측 캐시 적중률</strong> · <span class="gmock-saved-txt">약 14,280원 절약</span></span>
+                    <span><strong>실측 캐시 적중률</strong> · <span class="gmock-saved-txt">순절약 약 14,280원 (+74턴)</span></span>
                     <strong class="mono">84%</strong>
                   </div>
                   <div class="p-mini-card">
@@ -2665,14 +2693,24 @@
         <div class="log-timeline">
           <div class="log-card latest">
             <div class="log-head">
-              <div><span class="tag tag-dark mono">v3.7.3</span><strong>마이너 업데이트 · 장문 단가 구간 진입 사전 안내 · 3.8 Flash 정가 확정 · 키 라벨 표기 명확화</strong></div>
+              <div><span class="tag tag-dark mono">v3.8.0</span><strong>메이저 업데이트 · 3단계 시작 · 비용 상승 원인 로컬 분석 &amp; 캐시 순절약 효과 요약</strong></div>
               <span class="tag mono" style="margin:0;">최신</span>
             </div>
-            <button type="button" class="btn" data-open-update aria-haspopup="dialog" aria-controls="walk">v3.7.3 새 기능 따라 해보기 →</button>
+            <button type="button" class="btn" data-open-update aria-haspopup="dialog" aria-controls="walk">v3.8.0 새 기능 따라 해보기 →</button>
+            <ul>
+              <li><strong>이번 응답은 왜 비쌌을까? (100% 로컬 원인 분석):</strong> 같은 채팅방·같은 모델 직전 유료 메인 중앙값 대비 <code>+35%</code> 이상 상승 시 캐시 미적중·장문 구간 진입·생각 토큰 급증·컨텍스트 증가 등 주요 관측 요인 최대 2개를 <code>[현재 채팅]</code> 탭과 <code>[전체 내역]</code> 최근 로그 상세에 요약합니다(별도 AI 호출 없음 · 리롤 분리).</li>
+              <li><strong>이번 달 캐시 순절약 효과 직관 요약:</strong> <code>[캐싱 분석]</code> 최상단 카드에서 이번 달 순절약액(<code>읽기 할인 − 쓰기 추가비</code>)을 원화와 달러로 확인하고, 절감률과 평균 1턴 기준 추가 대화 가능 턴을 볼 수 있어요. <code>[전체 내역]</code> 인사이트에는 원화 순액과 환산 가능한 추가 턴을 요약하며, 최근 로그를 비워도 월간 캐시 통계가 있으면 <code>[캐싱 분석]</code> 카드는 유지됩니다(보수적 배율 미혼합 · 집계 시작일 명시).</li>
+            </ul>
+          </div>
+
+          <div class="log-card">
+            <div class="log-head">
+              <div><span class="tag mono">v3.7.3</span><strong>마이너 업데이트 · 장문 단가 구간 진입 사전 안내 · 3.8 Flash 정가 확정 · 키 라벨 표기 명확화</strong></div>
+            </div>
             <ul>
               <li><strong>장문 단가 구간 진입 사전 안내 &amp; 선택형 임계 알림:</strong> 장문 단가 상승이 있는 모델(<code>200k</code> · <code>272k</code> · <code>100k</code>)에서 <code>[현재 채팅]</code> 탭에 임계값까지 남은 토큰과 진입 시 구간별 1턴 예상 비용 차이를 조용히 안내합니다(선택 프리셋/실측 모델 기준 구분). <code>⚙ 확장 설정</code>에서 선택형 1회 임계 알림(<code>끄기</code>·<code>80%</code>·<code>90%</code>)도 켤 수 있습니다.</li>
               <li><strong><code>Gemini 3.8 Flash</code> 정가 확정 (2027-01-01 09:00 KST):</strong> 프로모션 종료에 맞춰 기본 단가를 정가(<code>$1.50 / $0.15 / $7.50</code>)로 확정하고 <code>(~12/31)</code> 표기를 정리했습니다.</li>
-              <li><strong>지갑 <code>키 라벨</code> 명확화 · 단가표/UI <code>00.XX</code> 통일 &amp; 튜토리얼 바로가기:</strong> 지갑 추가·편집 화면을 <code>+키 라벨</code> · <code>+프로필</code> · <code>+주소</code>로 다듬고 단가표·화면 달러 표기를 <code>00.XX</code> 반올림으로 통일했습니다. 공식 홈페이지 9개 주제·62단계 <strong>GCC 따라 해보기</strong> 튜토리얼을 공개했으며, GCC 창 상단 <code>튜토리얼 확인하기</code> 버튼으로 바로 열 수 있습니다.</li>
+              <li><strong>지갑 <code>키 라벨</code> 명확화 · 단가표/UI <code>00.XX</code> 통일 &amp; 튜토리얼 바로가기:</strong> 지갑 추가·편집 화면을 <code>+키 라벨</code> · <code>+프로필</code> · <code>+주소</code>로 다듬고 단가표·화면 달러 표기를 <code>00.XX</code> 반올림으로 통일했습니다. 공식 홈페이지 9개 주제(공개 당시 62단계 · 현재 65단계) <strong>GCC 따라 해보기</strong> 튜토리얼을 공개했으며, GCC 창 상단 <code>튜토리얼 확인하기</code> 버튼으로 바로 열 수 있습니다.</li>
             </ul>
           </div>
 
@@ -2713,13 +2751,13 @@
           <details class="log-card" style="background:var(--surface-2);cursor:pointer;">
             <summary class="log-head" style="list-style:none;margin:0;cursor:pointer;">
               <div><span class="tag mono">ROADMAP</span><strong>집중 검수 및 순차 업데이트 전체 로드맵 (1~5단계 · 정가/정책)</strong></div>
-              <span class="tag tag-dark mono" style="margin:0;">2단계 완료 · v3.7.3 반영 ▾</span>
+              <span class="tag tag-dark mono" style="margin:0;">3단계 진행 중 · v3.8.0 반영 ▾</span>
             </summary>
             <div style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--line);cursor:default;">
               <ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.7;color:var(--ink-2);">
                 <li><strong>1단계 · 데이터 보호 · 성능 · 호환성 (완료):</strong> 월간 리포트 1클릭 전환·<code>4,000건 LRU</code>(<code>v3.6.3</code>), 탭 지연 렌더링·선택형 백업·손상 격리·다중 탭 동기화·429 배지 보존(<code>v3.6.4</code>), 타사 확장 이중 집계 차단·캐시 미제공 통일·삭제/모바일 보강(<code>v3.6.5</code>) 완료.</li>
                 <li><strong>2단계 · 비용 투명성 &amp; 지갑 예측 (완료):</strong> 잔액 보정 미리보기·이력 및 보정 이전 로그 보호(<code>v3.7.0</code>) → 보수적 계산 여유분 분리 표시·로컬 통계 확장(<code>v3.7.1</code>) → 지갑별 예상 턴/소진일 분리·크레딧 만료 계획·중계 주소 매칭·QR 수정(<code>v3.7.2</code>) → 장문 단가 구간 진입 사전 안내(<code>v3.7.3 완료</code>).</li>
-                <li><strong>3단계 · 지출 분석 &amp; 리포트 (v3.8.x 예정):</strong> 이번 응답 비용 상승 원인 로컬 분석 · 캐시 순절약 효과 요약 · 사용 패턴 월간 리포트 강화 · 모델 변경 예상 비용 비교 고도화.</li>
+                <li><strong>3단계 · 지출 분석 &amp; 리포트 (v3.8.x 진행 중):</strong> 이번 응답 비용 상승 원인 로컬 분석 · 캐시 순절약 효과 요약(<code>v3.8.0 완료</code>) → 사용 패턴 월간 리포트 강화 · 모델 변경 예상 비용 비교 고도화(<code>v3.8.1 예정</code>).</li>
                 <li><strong>4단계 · 실사용 추적 &amp; 안심 진단 (v3.9.x 예정):</strong> 호출별 지갑 차감 경로 확인 · ‘여기부터 얼마 썼지?’ 임시 구간 집계 · 백업 범위 구분/복원 미리보기 · 최초 1줄 설정 진단 및 제보용 요약 복사.</li>
                 <li><strong>5단계 · 중장기 구조 정비 (v4.0.0+ 장기) &amp; 정가·정책:</strong> 장기 누적 통계 월별 분리 저장 · 내부 코드/CSS 점진 정비 · <code>2027-01-01</code> 3.8 Flash 정가 확정(<code>v3.7.3 완료</code>) · <code>2027-01-12</code> Hydrogen 캐시 쓰기(1.25x)·모델별 배율/1시간 TTL 검토.</li>
                 <li><strong>GCC 인터랙티브 튜토리얼 (완료):</strong> 공식 홈페이지에서 9개 주제·62단계로 직접 눌러 보며 익히는 <strong>GCC 따라 해보기</strong> 튜토리얼을 추가했습니다(<code>v3.7.3 완료</code>).</li>
@@ -3155,7 +3193,7 @@
         <b><span></span><span></span></b>
         <div class="walk-search" role="search">
           <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
-          <input type="search" aria-label="튜토리얼 단계 검색" placeholder="기능 검색" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="walkResults" aria-expanded="false">
+          <input type="search" aria-label="튜토리얼 단계 검색" placeholder="기능 검색 · 지갑, 순절약" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="walkResults" aria-expanded="false">
           <div id="walkResults" role="listbox" aria-label="검색 결과" hidden></div>
         </div>
         <button type="button" data-back><span aria-hidden="true">← </span>이전</button>
@@ -3165,10 +3203,10 @@
       <div class="walk-courses" role="group" aria-label="튜토리얼 코스">
         <button type="button" data-course="quick">빠른 시작</button>
         <button type="button" data-course="all">전체</button>
-        <button type="button" data-course="update">v3.7.3 업데이트</button>
-        <output aria-label="전체 완료 단계"></output>
+        <button type="button" data-course="update">v3.8.0 업데이트</button>
+        <output aria-label="전체 코스에서 연습한 단계 수"></output>
       </div>
-      <div class="walk-track"><i></i></div>
+      <div class="walk-track" role="progressbar" aria-label="현재 코스 진행 위치" aria-valuemin="0"><i></i></div>
       <div id="walkHint" aria-live="polite" aria-atomic="true">
         <h2></h2><p></p>
       </div>
@@ -3378,9 +3416,19 @@ const byId=id=>root.querySelector("#"+id);
       const renderPreviewSeg = (seg) => {
         if (!pLiveSegList) return;
         const rows = LIVE_SEG_DEMO[seg] || LIVE_SEG_DEMO.logs;
-        pLiveSegList.innerHTML = rows.map((r, i) =>
-          '<div class="p-row' + (i === 0 ? ' strong' : '') + '"><span>' + r.left + '</span><span class="mono">' + r.right + '</span></div>'
-        ).join("");
+        pLiveSegList.innerHTML = rows.map((r, i) => {
+          const content = '<span>' + r.left + '</span><span class="mono">' + r.right + '</span>';
+          if (seg === 'logs' && i === 0) return '<button type="button" class="p-row strong p-log-open" aria-expanded="false" aria-controls="pLogDetail">'+content+'</button>'+
+            '<div class="p-insight" id="pLogDetail" data-insight="log" hidden><strong>기준 188원 + 여유분 4원 = 192원</strong>'+
+            '<span>평소보다 +62% · 중앙값 116원 → 기준 188원</span><small>캐시 적중률 84% → 20% · 추론(생각) +1.2kt</small></div>';
+          return '<div class="p-row' + (i === 0 ? ' strong' : '') + '">' + content + '</div>';
+        }).join("");
+        const log = pLiveSegList.querySelector('.p-log-open');
+        if (log) log.onclick = () => {
+          const detail = byId('pLogDetail');
+          detail.hidden = !detail.hidden;
+          log.setAttribute('aria-expanded',String(!detail.hidden));
+        };
       };
       renderPreviewSeg("logs");
       pSegBtns.forEach(btn => {
@@ -3628,27 +3676,30 @@ initPreview(original);
         const dataBox=more+' .gmock-set-box:has(.gmock-ext-grid)';
         topic('채팅 비용과 배지', () => {
           const badge = q('.p-badge-sample');
-          add('.gmock-head','<div class="walk-intro"><div class="walk-box"><div class="dialogue">어제 얘기하던 그 섬, 기억나?</div><b>깡통</b><time>21:39</time><p>물론이지. 썰물 때만 걸어서 갈 수 있는 섬이잖아. 내일 아침에 같이 가 볼까?</p>'+badge.outerHTML+'<div class="walk-meta">첫 번째 대화 · 23번째 답변　/　메인 지갑 · Vertex</div></div></div>','beforebegin');
+          add('.gmock-head','<div class="walk-intro"><div class="walk-box"><div class="dialogue">어제 얘기하던 그 섬, 기억나?</div><b>깡통</b><time>21:39</time><p>물론이지. 썰물 때만 걸어서 갈 수 있는 섬이잖아. 내일 아침에 같이 가 볼까?</p>'+badge.outerHTML+'<div class="walk-meta">첫 번째 대화 · 23번째 답변　/　메인 지갑 · Vertex</div></div><div class="walk-tip">초록 테두리나 ‘다음’을 눌러 진행해요.</div></div>','beforebegin');
           shell.classList.add('intro-only');
           add(chatPanel+' .p-row-list',row('모델별 비용 비교',button('price','?')),'beforebegin');
           add(chatPanel+' .p-row-list','<details class="walk-box"><summary>타사 모델 비교 펼쳐보기</summary>'+row('Claude Sonnet 5.6','예상 5,240원')+row('GPT-6.3','예상 6,480원')+'</details>','afterend');
           enable(chatPanel+' .gmock-intro-row button','배지 일괄 적용');
         },[
-          ['.walk-intro .p-badge-sample','답변 아래의 비용 배지를 눌러보세요','깡통의 이번 답변은 192원이에요. 리롤(답변 재생성) +1은 이전 시도까지 합쳐 384원을 썼다는 뜻이에요.',()=>{
+          ['.walk-intro .p-badge-sample','답변 아래의 비용 배지를 눌러보세요','깡통의 이번 답변은 192원이에요. ‘리롤+1’은 한 번 재생성했다는 뜻이에요. 두 번 합쳐 384원을 썼어요.',()=>{
             shell.classList.remove('intro-only'); q('.walk-intro').remove();
           }],
-          [chatPanel+' .gmock-intro-row button','이전 메시지에도 배지를 붙여보세요','‘약’은 추정치예요. 다음 턴은 약 168원, 캐시가 빗나가면 약 420원이에요. 배지를 일괄 적용해도 AI를 호출하지 않아요.',()=>add('.p-badge-sample',note('추정 배지를 적용했어요. 기존 실측 배지는 유지돼요.'),'afterend')],
-          [demo('price'),'모델별 비용 비교 옆의 ?를 눌러보세요','같은 대화의 모델별 예상 금액을 비교해 보세요. 단가표에서 3.8 Flash의 입력·캐시·출력 가격을 확인할 수 있어요.',()=>add(chatPanel+' .p-row-list',box('<b>100만 토큰당 USD · 예시</b>'+row('3.8 Flash','입력 $1.50 · 캐시 $0.15 · 출력 $7.50')+row('3.1 Pro Preview','입력 $2.00 → 200k 초과 시 $4.00')),'beforebegin')],
+          [chatPanel+' .gmock-intro-row button','‘배지 일괄 적용’을 눌러보세요','비용 표시가 없는 이전 답변에 추정액을 붙여요. ‘약’은 추정값이고, 이미 측정한 금액은 그대로예요. AI를 다시 호출하지 않아요.',()=>add('.p-badge-sample',note('추정 배지를 적용했어요. 기존 실측 배지는 유지돼요.'),'afterend')],
+          [demo('price'),'모델별 비용 비교 옆의 ?를 눌러보세요','단가표가 열리면 3.8 Flash의 입력·캐시·출력 가격을 비교해 보세요.',()=>add(chatPanel+' .p-row-list',box('<b>100만 토큰당 USD · 예시</b>'+row('3.8 Flash','입력 $1.50 · 캐시 $0.15 · 출력 $7.50')+row('3.1 Pro Preview','입력 $2.00 → 200k 초과 시 $4.00')),'beforebegin')],
           [demo('price'),'물음표(?)를 다시 눌러 단가표를 닫으세요','3.8 Flash는 100만 입력 토큰에 $1.50입니다. 실제 확장에서는 단가표 바깥을 눌러도 닫혀요.',()=>q(demo('price')).closest('.walk-row').nextElementSibling.remove()],
-          [chatPanel+' summary','타사 모델 비교를 펼쳐보세요','Claude·GPT 등은 기본으로 접혀 있어요. 선택하거나 최근에 감지한 모델은 위에 표시돼요.'],
-          [live,'전체 내역으로 이동하세요','현재 채팅의 예상액과 여러 채팅방에서 실제로 기록한 지출을 구분해 보세요.']
+          [chatPanel+' summary','‘타사 모델 비교’를 펼쳐보세요','Claude·GPT 등은 기본으로 접혀 있어요. 선택하거나 최근에 감지한 모델은 위에 표시돼요.'],
+          ['[data-insight=spike]','왜 62% 더 비쌌을까요?','캐시 적중률은 낮아지고 생각 토큰은 1,200개 늘었어요. 비용이 평소보다 35% 이상 오르면 주요 변화가 최대 두 가지 보여요.'],
+          [live,'‘전체 내역’을 열어보세요','현재 채팅에서는 이 방의 비용을 봤어요. 전체 내역에는 다른 방과 확장 호출까지 함께 기록돼요.']
         ]);
         topic('호출별 지출',()=>{showTab('live');set('#pGoRcptBtn','월간 리포트')},[
-          ['[data-pseg=model]','모델별 지출을 확인하세요','최근 로그에는 호출별 비용이 쌓여요. 제공사에서 사용량이나 청구액을 보내면 우선 반영하고, 없으면 추정해요.'],
-          ['[data-pseg=cat]','용도·확장을 눌러보세요','깡통과 대화할 때는 Carbon, 예시QR(빠른 답변)에는 Hydrogen을 썼어요. 예시확장은 3.8 Flash를 사용했어요.'],
-          ['[data-pseg=daily]','일자별 지출을 열어보세요','메인 호출 564회 중 예시QR이 6회예요. 예시확장과 요약은 별도로 집계돼요. 날짜별로 지출이 많았던 날을 찾아보세요.'],
+          ['[data-pseg=model]','‘모델별’을 눌러 지출을 비교하세요','최근 로그는 한 번씩 쓴 금액을 보여줘요. 모델별로 바꾸면 각 모델에 이번 달 얼마를 썼는지 볼 수 있어요.'],
+          ['[data-pseg=cat]','‘용도·확장’에서 사용처를 확인하세요','깡통과의 대화, 예시QR(빠른 답변), 예시확장에 쓴 금액을 나눠 볼 수 있어요. 예시QR 6회는 메인 564회에 포함돼요.'],
+          ['[data-pseg=daily]','일자별 지출을 열어보세요','예시확장과 요약은 메인과 따로 집계돼요. 일자별로 바꿔서 지출이 많았던 날을 찾아보세요.'],
           ['[data-pseg=chat]','채팅방별로 비교하세요','날짜별 합계에서 많이 쓴 날을 찾았다면, 이번에는 어느 방에서 많이 썼는지 확인하세요.'],
-          ['[data-pseg=logs]','최근 로그로 돌아가세요','채팅방별 사용액을 확인했어요. 개별 요청은 최근 로그에서 살펴볼 수 있어요.'],
+          ['[data-pseg=logs]','최근 로그로 돌아가세요','채팅방별 사용액을 확인했어요. 상단 인사이트의 월간 캐시 순절약과 개별 요청 기록을 살펴볼 수 있어요.'],
+          ['#pLiveSegList .p-log-open','최근 로그에서 깡통의 192원을 눌러보세요','21:39에 기록된 Carbon 답변이에요. 이 행을 펼치면 기준 비용과 여유분을 따로 볼 수 있어요.'],
+          ['#pLogDetail','왜 192원이 됐을까요?','기준 188원에 보수적 여유분 2%를 더해 반올림했어요. 62% 상승은 여유분을 빼고 116원과 188원을 비교한 결과예요.'],
           ['#pCsvBtn','CSV 내보내기를 체험하세요','일별 요약과 최근 상세 로그를 표로 저장할 때 사용해요. 연습에서는 파일을 다운로드하지 않아요.',()=>add('.p-live-head',note('CSV 체험 완료 · 일별 요약과 최근 호출 기록'),'afterend')],
           ['#pGoRcptBtn','월간 리포트를 열어보세요','CSV로 정리할 수 있는 항목을 확인했어요. 이번에는 한 달 지출을 네 장의 리캡으로 살펴보세요.']
         ]);
@@ -3678,10 +3729,11 @@ initPreview(original);
           ['#pBackLiveBtn','닫기를 눌러 전체 내역으로 돌아가세요','1일은 18회 호출에 2,840원이에요. 실제 확장은 마지막으로 선택한 리캡 또는 기존 영수증 형식을 기억해요.']
         ]);
         topic('캐싱 분석',()=>showTab('live'),[
-          [tab('cache'),'캐싱 분석 탭을 열어보세요','전체 내역의 절약액을 보고 어떤 조건에서 캐시가 잘 적용됐는지 확인해 보세요.'],
-          ['#pCacheGuideBtn','느낌표(!)를 눌러 가이드를 열어보세요','캐시 적중률은 입력 토큰 중 재사용된 비율이에요. 예시 평균은 84%예요. 실측 기록이 부족하면 분석 대신 안내가 나와요.'],
-          ['#pCacheConfirm','가이드를 읽고 확인을 누르세요','입력이 짧거나 앞부분이 바뀌면 캐시가 적용되지 않을 수 있어요. 실제 확장에서는 별도 창에서 자세한 가이드를 볼 수 있어요.'],
-          [settings,'비용 설정으로 이동하세요','실측 정보가 없는 환경에서는 계산 보정의 추정 캐시 적중률과 고정 프롬프트 설정을 사용할 수 있어요.']
+          [tab('cache'),'‘캐싱 분석’을 열어보세요','앞서 보낸 입력을 다시 쓰면 비용을 아낄 수 있어요. 전체 내역에 나온 순절약액을 자세히 살펴보세요.'],
+          ['[data-insight=net]','캐시로 얼마나 아꼈나요?','읽기 할인에서 쓰기 추가비를 빼면 순절약액이 나와요. 14,280원은 평균 192원으로 약 74번 더 대화할 수 있는 금액이에요.'],
+          ['#pCacheGuideBtn','느낌표(!)로 캐시 가이드를 여세요','캐시 적중률은 전체 입력 중 재사용한 비율이에요. 최근 60턴 평균은 84%인데, 이번에는 20%였어요.'],
+          ['#pCacheConfirm','가이드를 읽고 ‘확인’을 누르세요','입력이 짧거나 앞부분이 바뀌면 캐시가 적용되지 않을 수 있어요. 실제 확장에서는 가이드가 별도 창으로 열려요.'],
+          [settings,'‘비용 설정’으로 이동하세요','실측 정보가 없으면 계산 보정에서 추정 캐시 적중률과 고정 프롬프트를 설정할 수 있어요.']
         ]);
         topic('지갑과 잔액 보정',()=> {
           showTab('settings');
@@ -3697,7 +3749,7 @@ initPreview(original);
           [demo('addProfile'),'연결 프로필을 추가하세요','활성 연결 프로필이 있어야 +프로필이 보여요. 여기서는 보조 프로필을 연결할게요.',()=>add('.walk-keys',note('보조 프로필'))],
           [demo('addHost'),'중계 주소를 불러오세요','현재 중계 도메인을 확인할 수 있을 때만 +주소가 보여요. 같은 키를 여러 중계에서 쓸 때 주소로 구별할 수 있어요.',()=>add('.walk-keys',note('proxy.example'))],
           [demo('saveEdit'),'편집한 내용을 저장하세요','연습용 프로필과 도메인을 확인해 보세요. 실제 연결 정보는 읽지 않아요.',()=>{q(demo('saveEdit')).closest('.walk-box').remove();add(wallet+' .walk-box',note('보조 프로필 · proxy.example'))}],
-          [demo('adjust'),'지갑 보정으로 실제 잔액과 맞춰보세요','제공사 콘솔에서 확인한 잔액을 입력하는 기능이에요. 여기서는 보조 지갑만 연습하며, 메인 지갑의 $164.52는 그대로예요.',()=>add(wallet,box('<b>크레딧 잔액 보정</b>'+row('GCC 예상 잔액','$100.00')+row('실제 콘솔 잔액','$98.50')+note('차이 −$1.50 · 다른 환경에서 사용')+button('record','보정 및 기록')))],
+          [demo('adjust'),'지갑 보정으로 잔액을 맞춰보세요','제공사 콘솔에서 확인한 잔액을 입력하는 기능이에요. 여기서는 보조 지갑만 연습하며, 메인 지갑의 $164.52는 그대로예요.',()=>add(wallet,box('<b>크레딧 잔액 보정</b>'+row('GCC 예상 잔액','$100.00')+row('실제 콘솔 잔액','$98.50')+note('차이 −$1.50 · 다른 환경에서 사용')+button('record','보정 및 기록')))],
           [demo('record'),'차이를 확인하고 보정 및 기록을 누르세요','차액에는 청구 지연이나 다른 환경의 사용도 포함될 수 있어요. 실제 계산 오차로 단정하지 말고 사유를 함께 남겨두세요.',()=>{q(demo('record')).closest('.walk-box').remove();q(wallet+' .walk-box').innerHTML='<b>보조 지갑 · $98.50</b>'+note('최근 잔액 보정 이력　$100.00 → $98.50')}],
           [live,'전체 내역에서 지갑을 확인하세요','보조 지갑의 잔액이 98.50달러로 바뀌었어요. 남은 턴은 해당 지갑의 유료 메인 호출, 잔여일은 지갑별 사용 기록으로 계산해요.',()=>add('#pLiveMainView',note('보조 지갑 · $98.50 남음 · D-30'),'afterbegin')]
         ]);
@@ -3771,15 +3823,16 @@ initPreview(original);
         const practiced = topics.map(()=>new Set());
         const search=ui('.walk-search input'), results=ui('#walkResults');
         const normalize=text=>text.toLowerCase().replace(/[^가-힣a-z0-9+%]/g,'');
-        const entries=topics.flatMap(({name,steps},i)=>steps.map(([,title,copy],j)=>({
-          i,j,name,title,heading:normalize(title),body:normalize(copy),topic:normalize(name)
+        const keywords={'[data-insight=spike]':'이번 응답은 왜 비쌌을까 비용 상승 원인 로컬 분석 중앙값 추론', '[data-insight=net]':'이번 달 캐시 순절약 효과 추가 턴 절감률 쓰기 추가비 읽기 할인', '#pLogDetail':'최근 로그 상세 기준 비용 보수적 여유분'};
+        const entries=topics.flatMap(({name,steps},i)=>steps.map(([selector,title,copy],j)=>({
+          i,j,name,title,heading:normalize(title),body:normalize(copy+(keywords[selector]||'')),topic:normalize(name)
         })));
         // Short courses reference the original steps. Only actions actually taken count.
         const courses={
-          quick:[[0,0],[0,1],[0,5],[1,0],[1,1],[1,2],[3,0],[3,1],[3,2]],
-          update:[[0,2],[0,3],[4,0],[4,1],[4,2],[7,0],[7,7],[7,8]]
+          quick:[[0,0],[0,1],[0,6],[1,0],[1,1],[3,0],[3,1],[3,2],[3,3]],
+          update:[[0,5],[0,6],[1,5],[1,6],[3,0],[3,1]]
         };
-        const labels={all:'전체',quick:'빠른 시작',update:'v3.7.3 업데이트'};
+        const labels={all:'전체',quick:'빠른 시작',update:'v3.8.0 업데이트'};
         const courseButtons=dialog.querySelectorAll('[data-course]');
         const sample=ui('.walk-sample');
         const notes=[
@@ -3789,7 +3842,7 @@ initPreview(original);
           '실제 적중률과 절약액은 제공사가 보내는 사용량 정보에 따라 달라져요.',
           '실제 키나 잔액을 읽지 않아요. 연습용 보조 지갑만 바뀌어요.',
           '단가와 옵션을 미리 채웠어요. 이 화면에서는 과거 기록을 다시 계산하지 않아요.',
-          '예산은 미리 채운 값으로 연습해요. 실제 알림이나 설정 저장은 발생하지 않아요.',
+          '예산은 미리 채운 값으로 연습해요. 알림을 보내거나 실제 설정을 저장하지 않아요.',
           '변경 사항은 연습 화면에서만 보여요. 실제 알림은 보내지 않아요.',
           '파일 선택과 저장, 복원, 삭제는 실행하지 않아요.'
         ];
@@ -3798,8 +3851,15 @@ initPreview(original);
         const routeIndex=()=>courses[course]?.findIndex(([i,j])=>i===chapter&&j===index)??-1;
         function updateProgress(){
           const done=practiced.reduce((sum,set)=>sum+set.size,0);
-          ui('.walk-courses output').textContent='전체 '+done+'/'+entries.length;
-          ui('.walk-track i').style.width=done/entries.length*100+'%';
+          ui('.walk-courses output').textContent='누적 '+done+'/'+entries.length;
+          const route=courses[course];
+          const total=route?.length??entries.length;
+          const at=!target?total:route?routeIndex()+1:entries.findIndex(e=>e.i===chapter && e.j===index)+1;
+          const track=ui('.walk-track');
+          track.setAttribute('aria-valuemax',total);
+          track.setAttribute('aria-valuenow',at);
+          track.firstElementChild.style.width=at/total*100+'%';
+          ui('.walk-tools b span:last-child').textContent=at+' / '+total;
           courseButtons.forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.course===course)));
         }
         courseButtons.forEach(btn=>btn.onclick=()=>{
@@ -3814,7 +3874,8 @@ initPreview(original);
           ['QR','퀵리플라이 빠른답변 예시QR'],['예산','지출한도 한도 budget'],
           ['백업','내보내기 복원 json backup'],['리포트','영수증 리캡 월간 report'],
           ['프리셋','커스텀 custom 단가등록'],['장문','긴대화 200k 272k 100k'],
-          ['지갑 보정','잔액보정 잔액맞추기'],['알림','경고 알람']
+          ['지갑 보정','잔액보정 잔액맞추기'],['알림','경고 알람'],
+          ['비용상승원인','비쌌 급등 왜비쌌 왜비싸 비싸 비싼 이유 원인 상승 비용상승 상승원인'],['순절약','쓰기추가비 읽기할인 추가턴 절감 순절약액']
         ].flatMap(([key,values])=>values.split(' ').map(v=>[normalize(v),normalize(key)])));
         let selected=0;
         function closeSearch(){
@@ -3851,12 +3912,12 @@ initPreview(original);
             item.type='button';item.tabIndex=-1;item.id='step-'+i+'-'+j;
             item.setAttribute('role','option');
             const label=document.createElement('small');
-            label.textContent=name+' · '+(j+1)+'단계';
+            label.textContent=name+' · '+(j+1)+'단계'+(practiced[i].has(j)?' · 완료':'');
             item.append(label,title);
             item.onclick=()=>jump(i,j);
             results.append(item);
           }
-          if(!hits.length) results.innerHTML='<p role="status">일치하는 단계가 없어요. 다른 단어로 검색해 보세요.</p>';
+          if(!hits.length) results.innerHTML='<p role="status">일치하는 단계가 없어요. ‘지갑’, ‘예산’, ‘백업’처럼 짧게 검색해 보세요.</p>';
           results.hidden=false;
           results.scrollTop=0;
           search.setAttribute('aria-expanded','true');
@@ -3937,23 +3998,25 @@ initPreview(original);
         function render(){
           const {steps,name}=topics[chapter];
           const [selector,title,copy]=steps[index];
+          target=q(selector);
           mark();
           updateProgress();
-          const route=courses[course];
           ui('.walk-tools b span:first-child').textContent=name+'　';
-          ui('.walk-tools b span:last-child').textContent=route?(routeIndex()+1)+' / '+route.length:(index+1)+' / '+steps.length;
-          sample.textContent=notes[chapter];
+          const insight=target.dataset.insight;
+          sample.textContent=insight==='spike'
+            ? '같은 방·모델에서 직전 2~10건의 유료 메인 비용을 비교해요. 추정값은 제외해요.'
+            : insight==='log' ? '이 분석은 기기에서 처리해요. 추가 AI 호출이나 요금은 없어요.'
+            : insight==='net' ? '추가 턴은 예상치예요. 쓰기 추가비가 할인보다 크면 순증가로 표시돼요.'
+            : chapter===0 && index===0 ? '예시 데이터로 연습해요. 실제 설정과 잔액은 바뀌지 않아요.' : notes[chapter];
           sample.hidden=false;
           forward.hidden=false;
           back.disabled=!trail.length;
           ui('h2').textContent=title;
-          ui('#walkHint p').textContent=course==='update' && chapter===0 && index===2
-            ? 'v3.7.3에서 3.8 Flash 정가를 반영했어요. 단가표를 열어 입력·캐시·출력 가격을 확인해 보세요.'
-            : course==='update' && chapter===7 && index===0
-              ? '장문 단가가 오르기 전에 알림을 받을 수 있어요. 확장 설정에서 기준을 선택해 볼게요.'
-              : copy;
+          if(insight) ui('h2').insertAdjacentHTML('afterbegin','<span class="walk-read">읽고 다음</span>');
+          ui('#walkHint p').textContent=course==='update' && selector===live
+            ? '상승 카드는 조건이 맞으면 자동으로 떠요. 이번에는 최근 로그에서 같은 답변의 192원이 어떻게 계산됐는지 확인해요.'
+            : copy;
           hint.classList.add('walk-change');
-          target=q(selector);
           shell.querySelectorAll('button,select,summary,[tabindex]').forEach(el=>{
             if(el!==target && !el.inert){
               el.tabIndex=-1;
@@ -3979,8 +4042,8 @@ initPreview(original);
           initPreview(shell);
           topics[i].setup();
           for(const [k,[s,,,apply]] of topics[i].steps.slice(0,n).entries()){
-            if(course==='quick' && i===0 && k>=2) continue;
-            if(course==='update' && ((i===7 && k>0 && k<7)||(i===0 && k===1))) continue;
+            // Short courses only replay their own actions. The opening badge reveals the chat panel.
+            if(courses[course] && !(i===0 && k===0) && !courses[course].some(([a,b])=>a===i && b===k)) continue;
             q(s).click();
             if(apply) apply();
           }
@@ -3994,21 +4057,20 @@ initPreview(original);
           updateProgress();
           sample.hidden=true;
           ui('h2').textContent=completed.size===topics.length?'모든 주제를 연습했어요':'마지막 단계까지 왔어요';
-          ui('#walkHint p').textContent='실제 설정이나 기록은 바뀌지 않았어요. 목차에서 다시 연습할 수 있어요.';
+          ui('#walkHint p').textContent='실제 설정이나 기록은 바뀌지 않았어요. 원하는 주제를 골라 다시 연습할 수 있어요.';
           ui('.walk-tools b span:first-child').textContent='';
-          ui('.walk-tools b span:last-child').textContent=completed.size+' / '+topics.length+' 완료';
           forward.hidden=true;
           scroller.innerHTML='<div class="walk-end"><h3>'+completed.size+'개 주제 완료</h3><button class="btn" data-restart>처음부터</button><button class="btn btn-ink" data-exit>연습 마치기</button></div>';
           ui('[data-exit]').onclick=()=>dialog.close();
           if(courses[course]){
             ui('h2').textContent=labels[course]+' 코스를 마쳤어요';
             ui('.walk-end h3').textContent=courses[course].length+'단계 완료';
-            ui('.walk-tools b span:last-child').textContent=courses[course].length+' / '+courses[course].length;
             ui('[data-restart]').textContent='코스 다시 보기';
+            ui('#walkHint p').textContent=course==='update'?'현재 채팅에서 비용 상승을, 최근 로그에서 계산 내역을, 캐싱 분석에서 순절약액을 확인했어요.':'답변 한 건의 비용부터 모델별 지출과 캐시 절약액까지 살펴봤어요.';
           }
           const remaining=entries.find(e=>!practiced[e.i].has(e.j));
           if(remaining){
-            ui('[data-exit]').insertAdjacentHTML('beforebegin','<button class="btn" data-continue>남은 단계 이어보기</button>');
+            ui('[data-exit]').insertAdjacentHTML('beforebegin','<button class="btn" data-continue>전체에서 이어보기</button>');
             ui('[data-continue]').onclick=()=>jump(remaining.i,remaining.j);
           }
           ui('[data-restart]').onclick=()=>{
